@@ -202,8 +202,6 @@ class Studio(QWidget):
         if "customPrompt" in task:
             self.save()
         page = QWidget()
-        self.stack.addWidget(page)
-        self.stack.setCurrentWidget(page)
         layout = QVBoxLayout(page)
         self.timer = button("", self.toggle)
         row(layout, button("← 写译专项", self.refresh), label(task["title"]+" · "+TYPES[task["type"]], "Heading"),
@@ -259,6 +257,8 @@ class Studio(QWidget):
         row(body, self.version, button("完成与复盘", self.review), button("AI 精批", self.grade))
         self.editor.textChanged.connect(self.changed)
         self.update_counts()
+        self.stack.addWidget(page)
+        self.stack.setCurrentWidget(page)
 
     def zoom(self, path):
         dialog = QDialog(self)
