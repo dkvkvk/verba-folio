@@ -3,8 +3,8 @@
 <p align="center"><strong>离线优先的四六级 / 考研英语精读备考台 · Web PWA + Windows 原生桌面 + Android 纯原生手机/平板三端互通</strong></p>
 <p align="center">
   <a href="https://dkvkvk.github.io/verba-folio/"><strong>打开在线网页版 ↗</strong></a>
-  · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Windows 安装版 (v3.8.0)</strong></a>
-  · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Android 原生版 (v3.8.0)</strong></a>
+  · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Windows 安装版（最新已发布版）</strong></a>
+  · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Android 原生版（最新已发布版）</strong></a>
   · <a href="#界面预览">界面预览</a>
 </p>
 
@@ -18,11 +18,11 @@
 
 三端共享同一套 **`PBKDF2-SHA256 + AES-256-GCM`** 加密备份与云端同步协议，学习记录、生词本、错题与外观偏好可在电脑、网页、手机与平板间无缝接力。
 
-| 平台 | 技术栈（均为纯原生，无套壳） | 当前版本 | 特点与获取方式 |
+| 平台 | 技术栈（均为纯原生，无套壳） | 源码版本 | 特点与获取方式 |
 | :--- | :--- | :--- | :--- |
-| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v3.8.0` | 打开即用，真题/题图/词书按需直载，76 套听力零配置多源播放与离线写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
-| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v3.8.0` | 独立安装包，自带运行时，支持写译专项、局域网同步、五通道云同步与内置自动更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
-| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v3.8.0` | **约 3 MB 纯原生 APK（零 WebView）**；手机单栏 / 平板横屏双栏、独立写译专项、锁屏听力、断点离线队列与免限流应用内更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
+| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v3.9.0` | 打开即用，真题/题图/词书按需直载，76 套听力零配置多源播放与离线写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
+| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v3.9.0` | 独立安装包，自带运行时，支持写译专项、局域网同步、五通道云同步与内置自动更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
+| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v3.9.0` | **约 3 MB 纯原生 APK（零 WebView）**；手机单栏 / 平板横屏双栏、独立写译专项、锁屏听力、断点离线队列与免限流应用内更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
 
 ---
 
@@ -108,6 +108,7 @@
 
 ## 近期版本演进
 
+- **全端 v3.9.0（2026-12）** 新增智能错题组卷、精听跟读、90 天热力图和备考周报，Android 新增桌面小组件与每日提醒。
 - **全端 v3.8.0（2026-12）**：Web / Windows / Android 三端同步上线独立「写译专项（写译工坊）」（历年真题写作与翻译筛选、自定义题目、30 分钟计时与目标词数进度条、离线高分表达抽屉、离线自检、范文对照、五维 15 分制自评、多稿 Diff 与跨端同步）；Android 应用内检查更新改用无 API 限流的 `releases.atom` 主通道并保留 API 自动降级，彻底消除移动网络 HTTP 403。
 - **Android v3.7.1（2026-12）**：新增 Android 应用内「检查更新」（SHA-256 校验 + `FileProvider` 一键覆盖安装）与 Room `JournalMode.TRUNCATE` 并发写入加固。
 - **Android v3.7.0（2026-12）**：离线断点续传下载队列、Media3 持久化听力精听与句段导航、完整手机背词/复习/错题重做、真题附图缩放与固定正式证书签名。
