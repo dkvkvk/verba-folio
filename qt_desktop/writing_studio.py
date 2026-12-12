@@ -128,12 +128,10 @@ class Figure(QPushButton):
         self.setEnabled(True)
 
 
-class Studio(QDialog):
+class Studio(QWidget):
     def __init__(self, window):
         super().__init__(window)
         self.app = window
-        self.setWindowTitle("写译专项 · 素笺研习")
-        self.resize(1190, 790)
         self.clock = QTimer(self, interval=1000)
         self.clock.timeout.connect(self.tick)
         self.stack = QStackedWidget()

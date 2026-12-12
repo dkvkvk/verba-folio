@@ -1073,6 +1073,7 @@ class Window(QMainWindow):
         sidebar_body.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
         shell.addWidget(sidebar)
         self.stack = QStackedWidget()
+        self.studio = None
         self.papers = Papers(self)
         self.words = VocabularyPage(self.book, self.open_context, self.show_assistant)
         self.words.zen_button.clicked.connect(self.toggle_zen)
@@ -1670,14 +1671,12 @@ class Window(QMainWindow):
             self.go(self.current)
 
     def go(self, section):
-        if section == "studio":
+        if section == "studio" and self.studio is None:
             from writing_studio import Studio
-            studio = Studio(self)
-            studio.exec()
-            studio.deleteLater()
-            if self.current == "study":
-                self.study.refresh()
-            return
+            self.studio = Studio(self)
+            self.stack.addWidget(self.studio)
+        if self.current == "studio" and section != "studio" and self.studio.clock.isActive():
+            self.studio.toggle()
         if section == "listening" and self.exam == "kaoyan":
             self.selector.blockSignals(True)
             self.selector.setCurrentIndex(self.selector.findData("cet6"))
@@ -1694,7 +1693,7 @@ class Window(QMainWindow):
             control.style().polish(control)
         page = {"today": self.today, "papers": self.papers, "listening": self.papers, "words": self.words,
                 "review": self.review, "study": self.study, "report": self.report, "settings": self.preferences,
-                "assistant": self.assistant_page}[section]
+                "assistant": self.assistant_page, "studio": self.studio}[section]
         if section == "assistant":
             self.assistant_panel()
         self.stack.setCurrentWidget(page)
@@ -1705,6 +1704,9 @@ class Window(QMainWindow):
             page.reload()
         elif section in {"today", "study"}:
             self.study_action(page.refresh)
+        elif section == "studio":
+            if page.stack.currentWidget() is page.listing:
+                page.refresh()
         elif section != "assistant":
             page.refresh()
 

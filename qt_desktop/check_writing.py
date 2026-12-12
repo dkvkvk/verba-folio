@@ -41,10 +41,22 @@ class WritingTest(unittest.TestCase):
     def test_workshop(self):
         with TemporaryDirectory() as folder:
             window = Window(Path(folder))
-            studio = Studio(window)
+            window.show()
+            window.navigation["studio"].click()
+            studio = window.stack.currentWidget()
+            self.assertIsInstance(studio, Studio)
+            self.assertIs(studio.window(), window)
+            self.assertTrue(window.navigation["studio"].property("active"))
             self.assertEqual(len(studio.filtered),491)
             studio.start(studio.filtered[0])
-            studio.show()
+            studio.editor.setPlainText("Keep this draft")
+            studio.toggle()
+            window.navigation["today"].click()
+            self.assertFalse(studio.clock.isActive())
+            window.navigation["studio"].click()
+            self.assertIs(window.stack.currentWidget(), studio)
+            self.assertTrue(studio.editor.isVisible())
+            self.assertEqual(studio.editor.toPlainText(), "Keep this draft")
             studio.bank.show()
             studio.editor.setPlainText("An evening study room on campus\n\nA student who finishes a laboratory class at nine often has a simple problem: where can she find a quiet desk and a warm meal?\n\nI propose that our university turn the unused dining room beside the library into an evening study space. It already has tables, lighting and a nearby kitchen. With a small budget, the university could add power outlets and offer a simple supper until ten.\n\nOne practical step would be to run a four-week trial before the final examinations.")
             studio.revise()
@@ -91,7 +103,6 @@ class WritingTest(unittest.TestCase):
                 self.assertTrue(figure.path)
                 QTimer.singleShot(50,lambda:QApplication.activeModalWidget().accept())
                 figure.click()
-            studio.close()
             window.close()
 
 
