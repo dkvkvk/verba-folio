@@ -9,8 +9,8 @@ data class RevisionItem(val record: JsonObject, val mastered: Boolean = false, v
     val section = record.str("section").ifEmpty { uid.split(':').getOrNull(1).orEmpty() }
     val label = when {
         section == "listening" || record.str("target") == "transcript" -> "听力"
-        section == "cloze" -> if (key.startsWith("kaoyan")) "完形填空" else "选词填空"
-        section == "matching" -> if (key.startsWith("kaoyan")) "阅读新题型" else "段落匹配"
+        section == "cloze" -> if ("kaoyan" in key) "完形填空" else "选词填空"
+        section == "matching" -> if ("kaoyan" in key) "阅读新题型" else "段落匹配"
         section.startsWith("reading") -> "仔细阅读"
         section == "writing" -> "写作"
         section == "translation" -> "翻译"
@@ -22,7 +22,7 @@ object Review {
     private fun JsonObject.on(key: String) = str(key) in listOf("1", "true")
     fun mistakes(archive: JsonObject): List<RevisionItem> {
         val records = archive.obj("web_records")
-        val explicit = records.rows("mastery").associate { it.str("uid") to it.on("resolved") }
+        val explicit = records.rows("mastery").associateBy { it.str("uid") }
         val desktop = archive.obj("snapshot").obj("study").rows("wrong_book").associateBy { it.str("uid") }
         val mistakes = records.rows("attempts").filter {
             it.str("chosen").isNotBlank() && if (it.containsKey("is_correct")) !it.on("is_correct")
@@ -32,8 +32,15 @@ object Review {
             val errors = mistakes[uid].orEmpty()
             val native = desktop[uid]
             val row = errors.maxByOrNull { it.num("submitted_at") } ?: checkNotNull(native)
-            val resolved = explicit[uid] ?: native?.on("resolved") ?: false
-            RevisionItem(row, resolved, maxOf(1, errors.size, native?.num("wrong_count")?.toInt() ?: 0))
+            val mark = explicit[uid]
+            val nativeTime = native?.let { localTime(it.str("updated_at").ifBlank { it.str("last_wrong_at") }) } ?: 0L
+            val resolved = when {
+                mark == null -> native?.on("resolved") ?: false
+                native == null || mark.num("updated_at") * 1000 > nativeTime -> mark.on("resolved")
+                mark.num("updated_at") * 1000 < nativeTime -> native.on("resolved")
+                else -> mark.on("resolved") || native.on("resolved")
+            }
+            RevisionItem(row, resolved, maxOf(1, errors.size + (native?.num("wrong_count")?.toInt() ?: 0)))
         }.sortedByDescending { it.record.num("submitted_at") }
     }
     fun favorites(archive: JsonObject) = (archive.obj("web_records").rows("bookmarks") +

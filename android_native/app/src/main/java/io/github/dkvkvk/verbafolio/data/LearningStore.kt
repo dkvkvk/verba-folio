@@ -100,6 +100,29 @@ class LearningStore(context: Context) : java.io.Closeable {
         saveExercise(paper.header.key, choices, prior + newlyGraded)
     }
 
+    internal suspend fun drill(rows: List<DrillItem>, answers: Map<String, String>) = mutate { payload ->
+        val records = payload.obj("web_records")
+        val mastery = records.rows("mastery").associateBy { it.str("uid") }.toMutableMap()
+        val attempts = records.rows("attempts").toMutableList()
+        val native = payload.obj("snapshot").obj("study").rows("wrong_book").associateBy { it.str("uid") }
+        val now = stamp()
+        for (item in rows) {
+            val q = item.question
+            val chosen = answers[q.uid] ?: continue
+            val right = chosen == q.answer
+            val previous = native[q.uid]?.let { localTime(it.str("updated_at").ifBlank { it.str("last_wrong_at") }) } ?: 0L
+            val time = maxOf(now, (mastery[q.uid]?.num("updated_at") ?: 0.0) + .001, previous / 1000.0 + .001)
+            attempts += buildJsonObject {
+                put("uid", q.uid); put("paper_key", item.source.key); put("q_no", q.number)
+                put("chosen", chosen); put("answer", q.answer); put("stem", q.stem.take(200))
+                put("is_correct", if (right) 1 else 0); put("submitted_at", now); put("round_finished", true)
+            }
+            mastery[q.uid] = buildJsonObject { put("uid", q.uid); put("resolved", right); put("updated_at", time) }
+        }
+        JsonObject(payload + ("web_records" to JsonObject(records + mapOf(
+            "attempts" to JsonArray(attempts), "mastery" to JsonArray(mastery.values.toList())))))
+    }
+
     suspend fun redo(paper: String, question: Question, choice: String) = database.withTransaction {
         append("attempts", buildJsonObject {
             put("uid", question.uid); put("paper_key", paper); put("q_no", question.number); put("stem", question.stem.take(200))
@@ -155,6 +178,7 @@ class LearningStore(context: Context) : java.io.Closeable {
         val base = existing ?: JsonObject(mapOf("stage" to JsonPrimitive(0), "due" to JsonPrimitive(0), "reviewed_at" to JsonPrimitive(0)))
         val next = buildJsonObject {
             base.forEach(::put)
+            if (existing == null) put("added_at", stamp())
             put("term", word.term); put("meaning", word.meaning.ifBlank { base.str("meaning") })
             if (word.us.isNotBlank()) put("usphone", word.us)
             if (word.uk.isNotBlank()) put("ukphone", word.uk)
@@ -175,6 +199,8 @@ class LearningStore(context: Context) : java.io.Closeable {
             put("term", word.term); put("meaning", word.meaning.ifBlank { existing?.str("meaning").orEmpty() })
             if (word.us.isNotBlank()) put("usphone", word.us)
             if (word.uk.isNotBlank()) put("ukphone", word.uk)
+            if (existing == null) put("added_at", now)
+            if (schedule.stage >= 3 && (existing?.num("stage") ?: 0.0) < 3) put("mastered_at", now)
             put("stage", schedule.stage); put("due", schedule.due); put("reviewed_at", now); put("updated_at", stamp())
             put("tags", JsonArray(existing?.items("tags").orEmpty()))
         }

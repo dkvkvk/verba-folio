@@ -108,6 +108,12 @@ class WordBook:
                          due=min(4102444800, max(0, number(due))),
                          updated_at=min(4102444800, max(0, number(row.get("updated_at")))),
                          reviewed_at=min(4102444800, max(0, number(row.get("reviewed_at")))))
+            for field in ("added_at", "mastered_at"):
+                value = number(row.get(field))
+                if 0 < value <= 4102444800:
+                    entry[field] = value
+            if save and not synchronize and not prior:
+                entry.setdefault("added_at", time.time())
             entry.update(card_mistakes(row))
             new_wins = not prior or (synchronize and rank(entry) > rank(prior))
             winning, other = (entry, prior) if new_wins else (prior, entry)
@@ -115,7 +121,7 @@ class WordBook:
             if synchronize and ("tags" in prior or "tags" in entry):
                 tagged = max((prior, entry), key=lambda word: (word.get("updated_at", 0), tag_rank(word.get("tags"))))
                 merged["tags"] = normalize_tags(tagged.get("tags"))
-            for field in ("usphone", "ukphone", "book_id", *(() if synchronize else ("meaning",))):
+            for field in ("added_at", "mastered_at", "usphone", "ukphone", "book_id", *(() if synchronize else ("meaning",))):
                 if not merged.get(field) and other.get(field):
                     merged[field] = other[field]
             contexts = (word_contexts(prior.get("contexts"), row.get("contexts")) if synchronize and not new_wins
@@ -147,7 +153,7 @@ class WordBook:
         old = fresh.pop(previous, None) if previous else fresh.get(key)
         if tags is not None:
             row["tags"] = normalize_tags(tags, strict=True)
-        fresh[key] = dict(old or {"stage": 0, "due": 0, "tags": []}, **row, updated_at=max(time.time(), (old or {}).get("updated_at", 0) + .001))
+        fresh[key] = dict(old or {"stage": 0, "due": 0, "tags": [], "added_at": time.time()}, **row, updated_at=max(time.time(), (old or {}).get("updated_at", 0) + .001))
         self._commit(fresh)
         return key
 
@@ -159,11 +165,15 @@ class WordBook:
         due = now + (self.intervals[step] * 86400 if known else 600)
         fresh[key] = project_word(self.study.data, dict(old, stage=min(step + 1, 4) if known else 0,
                                                        due=due, updated_at=now, reviewed_at=now))
+        if step < 3 <= fresh[key]["stage"]:
+            fresh[key]["mastered_at"] = now
         self._commit(fresh)
 
     def rate_quick(self, key, grade):
         now = time.time()
         row = dict(self.items[key], **quick_schedule(self.items[key], grade, now), updated_at=now, reviewed_at=now)
+        if self.items[key]["stage"] < 3 <= row["stage"]:
+            row["mastered_at"] = now
         self._commit({**self.items, key: project_word(self.study.data, row)})
 
     def spelling_result(self, key, outcome, errors):

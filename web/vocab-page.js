@@ -57,7 +57,7 @@
     return { book: { id, name: id.startsWith("local-") ? "本地词书" : id, ...info }, words: result.words };
   }
 
-  function addWords(cards, rows) {
+  function addWords(cards, rows, starter = false) {
     const index = new Map(cards.map((card) => [core.wordKey(card.term), card]));
     const additions = [];
     const now = Date.now() / 1000;
@@ -73,7 +73,7 @@
         }
         if (contexts.length) old.contexts = contexts;
       } else {
-        const entry = { ...row, stage: 0, due: now, updated_at: now, reviewed_at: 0 };
+        const entry = { ...row, ...(starter ? {} : { added_at: now }), stage: 0, due: now, updated_at: now, reviewed_at: 0 };
         if (contexts.length) entry.contexts = contexts;
         additions.push(entry);
         index.set(key, entry);
@@ -97,7 +97,7 @@
       throw new Error("生词本已有这个词，可搜索并编辑现有词条。");
     }
     if (previous !== null && index < 0) throw new Error("该词条已移除，请新建词条。");
-    if (index < 0) cards.unshift({ ...row, stage: 0, due: 0, reviewed_at: 0, updated_at: now });
+    if (index < 0) cards.unshift({ ...row, added_at: now, stage: 0, due: 0, reviewed_at: 0, updated_at: now });
     else cards[index] = { ...cards[index], ...row, updated_at: Math.max(now, (cards[index].updated_at || 0) + .001) };
   }
 
@@ -655,6 +655,7 @@
           } else {
             const now = Date.now() / 1000;
             card.due = now + [1, 3, 7][grade - 1] * 86400;
+            if (grade !== 1 && card.stage === 2) card.mastered_at = now;
             card.stage = Math.min(4, Math.max(0, Number(card.stage) || 0) + (grade === 1 ? 0 : 1));
             card.reviewed_at = card.updated_at = now;
             if (this.practicePaper || !due.length) this.flashIndex += 1;

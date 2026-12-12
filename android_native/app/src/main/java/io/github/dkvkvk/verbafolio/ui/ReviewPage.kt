@@ -19,6 +19,9 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ReviewPage(model: FolioModel) {
     val archive by model.archive.collectAsStateWithLifecycle()
+    val drill by model.drill.collectAsStateWithLifecycle()
+    if (drill != null) { DrillScreen(model, checkNotNull(drill)); return }
+    var panel by remember { mutableStateOf("") }
     val snapshot = archive.obj("snapshot")
     val now by produceState(System.currentTimeMillis() / 1000) {
         while (true) { delay(60000); value = System.currentTimeMillis() / 1000 }
@@ -54,6 +57,15 @@ internal fun ReviewPage(model: FolioModel) {
                     Text("错词重练 · $words")
                 }
             }
+        }
+        item {
+            Row {
+                for (name in listOf("智能错题组卷", "90 天研习热力图")) {
+                    TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
+                }
+            }
+            if (panel == "智能错题组卷") DrillSetup(model)
+            if (panel == "90 天研习热力图") ActivityCalendar(archive)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

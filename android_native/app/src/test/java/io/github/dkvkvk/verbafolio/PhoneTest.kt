@@ -51,7 +51,13 @@ class PhoneTest {
     private val model get() = ViewModelProvider(compose.activity)[FolioModel::class.java]
 
     @After fun closeWorkManager() {
+        Assert.assertSame(compose.activity.application, model.getApplication<android.app.Application>())
+        val lifetime = model.lifetime
         compose.activityRule.scenario.close()
+        compose.waitUntil(15000) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            lifetime.isCompleted
+        }
         WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
@@ -84,6 +90,47 @@ class PhoneTest {
         compose.onNodeWithText("记录自评").performScrollTo().performClick()
         compose.onNodeWithText("历史趋势",substring=true).assertExists()
     }
+    @Test fun widgetRendersAndOpensToday() {
+        val context = compose.activity
+        val views = io.github.dkvkvk.verbafolio.data.VerbaStatusWidgetProvider.views(context,
+            WidgetStatus(6, 20, 4, "距考试 8 天", false))
+        val card = views.apply(context, android.widget.FrameLayout(context))
+        fun text(id: Int) = card.findViewById<android.widget.TextView>(id).text.toString()
+        Assert.assertEquals("今日词卡  6 / 20", text(R.id.widget_words))
+        Assert.assertEquals("连续研习  4 天", text(R.id.widget_streak))
+        Assert.assertEquals("距考试 8 天", text(R.id.widget_target))
+        compose.runOnIdle { card.findViewById<android.view.View>(R.id.widget_card).performClick() }
+        Assert.assertEquals(MainActivity.TODAY, Shadows.shadowOf(context.application).nextStartedActivity.action)
+    }
+
+    @Test fun sprintReviewControls() {
+        compose.onNodeWithText("复习").performClick()
+        compose.onNodeWithText("智能错题组卷").performClick()
+        compose.onNodeWithText("开始小测").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("没有符合条件", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("90 天研习热力图").performScrollTo().performClick()
+        compose.onNodeWithText("分享备考周报").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("我的").performClick()
+        compose.onNodeWithText("每日研习提醒").performScrollTo().assertIsDisplayed()
+    }
+    @Test fun sprintGradesWithoutRevealingHistory() {
+        openPart()
+        compose.onNodeWithTag("option-26-A").performClick()
+        compose.onNodeWithText("判分").performClick()
+        compose.onNodeWithText("确认提交").performClick()
+        compose.waitUntil(12000) { Review.mistakes(model.archive.value).isNotEmpty() }
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("复习").performClick()
+        compose.onNodeWithText("智能错题组卷").performClick()
+        compose.onNodeWithText("开始小测").performScrollTo().performClick()
+        compose.waitUntil(12000) { model.drill.value != null }
+        compose.onNodeWithText("正确答案", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("C. ", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("交卷").performClick()
+        compose.waitUntil(12000) { Review.mistakes(model.archive.value).singleOrNull()?.mastered == true }
+        compose.onNodeWithText("正确率 100% · 攻克 1 题").assertIsDisplayed()
+    }
+
     @Test fun phoneStudio() = studio(false)
     @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-mdpi")
     fun tabletStudio() = studio(true)
@@ -274,6 +321,8 @@ class PhoneTest {
                 compose.waitUntil(8000) { model.player.state.value.position >= 44500 && model.player.state.value.ready }
                 compose.onNodeWithText("设 B").performClick()
                 Assert.assertTrue(model.player.state.value.b - model.player.state.value.a in 2500..3500)
+                compose.onNodeWithText("开始跟读").assertIsEnabled()
+                compose.onNodeWithText("播放原声").assertIsEnabled()
                 compose.onNodeWithText("清除复读").performClick()
                 Assert.assertEquals(-1L, model.player.state.value.b)
             }

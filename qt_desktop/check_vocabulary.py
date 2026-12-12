@@ -67,6 +67,57 @@ class VocabChecks(TestCase):
                                 text=True, encoding="utf-8", check=True, capture_output=True)
         return json.loads(result.stdout)
 
+    def test_smart_drill_priority_and_filters(self):
+        from sprint import wrong_rows, select_drill
+        a, b, c = "cet4-2025-12-1:cloze:26", "2023-06-1:reading1:46", "2020-kaoyan-1:matching:41"
+        records = dict(attempts=[dict(uid=uid, chosen="A", is_correct=0, submitted_at=i+1)
+                                 for i, uid in enumerate((b, a, a, c))],
+                       mastery=[dict(uid=a, resolved=True, updated_at=5)])
+        rows = wrong_rows([], records)
+
+        def select(order="高频错题优先", exam="", types=(), count=5):
+            return [r["uid"] for r in select_drill(rows, exam, types, order, count,
+                    lambda uid: dict(uid=uid, answer="B", choices=[("B", "test")]))]
+        self.assertEqual(select(count=1), [a])
+        self.assertEqual(select("久未复习优先"), [b, c, a])
+        self.assertEqual(select("仅待攻克错题"), [b, c])
+        self.assertEqual(select(exam="kaoyan", types=("仔细阅读", "阅读新题型")), [c])
+        self.assertEqual(select(exam="cet4", types=("听力",)), [])
+
+    def test_heatmap_and_weekly_export(self):
+        from sprint import activity_days, weekly_markdown
+        from sprint_widgets import ActivityCalendar
+        today = date(2026, 12, 12)
+        now = datetime(2026, 12, 12, 10).timestamp()
+        snapshot = {"vocab_study": {"daily_stats": {str(today): {"a": {"words": 3, "focus_minutes": 5},
+                                                                 "b": {"reviews": 2}}}},
+                    "study": {"sessions": [{"submitted_at": "2026-12-12 10:15:00", "result_json": '{"correct":1,"wrong":1}'}]},
+                    "vocabulary": [dict(added_at=now, mastered_at=now, stage=3)]}
+        records = {"attempts": [dict(uid="cet4:cloze:26", chosen="A", is_correct=0, submitted_at=now)],
+                   "compositions": [dict(updated_at=now, draft="hi 你", selfScore=8)]}
+        days = activity_days(snapshot, records, today)
+        self.assertEqual(len(days), 90)
+        self.assertEqual(days[-1].level, 2)
+        self.assertEqual(days[-1].detail, "2026-12-12 · 背词 5 · 做题 3 · 写译 3 字 · 专注 5 分钟")
+        text = weekly_markdown(days)
+        for part in ("33%", "选词填空 1 题", "平均自评 8.0", "新增词汇 1", "掌握词汇 1", "下周建议"):
+            self.assertIn(part, text)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "备考周报.md"
+            with patch("sprint_widgets.QFileDialog.getSaveFileName", return_value=(str(path), "")):
+                ActivityCalendar.export(SimpleNamespace(days=days))
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+
+    def test_shadowing_without_input_keeps_original(self):
+        from shadowing import Shadowing
+        with patch("shadowing.QMediaDevices.audioInputs", return_value=[]):
+            widget = Shadowing(Mock())
+            self.assertFalse(widget.record.isEnabled())
+            self.assertTrue(widget.original.isEnabled())
+            self.assertIn("没有可用麦克风", widget.note.text())
+            widget.cleanup()
+            widget.deleteLater()
+
     def test_visual_paper_export_and_utf8_text_import(self):
         raw = "\ufeffPassage: A busy office.\r\nTranscript: A bell rang.\nQuestions\n(1) What?\nA) A bell\nB、A clock\nAnswer: a.\nExplanation: Listen.\n2. Where?\nA. Office\nB) Library\n答案：A\n解析：原文。"
         meta = {"id": "bridge", "title": "双端试卷", "level": "cet4",
@@ -1050,6 +1101,10 @@ process.stdout.write(JSON.stringify(VerbaSync.buildPayload(next.snapshot,next.we
         detail = window.api.request(f"questions/{uid}")
         self.assertEqual(detail["answer"], "A")
         self.assertIn("答案：A", mistake_export([detail]))
+        write_json(self.profile / "web-records.json", {"attempts": [
+            dict(uid=uid, chosen="B", answer="A", is_correct=0, submitted_at=1)]})
+        window.review.reload()
+        self.assertEqual([row["uid"] for row in window.review.rows], [uid])
         set_review_mastery(window, uid, False)
         window.review.reload()
         window.review.paper_filter.setCurrentIndex(window.review.paper_filter.findData("custom-release-test"))

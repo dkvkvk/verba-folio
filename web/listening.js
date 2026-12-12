@@ -401,6 +401,115 @@
     const openFile = panel.querySelector("[data-audio-open]");
     const save = panel.querySelector("[data-audio-cache]");
     const cacheNote = panel.querySelector("[data-cache-note]");
+    const shadow = document.createElement("details");
+    shadow.innerHTML = `<summary>跟读对比 · 用 A–B 圈定当前句</summary>
+      <div class="row"><button type="button" class="btn-secondary" data-record>开始跟读</button>
+        <button type="button" class="btn-quiet" data-original>播放原声</button>
+        <button type="button" class="btn-quiet" data-mine>回放我的跟读</button>
+        <button type="button" class="btn-quiet" data-alternate>原声 → 跟读</button></div>
+      <p class="muted" role="status"></p>`;
+    panel.append(shadow);
+    const record = shadow.querySelector("[data-record]");
+    const original = shadow.querySelector("[data-original]");
+    const mine = shadow.querySelector("[data-mine]");
+    const alternate = shadow.querySelector("[data-alternate]");
+    const hint = shadow.querySelector("[role=status]");
+    const supported = typeof root.MediaRecorder === "function" && !!navigator.mediaDevices?.getUserMedia;
+    const replay = document.createElement("audio");
+    let recorder, stream, clip, excerpt, timeout, generation = 0, pending = false;
+    function updateShadow() {
+      record.textContent = recorder ? "停止录音" : "开始跟读";
+      record.disabled = pending || !supported || (!active() && !recorder);
+      original.disabled = pending || !!recorder || !active();
+      mine.disabled = alternate.disabled = !clip || pending || !!recorder;
+    }
+    function stopMic() {
+      clearTimeout(timeout);
+      stream?.getTracks().forEach(track => track.stop());
+      stream = recorder = null;
+    }
+    function cleanShadow() {
+      generation++;
+      pending = false;
+      if (excerpt) audio.pause();
+      excerpt = null;
+      if (recorder?.state === "recording") recorder.stop();
+      stopMic();
+      replay.pause();
+      replay.removeAttribute("src");
+      if (clip) URL.revokeObjectURL(clip);
+      clip = null;
+      hint.textContent = supported ? "录音只在本页临时保存，最长 3 分钟。" : "当前浏览器或页面不支持录音，请使用 HTTPS 或本机安全环境。";
+      updateShadow();
+    }
+    shadow.ontoggle = () => { if (!shadow.open) cleanShadow(); };
+    record.onclick = async () => {
+      if (recorder) {
+        if (recorder.state === "recording") recorder.stop();
+        record.disabled = true;
+        return;
+      }
+      cleanShadow();
+      stopSpeech();
+      audio.pause();
+      const token = generation;
+      pending = true;
+      updateShadow();
+      try {
+        const input = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (generation !== token) { input.getTracks().forEach(track => track.stop()); return; }
+        stream = input;
+        const chunks = [];
+        const mic = recorder = new root.MediaRecorder(input);
+        mic.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        mic.onerror = () => {
+          if (token !== generation) return;
+          cleanShadow();
+          hint.textContent = "录音中断，请检查麦克风。";
+        };
+        mic.onstop = () => {
+          if (token !== generation) return;
+          stopMic();
+          if (chunks.length) {
+            clip = URL.createObjectURL(new Blob(chunks, { type: mic.mimeType || chunks[0].type }));
+            replay.src = clip;
+          }
+          hint.textContent = clip ? "跟读已录好，收起面板后删除。" : "录音太短，请重试。";
+          updateShadow();
+        };
+        mic.start();
+        pending = false;
+        timeout = setTimeout(() => { if (mic.state === "recording") mic.stop(); }, 180000);
+        hint.textContent = "正在跟读…";
+        updateShadow();
+      } catch {
+        if (generation !== token) return;
+        cleanShadow();
+        hint.textContent = "未获麦克风权限或设备不可用，仍可正常精听。";
+      }
+    };
+    function playMine() {
+      excerpt = null;
+      audio.pause();
+      replay.currentTime = 0;
+      replay.play().catch(() => { hint.textContent = "浏览器无法自动回放，请点击回放我的跟读。"; });
+    }
+    function playOriginal(follow) {
+      replay.pause();
+      audio.currentTime = a;
+      excerpt = { follow };
+      audio.play().catch(() => { excerpt = null; hint.textContent = "原声播放失败，请重试。"; });
+    }
+    function finishExcerpt() {
+      const follow = excerpt.follow;
+      excerpt = null;
+      audio.pause();
+      audio.currentTime = a;
+      if (follow) playMine();
+    }
+    mine.onclick = playMine;
+    original.onclick = () => playOriginal(false);
+    alternate.onclick = () => playOriginal(true);
     const ready = () => audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0;
     let a = null;
     let b = null;
@@ -423,10 +532,14 @@
       for (const control of [...jumps, setA]) control.disabled = !ready();
       setB.disabled = !ready() || a === null;
       clear.disabled = a === null;
+      updateShadow();
       range.textContent = `A ${stamp(a)} · B ${stamp(b)}`;
     }
     function repeat() {
-      if (active() && !audio.seeking && audio.currentTime >= b) audio.currentTime = a;
+      if (active() && !audio.seeking && audio.currentTime >= b) {
+        if (excerpt) finishExcerpt();
+        else audio.currentTime = a;
+      }
     }
     function tick() {
       repeat();
@@ -437,6 +550,7 @@
       frame = active() && !audio.paused ? requestAnimationFrame(tick) : 0;
     }
     function clearMarkers() {
+      cleanShadow();
       a = b = null;
       status.textContent = "";
       refresh();
@@ -446,7 +560,9 @@
     const lifecycle = new AbortController();
     const options = { signal: lifecycle.signal };
 
+    root.addEventListener("pagehide", cleanShadow, options);
     function resetSource(src, kind) {
+      cleanShadow();
       stopSpeech();
       sourceKind = kind;
       audio.hidden = true;
@@ -589,6 +705,7 @@
       jump.onclick = () => { if (ready()) audio.currentTime = position(audio.currentTime + Number(jump.dataset.seek)); };
     }
     setA.onclick = () => {
+      cleanShadow();
       a = audio.currentTime;
       if (b !== null && b - a < 0.3) b = null;
       status.textContent = "";
@@ -600,6 +717,7 @@
         status.textContent = "B 点须至少晚于 A 点 0.3 秒。";
         return;
       }
+      cleanShadow();
       b = audio.currentTime;
       audio.currentTime = a;
       status.textContent = "";
@@ -635,6 +753,7 @@
       syncLoop();
     }, options);
     audio.addEventListener("ended", () => {
+      if (excerpt) { finishExcerpt(); return; }
       if (active()) {
         audio.currentTime = a;
         audio.play().catch(() => {});
@@ -656,13 +775,15 @@
     root.addEventListener("offline", () => {
       if (sourceKind === "online" || !sourceKind) playOnline();
     }, options);
+    cleanShadow();
     refresh();
     playOnline();
     return {
       panel,
       key: paper.paper_key,
-      pause: () => { resume = false; audio.pause(); stopSpeech(); },
+      pause: () => { cleanShadow(); resume = false; audio.pause(); stopSpeech(); },
       dispose: () => {
+        cleanShadow();
         lifecycle.abort();
         failover?.stop();
         stopSpeech();

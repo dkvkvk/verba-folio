@@ -708,6 +708,79 @@ async function checkListening(page) {
   await page.waitForFunction(() => document.querySelector("audio").currentTime > 0.7);
 }
 
+async function checkSprint(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await context.route("**/*", route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  try {
+    await page.addInitScript(() => {
+      const key = "verba_folio_web_state_v1";
+      if (localStorage.getItem(key)) return;
+      const paper_key = "cet6-2025-12-sample";
+      localStorage.setItem(key, JSON.stringify({ onboardingVersion: 99, starterVocabLoaded: true,
+        activePaperKey: paper_key, webRecords: { attempts: [
+          { uid: paper_key + "::reading::46", paper_key, chosen: "D", answer: "B", is_correct: 0, submitted_at: 1 },
+        ] } }));
+    });
+    await page.goto(base + "?page=mistakes");
+    await page.locator('[data-mistakes-tab="drill"]').click();
+    await page.locator('[name="minutes"]').selectOption({ label: "10 分钟" });
+    await page.getByText("开始小测", { exact: true }).click();
+    await page.locator("#drill-clock").waitFor();
+    assert.equal(await page.locator(".explain-box, [data-choice].selected").count(), 0);
+    await page.locator('[data-choice="B"]').click();
+    await page.locator("#drill-submit").click();
+    await page.getByText("正确率 100% · 攻克 1 题").waitFor();
+    await page.waitForFunction(() => JSON.parse(localStorage.verba_folio_web_state_v1).webRecords.mastery[0]?.resolved);
+    await page.goto(base + "?page=analytics");
+    await page.locator('[data-activity="89"]').click();
+    assert.equal(await page.locator("[data-activity]").count(), 90);
+    assert.match(await page.locator("#day-summary").textContent(), /做题 1/);
+    const download = page.waitForEvent("download");
+    await page.locator("#weekly-export").click();
+    assert.match(await readFile(await (await download).path(), "utf8"), /正确率 100%/);
+    await page.goto(base + "?page=workbench");
+    const panel = page.locator(".listening-panel");
+    await panel.locator('input[type="file"]').setInputFiles({ name: "test.wav", mimeType: "audio/wav", buffer: listeningWav() });
+    await panel.locator('[data-marker="a"]').click();
+    await panel.locator("audio").evaluate(audio => { audio.currentTime = 0.6; });
+    await panel.locator('[data-marker="b"]').click();
+    await panel.locator("summary").click();
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("denied", "NotAllowedError"); };
+    });
+    await panel.locator("[data-record]").click();
+    await panel.getByText(/未获麦克风权限/).waitFor();
+    await panel.locator("[data-original]").click();
+    await page.waitForFunction(() => document.querySelector(".listening-panel audio").paused);
+    if (browser.browserType().name() === "chromium") {
+      await page.evaluate(() => {
+        const ctx = new AudioContext();
+        const source = ctx.createOscillator();
+        const output = ctx.createMediaStreamDestination();
+        source.connect(output);
+        source.start();
+        window.testAudioContext = ctx;
+        navigator.mediaDevices.getUserMedia = async () => output.stream;
+        window.testTrack = output.stream.getAudioTracks()[0];
+      });
+      await panel.locator("[data-record]").click();
+      await page.waitForFunction(() => testAudioContext.currentTime > 0.7);
+      await panel.locator("[data-record]").click();
+      await panel.locator("[data-alternate]:enabled").click();
+      await page.waitForFunction(() => testTrack.readyState === "ended" && document.querySelector(".listening-panel audio").paused);
+      await panel.locator("summary").click();
+      await page.waitForFunction(() => document.querySelector("[data-mine]").disabled);
+      await page.evaluate(() => testAudioContext.close());
+    }
+    assert.deepEqual(errors, []);
+    console.log("Sprint: timed drill, mastery, calendar, weekly download, permission denial and shadowing passed");
+  } finally { await context.close(); }
+}
+
 async function checkShellUpdate(browser, base, site) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -2263,6 +2336,8 @@ async function main() {
       await checkPublicListeningSources(browser, base, site);
       return;
     }
+    await checkSprint(browser, base);
+    if (process.argv.includes("--sprint")) return;
     await run(browser, base, { width: 1366, height: 850 });
     await run(browser, base, { width: 360, height: 780 }, true);
     await run(browser, base, { width: 375, height: 780 }, true);

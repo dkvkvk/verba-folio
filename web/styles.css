@@ -1535,5 +1535,13 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .ws-pre{white-space:pre-wrap;font:18px/1.75 var(--font-reading)}
 .ws img{max-width:100%;cursor:zoom-in}
 .ws dialog img{max-height:80dvh}
+.sprint-form{display:grid;gap:14px}
+.sprint-form .row{flex-wrap:wrap}
+.sprint-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:4px;margin:14px 0;overflow-x:auto;align-items:center}
+.sprint-grid button{border:0;border-radius:5px;background:#e9e6da;color:#31493d;font:12px/2.5 system-ui;cursor:pointer}
+.sprint-grid button[data-level="1"]{background:#c2d1b5}
+.sprint-grid button[data-level="2"]{background:#87a78b;color:#162f26}
+.sprint-grid button[data-level="3"]{background:#426a58;color:white}
+.sprint-grid button[aria-pressed=true],.sprint-grid button:hover{box-shadow:inset 0 0 0 2px #a07a3a}
 .ws ins{color:var(--ok)}.ws del{color:var(--bad)}
 @media(max-width:900px){.ws .ws-split,.ws .ws-list{grid-template-columns:minmax(0,1fr)}.ws>.ws-split>section{max-height:none;padding:14px}.ws #ws-editor{scroll-margin:20px;height:44dvh}}

@@ -65,6 +65,15 @@ jobs:
             android_native/app/build/reports/screens/
             android_native/app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+      - name: Repeat phone UI suite with fresh test workers
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_content && github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          for round in 1 2 3; do
+            ./gradlew :app:testDebugUnitTest --rerun --tests '*PhoneTest'
+            grep -E '<testsuite .*skipped="0" failures="0" errors="0"' app/build/test-results/testDebugUnitTest/*PhoneTest.xml
+            echo "PhoneTest round $round passed without skips" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Build APK without signing credentials
         run: |
           set -euo pipefail

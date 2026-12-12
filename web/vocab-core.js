@@ -385,6 +385,7 @@
 
   function rateSpelling(card, known, now) {
     const stage = Math.min(4, Math.max(0, Math.trunc(Number(card.stage) || 0)));
+    if (known && stage === 2) card.mastered_at = now;
     card.stage = known ? Math.min(stage + 1, 4) : 0;
     card.due = now + (known ? SRS_INTERVALS[stage] * 86400 : 600);
     card.reviewed_at = now;

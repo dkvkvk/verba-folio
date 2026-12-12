@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 from practice import Audio, Practice, QuestionDetail
 from esq import ESQPackage, JsonPaperPackage
 from cloud_sync import (build_sync_payload, cloud_profile, cloud_target, export_local_backup, import_local_backup,
-                        is_encrypted_backup, loaded_web_records, review_mastery, set_review_mastery, sync_digest, web_records_path,
+                        is_encrypted_backup, loaded_web_records, set_review_mastery, sync_digest, web_records_path,
                         apply_remote_payload, pull_remote, push_remote, SyncGate, validate_cloud_config)
 from onboarding import WelcomeGuide, guide_pending, mark_guide_seen
 from sync_help import SyncHelp, WEB_SYNC_URL
@@ -32,6 +32,8 @@ from ui import (AppStyle, ChoiceBox, reading_scale_choice, FONT_OPTIONS, Job, TH
 from tools_dialogs import CloudSyncDialog, LanDialog, UpdateDialog
 from study_plans import MockSetup, StudyReport, TodayPage, coach_snapshot
 from study_tools import mistake_export
+from sprint import wrong_rows
+from sprint_widgets import DrillSetup
 from updater import VERSION
 from vocabulary import VocabularyPage, WordBook
 
@@ -351,7 +353,7 @@ class Review(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 26, 30, 26)
         layout.setSpacing(13)
-        layout.addWidget(label("错题拾遗", "Title"))
+        layout.addLayout(toolbar(label("错题拾遗", "Title"), None, button("智能错题组卷", self.drill, "Primary")))
         layout.addWidget(label("查看练习记录，按题型筛选重做。", "Muted"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
@@ -449,20 +451,18 @@ class Review(QWidget):
                         ("marks/all", "marks"), ("history?limit=1000", "history"))[index]
         self.source = [row for row in self.window.api.request(route)[field] if exam_of(row) == exam]
         if index == 0:
-            wrong = {row["uid"]: {**row, "wrong": True} for row in self.source}
             records = loaded_web_records(self.window)
-            for attempt in records["attempts"]:
-                uid = attempt["uid"]
-                if exam != "esq" or not uid.startswith("custom-") or attempt["is_correct"] or uid in wrong:
+            wrong = {}
+            for row in wrong_rows(self.source, records):
+                if exam_of(row) != exam:
                     continue
-                try:
-                    detail = self.window.api.request(f"questions/{uid}")
-                except RuntimeError:
-                    continue
-                wrong[uid] = {**detail, "wrong": True, "wrong_count": 1, "resolved": False}
-            mastered = review_mastery(self.window, wrong.values())
-            for uid, row in wrong.items():
-                row["resolved"] = mastered.get(uid, row.get("resolved", False))
+                uid = row["uid"]
+                if uid.startswith("custom-") and "submitted_at" in row:
+                    try:
+                        row = {**row, **self.window.api.request(f"questions/{uid}")}
+                    except RuntimeError:
+                        continue
+                wrong[uid] = row
             favorites = {row["uid"]: row for row in self.window.api.request("review/favorites")["favorites"] if exam_of(row) == exam}
             self.source = [{**row, "favorite": uid in favorites} for uid, row in wrong.items()]
             self.source.extend({**row, "favorite": True} for uid, row in favorites.items() if uid not in wrong)
@@ -558,6 +558,13 @@ class Review(QWidget):
         for row in self.selected():
             if row.get("wrong"):
                 set_review_mastery(self.window, row["uid"], resolved)
+        self.reload()
+
+    @safe
+    def drill(self):
+        dialog = DrillSetup(self.window)
+        dialog.exec()
+        dialog.deleteLater()
         self.reload()
 
     @safe

@@ -233,6 +233,116 @@
     return papers.some((paper) => paper.questions.length && paper.questions.every((row) => answered.has(row.uid)));
   }
 
+  function sectionName(uid) {
+    const graduate = uid.includes("kaoyan");
+    return ({ listening: "听力", cloze: graduate ? "完形填空" : "选词填空",
+      matching: graduate ? "阅读新题型" : "段落匹配", reading1: "仔细阅读", reading2: "仔细阅读",
+      reading: "仔细阅读" })[uid.split(/:+/)[1]] || "其他客观题";
+  }
+
+  function selectDrill(rows, records, study, { exam = "", types = [], order = "高频错题优先", count = 10 }) {
+    const errors = new Map(), last = new Map();
+    const track = (uid, time) => last.set(uid, Math.max(last.get(uid) || 0, activityTime(time) || 0));
+    for (const row of study?.wrong_book || []) {
+      errors.set(row.uid, Number(row.wrong_count) || 1);
+      track(row.uid, row.updated_at || row.last_wrong_at);
+    }
+    for (const row of study?.sessions || []) {
+      if (!row.submitted_at) continue;
+      try {
+        for (const uid of Object.keys(JSON.parse(row.answers_json))) track(uid, row.submitted_at);
+      } catch { /* Older sessions may contain only totals. */ }
+    }
+    for (const row of records.attempts) {
+      if (!row.chosen) continue;
+      track(row.uid, row.submitted_at);
+      if (!Number(row.is_correct)) errors.set(row.uid, (errors.get(row.uid) || 0) + 1);
+    }
+    for (const row of records.mastery || []) track(row.uid, row.updated_at);
+    return rows.filter(row => errors.has(row.uid) && row.options?.length && row.answer &&
+      (!exam || row.exam === exam) && (!types.length || types.includes(sectionName(row.uid))) &&
+      (order !== "仅待攻克错题" || !row.resolved)).sort((a, b) =>
+      (order === "久未复习优先" ? 0 : errors.get(b.uid) - errors.get(a.uid)) ||
+      last.get(a.uid) - last.get(b.uid) || a.uid.localeCompare(b.uid)).slice(0, count);
+  }
+
+  function activityDays(snapshot, records, today = new Date()) {
+    const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+    const days = new Map();
+    for (let offset = 89; offset >= 0; --offset) {
+      const day = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+      const row = { day, words: 0, minutes: 0, answers: 0, correct: 0, chars: 0, drafts: 0,
+        added: 0, mastered: 0, scores: [], weak: [] };
+      for (const replica of Object.values(snapshot.vocab_study?.daily_stats?.[day] || {})) {
+        row.words += (replica.words || 0) + (replica.reviews || 0);
+        row.minutes += replica.focus_minutes || 0;
+      }
+      days.set(day, row);
+    }
+    const at = stamp => stamp && days.get(dayKey(new Date(activityTime(stamp))));
+    function answer(day, uid, right) {
+      day.answers++;
+      if (right) day.correct++;
+      else day.weak.push(sectionName(uid));
+    }
+    for (const row of records.attempts || []) {
+      const day = at(row.submitted_at);
+      if (day && row.chosen) answer(day, row.uid, Number(row.is_correct));
+    }
+    for (const row of snapshot.study?.sessions || []) {
+      const day = at(row.submitted_at);
+      if (!day) continue;
+      let result;
+      try { result = JSON.parse(row.result_json) || {}; } catch { continue; }
+      const details = Object.entries(result.detail || {});
+      if (!details.length) {
+        day.correct += Number(result.correct) || 0;
+        day.answers += (Number(result.correct) || 0) + (Number(result.wrong) || 0);
+      }
+      for (const [uid, item] of details) {
+        if (["correct", "wrong"].includes(item?.verdict)) answer(day, uid, item.verdict === "correct");
+      }
+    }
+    for (const row of records.compositions || []) {
+      const day = at(row.updated_at);
+      if (!day || !row.draft?.trim()) continue;
+      day.chars += Array.from(row.draft.replace(/\s/g, "")).length;
+      day.drafts++;
+      if (Number.isFinite(row.selfScore)) day.scores.push(row.selfScore);
+    }
+    for (const card of snapshot.vocabulary || []) {
+      const added = at(card.added_at), mastered = at(card.mastered_at);
+      if (added) added.added++;
+      if (mastered && card.stage >= 3) mastered.mastered++;
+    }
+    return Array.from(days.values(), day => {
+      const score = day.words + 2 * day.answers + Math.ceil(day.chars / 20) + day.minutes;
+      return { ...day, level: !score ? 0 : score < 10 ? 1 : score < 30 ? 2 : 3 };
+    });
+  }
+
+  function weeklyMarkdown(days) {
+    const week = days.slice(-7);
+    const sum = field => week.reduce((n, d) => n + d[field], 0);
+    const scores = week.flatMap(d => d.scores);
+    const mean = scores.length ? (scores.reduce((n, v) => n + v, 0) / scores.length).toFixed(1) : "—";
+    const errors = new Map();
+    for (const name of week.flatMap(d => d.weak)) errors.set(name, (errors.get(name) || 0) + 1);
+    const weak = [...errors].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, 3);
+    const rate = sum("answers") ? `${Math.round(100 * sum("correct") / sum("answers"))}%（${sum("correct")}/${sum("answers")}）` : "—";
+    return `# 备考周报 · ${week[0].day} 至 ${week[6].day}
+
+- 活跃 ${week.filter(d => d.level).length} / 7 天 · 背词 ${sum("words")} 次 · 专注 ${sum("minutes")} 分钟
+- 客观题正确率 ${rate}
+- 薄弱题型 Top 3（按错题数） · ${weak.map(([name, n]) => name + " " + n + " 题").join("、") || "暂无"}
+- 写译 ${sum("drafts")} 次 · 平均自评 ${mean}
+- 新增词汇 ${sum("added")} · 掌握词汇 ${sum("mastered")}
+
+## 下周建议
+
+${weak.length ? "优先重做" + weak[0][0] + "错题，隔天再测 5 题。" : "每天完成词卡目标，安排一次限时小测。"}`;
+  }
+
   function searchCommands(commands, query, limit = 12) {
     const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     if (!tokens.length) return commands.slice(0, limit);
@@ -252,6 +362,6 @@
     }).sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ row }) => row);
   }
 
-  root.VerbaStudyTools = { wordExport, mistakeExport, REPORT_LABELS, reportChange, periodReportMarkdown, download, mistakeRows, gradeRound, selectionSentence, normalizePaper, taskTitle, taskRubric, wordCounts, compositionExport,
+  root.VerbaStudyTools = { sectionName, selectDrill, activityDays, weeklyMarkdown, wordExport, mistakeExport, REPORT_LABELS, reportChange, periodReportMarkdown, download, mistakeRows, gradeRound, selectionSentence, normalizePaper, taskTitle, taskRubric, wordCounts, compositionExport,
     EXAMS, countdown, checklist, readiness, activityTime, completedPractice, searchCommands };
 })(typeof window === "undefined" ? globalThis : window);

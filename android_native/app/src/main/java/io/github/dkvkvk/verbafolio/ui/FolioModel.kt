@@ -23,6 +23,30 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     internal val prefs = store.prefs
     val assets = Assets(app)
     val archive = store.data.stateIn(viewModelScope, SharingStarted.Eagerly, SyncMerge.empty)
+    internal val drill = MutableStateFlow<DrillRound?>(null)
+    private var drillTimer: Job? = null
+    internal fun startDrill(round: DrillRound) {
+        endDrill()
+        drill.value = round
+        round.deadline?.let { end ->
+            drillTimer = viewModelScope.launch {
+                delay((end - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                submitDrill(round)
+            }
+        }
+    }
+    internal fun submitDrill(round: DrillRound) {
+        if (round !== drill.value || round.saving || round.submitted) return
+        round.move(round.index)
+        round.saving = true
+        run {
+            try {
+                store.drill(round.rows, round.answers.toMap())
+                round.submitted = true
+            } finally { round.saving = false }
+        }
+    }
+    internal fun endDrill() { drillTimer?.cancel(); drill.value = null }
     val page = MutableStateFlow(Destination.Today)
     val exam = MutableStateFlow(prefs.getString("exam", "cet6") ?: "cet6")
     val papers = MutableStateFlow(emptyList<PaperHeader>())
@@ -83,10 +107,21 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
 
     init {
         refreshList()
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(archive, exam, countdown, goal) { payload, _, _, _ -> payload }.collect {
+                VerbaStatusWidgetProvider.refresh(app, it)
+            }
+        }
         val savedBook = prefs.getString("book-id", "")
         viewModelScope.launch { val core = withContext(Dispatchers.IO) { assets.coreWords }; if (bookWords.value.isEmpty()) bookWords.value = core }
         assets.books.find { it.id == savedBook && assets.dictionaryFile(it).isFile }?.let { loadBook(it) }
-        viewModelScope.launch(Dispatchers.IO) { runCatching { assets.refreshManifest() } }
+        viewModelScope.launch(Dispatchers.IO) {
+            // Clean orphaned takes after process death without touching a concurrent short recording.
+            java.io.File(app.cacheDir, "shadowing").listFiles()?.filter {
+                it.name.startsWith("shadow-") && it.extension == "m4a" && System.currentTimeMillis() - it.lastModified() > 180000
+            }?.forEach { it.delete() }
+            runCatching { assets.refreshManifest() }
+        }
         viewModelScope.launch {
             library.resources.collect { rows ->
                 val active = track.value ?: return@collect
@@ -112,9 +147,11 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    // Room and WorkManager flows must finish cancellation before their databases close.
+    internal val lifetime = viewModelScope.coroutineContext.job
     override fun onCleared() {
         player.close()
-        store.close()
+        lifetime.invokeOnCompletion { store.close() }
         super.onCleared()
     }
 

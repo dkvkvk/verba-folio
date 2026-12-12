@@ -9,6 +9,41 @@ for (const file of ["vocab-core", "vocab-audio", "ambient-audio", "focus-timer",
   require("../web/" + file + ".js");
 }
 const core = VerbaVocabCore;
+require("../web/study-tools.js");
+
+test("drills filter exams, pending mistakes and objective types, then rank all attempts", () => {
+  const rows = ["cet4:cloze:1", "cet6:reading1:2", "kaoyan:matching:3", "cet4:writing:4"].map((uid, i) =>
+    ({ uid, exam: uid.split(":")[0], answer: "C", options: i === 3 ? [] : ["C."], resolved: i === 0 }));
+  const attempts = [1, 0, 0, 2, 3].map((i, n) => ({ uid: rows[i].uid, chosen: "A", is_correct: 0, submitted_at: n + 1 }));
+  const select = options => VerbaStudyTools.selectDrill(rows, { attempts }, {}, options);
+  assert.deepEqual(select({ count: 1 }), [rows[0]]);
+  assert.deepEqual(select({ order: "久未复习优先" }), [rows[1], rows[0], rows[2]]);
+  assert.deepEqual(select({ order: "仅待攻克错题", types: ["选词填空", "仔细阅读"] }), [rows[1]]);
+  assert.deepEqual(select({ exam: "kaoyan" }), [rows[2]]);
+  assert.deepEqual(select({ exam: "cet4", types: ["听力"] }), []);
+});
+
+test("90 local dates aggregate replicas, native sessions, actual answers, drafts and focus", () => {
+  const now = new Date(2026, 0, 2, 12);
+  const days = VerbaStudyTools.activityDays({
+    vocab_study: { daily_stats: { "2026-01-02": { a: { words: 3, focus_minutes: 5 }, b: { reviews: 2 } } } },
+    study: { sessions: [{ submitted_at: "2026-01-02 12:03:00", result_json: '{"correct":1,"wrong":1}' }] },
+  }, { attempts: [{ chosen: "A", is_correct: 1, submitted_at: +now / 1000 }, { chosen: "", submitted_at: +now / 1000 }],
+    compositions: [{ draft: "hi 你", updated_at: +now / 1000 }] }, now);
+  assert.equal(days.length, 90);
+  assert.equal(days[0].day, "2025-10-05");
+  const { words, answers, chars, minutes, correct, level } = days.at(-1);
+  assert.deepEqual([words, answers, chars, minutes, correct, level], [5, 3, 3, 5, 2, 2]);
+});
+
+test("weekly Markdown uses seven days and recorded vocabulary transitions", () => {
+  const now = new Date(2026, 11, 12, 12), stamp = +now / 1000;
+  const report = VerbaStudyTools.weeklyMarkdown(VerbaStudyTools.activityDays({
+    vocabulary: [{ added_at: stamp, stage: 3, mastered_at: stamp }, { updated_at: stamp }],
+  }, { attempts: [{ uid: "cet4:cloze:1", chosen: "B", is_correct: 0, submitted_at: stamp }],
+    compositions: [{ updated_at: stamp, draft: "essay", selfScore: 8 }, { updated_at: stamp - 7 * 86400, draft: "old", selfScore: 2 }] }, now));
+  for (const part of ["# 备考周报", "活跃 1 / 7", "正确率 0%", "选词填空 1 题", "平均自评 8.0", "新增词汇 1", "掌握词汇 1", "下周建议"]) assert.ok(report.includes(part), part);
+});
 
 test("practice sections partition questions and tasks by passage and recognize compact options", () => {
   const { practiceSections, optionLayout } = VerbaWorkbenchReading;

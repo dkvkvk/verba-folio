@@ -13,7 +13,7 @@
       const sync = window.VerbaSync;
       const previous = state.webRecords.mastery.find((row) => row.uid === uid);
       const native = state.snapshot.study?.wrong_book?.find((row) => row.uid === uid);
-      const prior = previous?.updated_at ?? (Date.parse(native?.updated_at || native?.last_wrong_at) / 1000 || 0);
+      const prior = Math.max(previous?.updated_at || 0, tools.activityTime(native?.updated_at || native?.last_wrong_at) / 1000 || 0);
       const updated_at = Math.max(Date.now() / 1000, prior + 0.001);
       state.webRecords.mastery = sync.mergeMastery(state.webRecords.mastery, [{ uid, resolved, updated_at }]);
     }
@@ -31,9 +31,8 @@
 
     function currentMistakes(filters = mistakeFilters) {
       const native = state.snapshot.study?.wrong_book || [];
-      const explicit = new Set(state.webRecords.mastery.map((row) => row.uid));
-      const fromNative = native.filter((row) => !explicit.has(row.uid)).map((row) => ({
-        uid: row.uid, resolved: Boolean(row.resolved), updated_at: (Date.parse(row.updated_at || row.last_wrong_at) || 0) / 1000,
+      const fromNative = native.map((row) => ({
+        uid: row.uid, resolved: Boolean(row.resolved), updated_at: (tools.activityTime(row.updated_at || row.last_wrong_at) || 0) / 1000,
       }));
       const records = {
         ...state.webRecords,
@@ -102,7 +101,113 @@
       root.querySelector("#redo-exit").onclick = () => { redo = null; renderPage(); };
     }
 
+    let drill;
+    const clock = ms => [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60].map(n => String(n).padStart(2, "0")).join(":");
+    function countTime() {
+      const now = Math.min(Date.now(), drill.end);
+      const type = tools.sectionName(drill.rows[drill.index].uid);
+      drill.times[type] += Math.max(0, now - drill.since);
+      drill.since = now;
+    }
+    function submit() {
+      if (!drill || drill.result) return;
+      clearInterval(drill.timer);
+      countTime();
+      drill.result = tools.gradeRound(drill.rows, drill.answers, drill.since - drill.start);
+      for (const { row, chosen, correct } of drill.result.details) {
+        if (!chosen) continue;
+        recordAnswer(row, chosen, true);
+        setMastery(row.uid, correct);
+      }
+      saveState();
+      if (state.page === "mistakes") renderPage();
+    }
+
+    function drillSetup(body) {
+      const select = (key, name, options) => `<label>${name} <select class="select-control" name="${key}">
+        ${options.map(label => `<option>${label}</option>`).join("")}</select></label>`;
+      body.innerHTML = `<form class="card sprint-form">
+        <h2 class="card-title">智能错题组卷</h2>
+        <div class="row">${select("exam", "范围", ["全部", "四级", "六级", "考研"])}
+          ${select("order", "策略", ["高频错题优先", "久未复习优先", "仅待攻克错题"])}
+          ${select("count", "题量", [5, 10, 15, 20])}
+          ${select("minutes", "限时", ["不限时", "10 分钟", "20 分钟"])}</div>
+        <div class="row">${["听力", "选词填空", "完形填空", "段落匹配", "阅读新题型", "仔细阅读"]
+          .map(type => `<label><input type="checkbox" name="types" value="${type}"> ${type}</label>`).join("")}</div>
+        <p class="muted">不勾选即全部客观题。题量不足时按可用题数开考。</p>
+        <div class="row"><button class="btn-primary">开始小测</button><span role="status"></span></div></form>`;
+      body.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        const data = new FormData(event.target);
+        const rows = tools.selectDrill(currentMistakes({ pending: false, kind: "wrong" }), state.webRecords, state.snapshot.study, {
+          exam: ({ 四级: "cet4", 六级: "cet6", 考研: "kaoyan" })[data.get("exam")],
+          order: data.get("order"), count: Number(data.get("count")), types: data.getAll("types"),
+        });
+        if (!rows.length) {
+          body.querySelector("[role=status]").textContent = "没有符合条件的错题。请放宽筛选，或先打开对应原卷缓存题目。";
+          return;
+        }
+        const start = Date.now(), limit = parseInt(data.get("minutes"), 10);
+        drill = { rows, start, since: start, end: limit ? start + limit * 60000 : Infinity, index: 0,
+          times: Object.fromEntries(rows.map(r => [tools.sectionName(r.uid), 0])), answers: Object.create(null) };
+        if (limit) drill.timer = setInterval(() => {
+          const remaining = drill.end - Date.now();
+          if (remaining <= 0) return submit();
+          const timer = document.querySelector("#drill-clock");
+          if (timer) timer.textContent = clock(remaining + 999);
+        }, 250);
+        renderPage();
+      };
+    }
+
+    function renderDrill(root) {
+      const { index, rows, answers, result } = drill;
+      const row = rows[index], paper = paperByKey(row.paper_key);
+      const section = paper.sections?.find(s => s.id === (row.section_id || row.section));
+      const context = row.section === "listening" ? paper.transcript :
+        section?.passages?.map(([start, end, , visible]) => paper.passage.slice(start, visible ?? end)).join("\n") || paper.passage;
+      const detail = result?.details[index];
+      const esc = value => escapeHtml(value || "");
+      root.innerHTML = `<div class="page-header"><h1 class="page-title">智能错题组卷</h1>
+        <button class="btn-quiet" id="drill-exit">${result ? "返回错题拾遗" : "放弃本次"}</button></div>
+        <section class="card sprint-form">
+        ${result ? `<h2 class="card-title">正确率 ${result.accuracy}% · 攻克 ${result.details.filter(d => d.correct && !d.row.resolved).length} 题</h2>
+          <p>${Object.entries(drill.times).map(([name, ms]) => name + " " + clock(ms)).join(" · ")}</p>`
+          : `<strong>已答 ${Object.keys(answers).length} / ${rows.length} · <span id="drill-clock">${isFinite(drill.end) ? clock(drill.end - Date.now() + 999) : "不限时"}</span></strong>`}
+        <div class="row">${rows.map((r, i) => `<button data-drill="${i}" class="${i === index ? "btn-primary" : "btn-secondary"}">
+          ${i + 1}${result ? (result.details[i].correct ? " ✓" : " ×") : answers[r.uid] ? " •" : ""}</button>`).join("")}</div>
+        <strong>${esc(paper.title)} · 第 ${Number(row.q_no)} 题</strong>
+        <p>${esc(row.stem)}</p>
+        ${context ? `<details><summary>查看原卷上下文</summary><div class="ws-pre">${esc(context)}</div></details>` : ""}
+        <div>${row.options.map(option => `<button class="option-btn ${result && option[0] === row.answer ? "correct" :
+          answers[row.uid] === option[0] ? (result ? "wrong" : "selected") : ""}" data-choice="${esc(option[0])}" ${result ? "disabled" : ""}>
+          ${answers[row.uid] === option[0] ? "● " : ""}${esc(option)}</button>`).join("")}</div>
+        ${result ? `<div class="explain-box">作答 ${esc(detail.chosen) || "未答"} · 正确答案 ${esc(row.answer)}
+          <p class="ws-pre">${esc(row.explanation) || "原卷未提供解析"}</p></div>` : ""}
+        <div class="row">${index + 1 < rows.length ? `<button class="btn-secondary" data-drill="${index + 1}">下一题</button>` : ""}
+          ${result ? "" : '<button class="btn-primary" id="drill-submit">交卷</button>'}</div></section>`;
+      root.querySelector("#drill-exit").onclick = () => {
+        if (!result && !confirm("放弃本次小测？本轮作答不会保存。")) return;
+        clearInterval(drill.timer);
+        drill = null;
+        renderPage();
+      };
+      root.querySelectorAll("[data-drill]").forEach(button => button.onclick = () => {
+        if (!result) countTime();
+        drill.index = Number(button.dataset.drill);
+        renderDrill(root);
+      });
+      if (result) return;
+      root.querySelector("#drill-submit").onclick = submit;
+      root.querySelectorAll("[data-choice]").forEach(button => button.onclick = () => {
+        if (Date.now() >= drill.end) return submit();
+        answers[row.uid] = button.dataset.choice;
+        renderDrill(root);
+      });
+    }
+
     function renderMistakes(root) {
+      if (drill) { renderDrill(root); return; }
       if (redo) { renderRedo(root); return; }
       const activeHighlights = window.VerbaHighlights.filterHighlights(state.webRecords.highlights, allPapers());
       root.innerHTML = `
@@ -110,6 +215,7 @@
           <div><h1 class="page-title">错题拾遗</h1></div>
           <div class="phrasebook-tabs" role="tablist" aria-label="错题与精读摘抄切换">
             <button type="button" class="${mistakesTab === "mistakes" ? "btn-primary" : "btn-quiet"}" data-mistakes-tab="mistakes" aria-pressed="${mistakesTab === "mistakes"}">错题与收藏</button>
+            <button type="button" class="${mistakesTab === "drill" ? "btn-primary" : "btn-quiet"}" data-mistakes-tab="drill" aria-pressed="${mistakesTab === "drill"}">智能错题组卷</button>
             <button type="button" class="${mistakesTab === "phrases" ? "btn-primary" : "btn-quiet"}" data-mistakes-tab="phrases" aria-pressed="${mistakesTab === "phrases"}">精读摘抄本（${activeHighlights.length}）</button>
           </div>
         </div>
@@ -118,6 +224,7 @@
         button.onclick = () => { mistakesTab = button.dataset.mistakesTab; renderMistakes(root); };
       });
       const body = root.querySelector("#mistakes-tab-body");
+      if (mistakesTab === "drill") return drillSetup(body);
       if (mistakesTab === "phrases") {
         body.innerHTML = `
           <div class="card row mistake-filters">

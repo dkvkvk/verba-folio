@@ -8,6 +8,9 @@
     let reviewDays = 7;
 
     function renderAnalytics(root) {
+      const days = tools.activityDays(state.snapshot, state.webRecords);
+      const offset = (new Date(days[0].day + "T12:00").getDay() + 6) % 7;
+      const detail = d => `${d.day} · 背词 ${d.words} · 做题 ${d.answers} · 写译 ${d.chars} 字 · 专注 ${d.minutes} 分钟`;
       const s = statsSummary();
       const reviewedCards = (state.snapshot.vocabulary || []).filter((c) => Number(c.reviewed_at || 0) > 0).length;
       const skills = window.VerbaVocabStudy;
@@ -57,6 +60,17 @@
           <div class="metric-card"><div class="metric-value">${reviewedCards}</div><div class="metric-label">已温故词卡</div></div>
           <div class="metric-card"><div class="metric-value">${s.desktopSessions}</div><div class="metric-label">同步到的桌面练习</div></div>
         </div>
+        <section class="card">
+          <div class="row space-between"><h2 class="card-title">近 90 天研习热力图</h2>
+            <button class="btn-secondary" id="weekly-export">导出备考周报 Markdown</button></div>
+          <div class="sprint-grid">
+            ${Array.from("一二三四五六日", c => `<small>${c}</small>`).join("")}
+            ${"<span></span>".repeat(offset)}
+            ${days.map((day, i) => `<button data-activity="${i}" data-level="${day.level}"
+              aria-label="${detail(day)}" title="${detail(day)}" aria-pressed="${i === 89}">${day.day.slice(5).replace("-", "/")}</button>`).join("")}
+          </div>
+          <p aria-live="polite" id="day-summary">${detail(days[89])}</p>
+        </section>
         <section class="card" aria-labelledby="analytics-focus">
           <h2 class="card-title" id="analytics-focus">专注时长</h2><p>${focusSummary(study)}</p>
         </section>
@@ -160,6 +174,12 @@
           <p class="muted">当前浏览器含 ${s.cards} 张共同步词卡、${s.notes} 篇网页札记，及 ${s.desktopSessions} 条桌面端保留练习场次。可在「云端互通」页面随时双向合并。</p>
         </div>
       `;
+      root.querySelector("#weekly-export").onclick = () => tools.download(tools.weeklyMarkdown(days), "备考周报.md");
+      const tiles = root.querySelectorAll("[data-activity]");
+      for (const tile of tiles) tile.onclick = () => {
+        tiles.forEach(button => button.setAttribute("aria-pressed", String(button === tile)));
+        root.querySelector("#day-summary").textContent = detail(days[Number(tile.dataset.activity)]);
+      };
       root.querySelector("#srs-review-now").onclick = () => openReviewQueue({});
       for (const [filter, selector] of [["stage", "[data-review-stage]"], ["day", "[data-review-day]"], ["letter", "[data-review-letter]"]]) {
         for (const button of root.querySelectorAll(selector)) {

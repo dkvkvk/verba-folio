@@ -109,6 +109,7 @@ internal fun ListeningPanel(model: FolioModel, paper: Paper) {
                     }
                     if (state.a >= 0) TextButton({ model.player.repeat(-1, -1) }) { Text("清除复读") }
                 }
+                key(track?.filename, cached) { Shadowing(model.player) }
                 if (job?.state == WorkInfo.State.FAILED && cached == null)
                     Text(job.message, style = MaterialTheme.typography.bodySmall)
             }

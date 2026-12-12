@@ -49,6 +49,7 @@ internal fun SettingsPage(model: FolioModel) {
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("我的", "素笺研习 · " + io.github.dkvkvk.verbafolio.BuildConfig.VERSION_NAME)
         FilledTonalButton({ model.offline.value = true }, Modifier.fillMaxWidth()) { Text("离线管理 · 真题、词书和听力") }
+        ReminderCard(model)
         StudyCard {
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

@@ -13,6 +13,7 @@ from ui import ChoiceBox, SegmentedOptions, metric_strip, box, button, divider, 
 from vocab_practice import srs_forecast
 from vocab_study import all_missed_letters, daily_summary, error_words, goal_calendar, period_report, spelling_days, study_streak, top_missed_letters, valid_exam_date
 from cloud_sync import loaded_web_records, merge_web_records, native_mastery, review_mastery
+from sprint_widgets import ActivityCalendar
 from study_tools import REPORT_LABELS, period_report_markdown, report_change
 
 
@@ -350,6 +351,8 @@ class StudyReport(QWidget):
         self.period.setAccessibleName("统计时间范围")
         self.period.currentIndexChanged.connect(lambda _: window.study_action(self.refresh))
         layout.addLayout(toolbar(label("学情析微", "Title"), None, self.period))
+        self.activity = ActivityCalendar(window)
+        layout.addWidget(self.activity)
         prep, prep_body = box("Card", 18, 10)
         prep_body.addWidget(label("备考准备度总览", "Heading"))
         self.writing_summary = label("")
@@ -594,6 +597,7 @@ class StudyReport(QWidget):
         rows = report["sections"]
         records = loaded_web_records(self.window)
         from writing_studio import stats
+        self.activity.refresh(records)
         self.writing_summary.setText(stats(records))
         native_wrong, wrong = wrong_status(self.window, records)
         self.period_records = merge_web_records(records, {"mastery": native_mastery({"study": {"wrong_book": native_wrong}})})

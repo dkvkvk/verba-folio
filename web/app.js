@@ -337,7 +337,7 @@
       const cards = state.snapshot.vocabulary;
       let changed = false;
       if (!state.starterVocabLoaded && !cards.length) {
-        changed = window.VerbaVocabPage.addWords(cards, rows) > 0;
+        changed = window.VerbaVocabPage.addWords(cards, rows, true) > 0;
       } else if (cards.length) {
         const index = new Map(rows.map((row) => [core.wordKey(row.term), row]));
         for (const card of cards) {
@@ -374,7 +374,7 @@
   function questionLookup() {
     const map = new Map();
     allPapers().forEach((paper) => {
-      paper.questions.forEach((q) => map.set(q.uid, { ...q, paper_key: paper.paper_key, paper_title: paper.title }));
+      paper.questions.forEach((q) => map.set(q.uid, { ...q, paper_key: paper.paper_key, paper_title: paper.title, exam: paper.exam }));
     });
     return map;
   }
@@ -592,7 +592,7 @@
     const known = new Set([
       ...state.webRecords.attempts, ...state.webRecords.bookmarks, ...state.webRecords.highlights,
       ...(state.snapshot.study?.wrong_book || []),
-    ].map((row) => row.paper_key).filter((key) => paperLibrary.get(key)?.online));
+    ].map((row) => row.paper_key || row.uid?.split(":")[0]).filter((key) => paperLibrary.get(key)?.online));
     if (known.size) {
       await Promise.allSettled([...known].map((key) => paperLibrary.loadPaper(key, true)));
       if (["today", "mistakes", "analytics"].includes(state.page)) renderPage();

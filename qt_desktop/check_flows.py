@@ -409,6 +409,18 @@ def main():
             (fixture / "data").mkdir(parents=True)
             shutil.copyfile(window.content.cache / "seed" / "cet6.db", fixture / "data" / "cet6.db")
             shutil.copyfile(window.content.data / "import-report.json", fixture / "data" / "import-report.json")
+        from sprint_widgets import DrillDialog, load_question
+        from cloud_sync import loaded_web_records
+        question = load_question(window, "cet4-2025-12-1:cloze:26")
+        assert question["choices"] and question["context"]
+        drill = DrillDialog(window, [dict(question, resolved=False)], 10)
+        assert drill.analysis.isHidden() and drill.choices.currentRow() == -1
+        drill.choices.setCurrentRow(next(i for i, (key, _) in enumerate(question["choices"]) if key == question["answer"]))
+        drill.end = time.monotonic()
+        drill.tick()
+        assert "攻克 1 题" in drill.summary.text() and "正确答案" in drill.analysis.toPlainText()
+        assert any(m["uid"] == question["uid"] and m["resolved"] for m in loaded_web_records(window)["mastery"])
+        drill.close()
         window.close()
         app.processEvents()
         from PySide6.QtTest import QTest

@@ -2,6 +2,7 @@
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QVBoxLayout
 
+from shadowing import Shadowing
 from runtime import paper_title, read_json, write_json
 from ui import box, button, label, reader, set_reading_document, toolbar
 
@@ -30,6 +31,8 @@ class DictationDialog(QDialog):
         self.loop = audio.loop
         self.loop.show()
         body.addWidget(player)
+        self.shadow = Shadowing(audio)
+        body.addWidget(self.shadow)
 
         self.draft = reader()
         self.draft.setReadOnly(False)
@@ -97,5 +100,6 @@ class DictationDialog(QDialog):
     def done(self, result):
         self.saver.stop()
         self.save()
+        self.shadow.cleanup()
         self.audio.close_media()
         super().done(result)

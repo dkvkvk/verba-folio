@@ -80,7 +80,7 @@ class PaperRepository(context: Context, private val assets: Assets) {
         File(cache, it.key + ".ready").exists() && paperFile(it).exists()
     }.mapTo(mutableSetOf(), PaperHeader::key)
 
-    fun open(key: String): Paper {
+    fun open(key: String, localOnly: Boolean = false): Paper {
         val header = header(key) ?: error("找不到对应试卷。")
         if (bank.ready) {
             val local = bank.list(header.exam).find { it.key == key }
@@ -89,6 +89,7 @@ class PaperRepository(context: Context, private val assets: Assets) {
         val file = paperFile(header)
         val existing = if (file.isFile) runCatching { PaperJson.parse(header, file.readText()) }.getOrNull() else null
         if (existing != null) return existing
+        check(!localOnly) { "请先缓存试卷" }
         File(cache, header.key + ".ready").delete()
         val bytes = assets.read(Sources.PAGES + "content/papers/$key.json?v=sections-1", 2 * 1024 * 1024)
         val paper = PaperJson.parse(header, bytes.decodeToString())

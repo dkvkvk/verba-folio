@@ -24,7 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowWidthSizeClass
 import io.github.dkvkvk.verbafolio.data.*
 import io.github.dkvkvk.verbafolio.domain.*
-import kotlinx.serialization.json.*
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -78,7 +77,8 @@ fun FolioApp(model: FolioModel) {
     LaunchedEffect(model) { model.messages.collect { snackbar.showSnackbar(it) } }
     val paper by model.paper.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
-    val immersive = offline || page == Destination.Workbench && paper != null
+    val drill by model.drill.collectAsStateWithLifecycle()
+    val immersive = (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
@@ -152,12 +152,9 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val context = LocalContext.current
     val today = LocalDate.now()
     val snapshot = state.obj("snapshot")
-    val daily = snapshot.obj("vocab_study").obj("daily_stats")
-    fun words(day: LocalDate) = daily.obj(day.toString()).values.filterIsInstance<JsonObject>()
-        .sumOf { (it.num("words") + it.num("reviews")).toInt() }
-    val learned = words(today)
-    val streak = generateSequence(if (learned > 0) today else today.minusDays(1)) { it.minusDays(1) }
-        .take(366).takeWhile { words(it) > 0 }.count()
+    val status = remember(state, today, goal, date) { widgetStatus(state, goal, date, today) }
+    val learned = status.words
+    val streak = status.streak
     val countdown = runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(date)) }.getOrNull()
     val cards = snapshot.rows("vocabulary")
     val dailyCard: @Composable (Modifier) -> Unit = { modifier ->

@@ -130,6 +130,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
                         timeout()
                     }
                     Player.STATE_ENDED -> {
+                        if (afterExcerpt != null) { finishExcerpt(); return }
                         current = current.copy(playing = false, pending = false, position = 0)
                         persist()
                     }
@@ -163,11 +164,38 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
             while (isActive && number == attempt) {
                 if (player.playbackState == Player.STATE_READY) {
                     current = current.copy(position = player.currentPosition.coerceAtLeast(0), playing = player.isPlaying)
+                    if (afterExcerpt != null && player.currentPosition >= excerptEnd) finishExcerpt()
                     if (player.isPlaying && ++tick % 25 == 0) persist()
                 }
-                delay(if (player.isPlaying) 200L else 500L)
+                delay(if (afterExcerpt != null) 30L else if (player.isPlaying) 200L else 500L)
             }
         }
+    }
+
+    private var excerptEnd = -1L
+    private var afterExcerpt: (() -> Unit)? = null
+    fun excerpt(a: Long, b: Long, done: () -> Unit) {
+        pause()
+        repeat(a, b)
+        seek(a)
+        afterExcerpt = done
+        excerptEnd = b
+        loop()
+        controller?.play()
+    }
+
+    fun cancelExcerpt() {
+        if (afterExcerpt == null) return
+        afterExcerpt = null
+        controller?.pause()
+        loop()
+    }
+
+    private fun finishExcerpt() {
+        val done = afterExcerpt ?: return
+        cancelExcerpt()
+        seek(current.a)
+        done()
     }
 
     fun toggle() {
@@ -184,12 +212,14 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
     }
 
     fun pause() {
+        cancelExcerpt()
         controller?.pause()
         current = current.copy(pending = false, playing = false)
         persist()
     }
 
     fun seek(ms: Long) {
+        cancelExcerpt()
         val pos = ms.coerceIn(0, current.duration)
         if (current.b >= 0 && pos !in current.a until current.b) repeat(-1, -1)
         current = current.copy(position = pos)
@@ -203,12 +233,13 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
     }
 
     fun repeat(a: Long, b: Long) {
+        cancelExcerpt()
         current = current.copy(a = a, b = b)
         loop()
     }
 
     private fun loop() {
-        controller?.sendCustomCommand(ListeningService.LOOP, Bundle().apply { putLong("a", current.a); putLong("b", current.b) })
+        controller?.sendCustomCommand(ListeningService.LOOP, Bundle().apply { putLong("a", current.a); putLong("b", if (afterExcerpt == null) current.b else -1) })
     }
 
     private fun persist() {
@@ -217,6 +248,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
     }
 
     private fun fail() {
+        cancelExcerpt()
         current = current.copy(ready = false, failed = true, pending = false, playing = false)
     }
 
