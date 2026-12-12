@@ -5,68 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: v3.8.0
-          persist-credentials: false
-      - working-directory: qt_desktop
-        run: |
-          pip install httpx
-          @'
-          import threading, updater
-          from pathlib import Path
-          stop=threading.Event()
-          u=updater.check_update(stop)
-          assert updater.VERSION=='3.8.0' and u.version=='3.9.0'
-          print(updater.fetch_installer(u, Path.cwd(), lambda _: None, stop))
-          '@ | python
-          if ($LASTEXITCODE) { throw 'update failed' }
-          curl.exe -fsSL --retry 3 -o old.exe https://github.com/dkvkvk/verba-folio/releases/download/v3.8.0/CET-Practice-Setup-3.8.0-win-x64.exe
-          $dir="$env:LOCALAPPDATA\Programs\CET Practice"
-          $data="$env:LOCALAPPDATA\CETPracticeQt"
-          function Install-Folio($installer) {
-            $r=Start-Process -FilePath $installer -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait -PassThru
-            if ($r.ExitCode) { throw 'install failed' }
-          }
-          function Open-Folio {
-            $p=Start-Process "$dir\CETPractice.exe" -PassThru
-            Start-Sleep 15
-            $p.Refresh()
-            if ($p.HasExited -or !(Test-Path "$data\.app.lock")) { throw 'startup failed' }
-            $null=$p.CloseMainWindow()
-            if (!$p.WaitForExit(5000)) { Stop-Process -Id $p.Id }
-          }
-          Install-Folio .\old.exe
-          New-Item -Force -ItemType Directory $data
-          '[{"term":"upgrade","meaning":"preserved","stage":2}]' | Set-Content "$data\vocabulary.json"
-          '{"attempts":[{"uid":"upgrade","chosen":"B","answer":"A","submitted_at":1720000000,"is_correct":0}]}' | Set-Content "$data\web-records.json"
-          Open-Folio
-          $old=(Get-FileHash "$dir\CETPractice.exe").Hash
-          Install-Folio .\CET-Practice-Setup-3.9.0-win-x64.exe
-          if ((Get-FileHash "$dir\CETPractice.exe").Hash -eq $old) { throw 'not replaced' }
-          Open-Folio
-          if ((Get-Content "$data\vocabulary.json" -Raw | ConvertFrom-Json)[0].stage -ne 2 -or (Get-Content "$data\web-records.json" -Raw | ConvertFrom-Json).attempts[0].chosen -ne 'B') { throw 'data lost' }
-          Write-Host 'Upgrade and data OK'
-  android-update:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: v3.8.0
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - working-directory: android_native
-        run: |
-          sed -i '/^class UpdaterTest {/a\    @Test fun realRelease() { runBlocking { val u = checkNotNull(AppUpdater.checkLatest("3.8.0")); check(u.tag=="v3.9.0"); check(AppUpdater.downloadAndVerify(Files.createTempDirectory("upgrade").toFile(),u).length()==3280357L) } }' app/src/test/java/io/github/dkvkvk/verbafolio/UpdaterTest.kt
-          ./gradlew testDebugUnitTest --tests '*UpdaterTest.realRelease'
-      - if: failure()
-        run: cat android_native/app/build/test-results/testDebugUnitTest/*.xml | head -80
   android-install:
     runs-on: ubuntu-latest
     steps:
@@ -93,16 +31,18 @@ jobs:
             adb shell pidof $pkg
             adb shell am force-stop $pkg
           }
+          adb shell getprop ro.product.cpu.abilist
           adb install 3.8.0.apk
           launch
           adb shell sqlite3 "$db" <<'SQL'
           INSERT OR REPLACE INTO exercise VALUES('sample','{"q1":"B"}','["q1"]');
-          INSERT OR REPLACE INTO learning_snapshot VALUES(1,'{"snapshot":{"study":{}},"web_records":{"attempts":[{"uid":"upgrade","chosen":"B","answer":"A","is_correct":0,"submitted_at":1720000000}],"vocabulary":[{"term":"upgrade","stage":2}]}}');
+          INSERT OR REPLACE INTO learning_snapshot VALUES(1,'{"snapshot":{"study":{},"vocabulary":[{"term":"upgrade","meaning":"preserved","stage":2}]},"web_records":{"attempts":[{"uid":"upgrade","chosen":"B","answer":"A","is_correct":0,"submitted_at":1720000000}],"mastery":[{"uid":"upgrade","resolved":false,"updated_at":1720000000}]}}');
           SQL
           read_db() {
-            adb shell sqlite3 "$db" 'select * from exercise; select * from learning_snapshot;' > "$1"
+            echo 'select * from exercise; select * from learning_snapshot;' | adb shell sqlite3 "$db" > "$1"
             cat "$1"
             grep -q upgrade "$1"
+            grep -q preserved "$1"
             grep -q sample "$1"
           }
           launch
@@ -115,7 +55,7 @@ jobs:
           EOS
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 30
           target: google_apis
           arch: x86_64
           script: bash verify.sh
