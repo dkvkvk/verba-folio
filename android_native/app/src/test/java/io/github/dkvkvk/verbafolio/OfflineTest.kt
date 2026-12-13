@@ -85,6 +85,86 @@ class OfflineTest {
         }
     }
 
+    @Test fun interruptedRestartKeepsCheckpoint() {
+        MockWebServer().use { server ->
+            server.start()
+            val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/restart")).build())
+            }.build()
+            val assets = Assets(context, http)
+            val target = File(context.cacheDir, "checkpoint.bin")
+            val partial = File(target.path + ".part")
+            val bytes = ByteArray(200000) { (it % 103).toByte() }
+            val checkpoint = bytes.copyOf(90000)
+            val expected = Assets.sha256(File(context.cacheDir, "whole.bin").also { it.writeBytes(bytes) })
+            val urls = listOf("https://example.org/offline")
+            partial.writeBytes(checkpoint)
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes))) // Range ignored
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                assets.download(target, urls, bytes.size.toLong(), expected) {
+                    throw java.util.concurrent.CancellationException()
+                }
+            }
+            assertArrayEquals(checkpoint, partial.readBytes())
+            assertFalse(target.exists())
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(ByteArray(bytes.size))))
+            assertThrows(IllegalStateException::class.java) {
+                assets.download(target, urls, bytes.size.toLong(), expected) {}
+            }
+            assertArrayEquals(checkpoint, partial.readBytes())
+            assertFalse(File(target.path + ".restart").exists())
+            server.enqueue(MockResponse().setResponseCode(206)
+                .addHeader("Content-Range", "bytes 90000-199999/200000")
+                .setBody(okio.Buffer().write(bytes, 90000, 110000)))
+            assets.download(target, urls, bytes.size.toLong(), expected) {}
+            repeat(3) { assertEquals("bytes=90000-", server.takeRequest().getHeader("Range")) }
+            assertArrayEquals(bytes, target.readBytes())
+            assertFalse(partial.exists())
+        }
+    }
+
+    @Test fun recoverVerifiedReplacementAfterProcessDeathWithoutNetwork() {
+        val target = File(context.cacheDir, "killed.bin")
+        val part = File(target.path + ".part").also { it.writeText("ab") }
+        val restart = File(target.path + ".restart").also { it.writeText("abcd") }
+        val expected = Assets.sha256(restart)
+        val assets = Assets(context)
+        assertEquals(0L, Resource("audio", "test", 4, partial = assets.pendingBytes(target, 4)).remaining)
+        assertEquals("abcd", assets.download(target, emptyList(), 4, expected) {}.readText())
+        assertFalse(restart.exists())
+        assertFalse(part.exists())
+    }
+
+    @Test fun diskPressureIsNotRetriedAsANetworkFailure() {
+        val full = java.io.IOException("write failed: ENOSPC")
+        assertFalse(AssetWorker.shouldRetry(IllegalStateException("download", full), 0))
+        assertFalse(AssetWorker.shouldRetry(java.io.IOException("EDQUOT"), 0))
+        assertTrue(AssetWorker.shouldRetry(java.io.IOException("timeout"), 1))
+        assertFalse(AssetWorker.shouldRetry(java.io.IOException("timeout"), 2))
+        val shortage = assertThrows(OfflineSpaceException::class.java) {
+            OfflineStorage.requireSpace(context, context.cacheDir, 1L shl 55)
+        }
+        assertTrue(shortage.message!!.contains("MiB"))
+        MockWebServer().use { server ->
+            server.start()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+            }.build()
+            val target = File(context.cacheDir, "pressure.bin")
+            val partial = File(target.path + ".part").also { it.writeText("ab") }
+            repeat(2) { server.enqueue(MockResponse().setBody("abcd")) }
+            val failure = assertThrows(java.io.IOException::class.java) {
+                Assets(context, client).download(target, listOf("https://one.example/s", "https://two.example/s"), 4, "") {
+                    throw full
+                }
+            }
+            assertSame(full, failure)
+            assertEquals(1, server.requestCount)
+            assertEquals("ab", partial.readText())
+            assertFalse(File(target.path + ".restart").exists())
+        }
+    }
+
     @Test fun pausedDownloadCanResumeWithExactRangeAndWithoutLosingBytes() {
         MockWebServer().use { server ->
             server.start()

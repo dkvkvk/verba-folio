@@ -137,6 +137,9 @@ internal fun OfflinePage(model: FolioModel) {
                         if (job!!.percent >= 0) LinearProgressIndicator(progress = { job.percent / 100f }, Modifier.fillMaxWidth())
                         else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
+                    if (!row.ready && row.partial > 0 && job?.state == androidx.work.WorkInfo.State.FAILED) {
+                        Text(job.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (!row.ready && row.partial > 0 && !running) {
                         TextButton({ remove = setOf(row.id) }) { Text("清理未完成的文件") }
                     }

@@ -125,15 +125,14 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                         if (!bank.ready) {
                             val remaining = if (local == null) Assets.BANK_SIZE - assets.bankPartial() else 0L
                             val required = BankArchive.MIN_SPACE + remaining
-                            check(applicationContext.filesDir.usableSpace >= required) {
-                                "空间不足，请至少预留 ${(required + 1_048_575) / 1_048_576} MiB。"
-                            }
+                            OfflineStorage.requireSpace(applicationContext, applicationContext.filesDir, required)
                             val input = if (local == null) assets.bankArchive(progress).inputStream()
                                 else applicationContext.contentResolver.openInputStream(local) ?: error("请重新选择题库文件。")
                             bank.install(input) { update(it) }
                         }
                         assets.bankFile.delete()
                         java.io.File(assets.bankFile.path + ".part").delete()
+                        java.io.File(assets.bankFile.path + ".restart").delete()
                     }
                     key.startsWith("book:") -> assets.dictionary(assets.books.first { it.id == key.substringAfter(':') }, progress)
                     else -> {
@@ -150,14 +149,15 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            val retry = local == null && runAttemptCount < 2 && (error is java.io.IOException || error.cause is java.io.IOException)
+            val retry = local == null && shouldRetry(error, runAttemptCount)
             if (retry) {
                 notifications.cancel(notificationId)
                 Result.retry()
             } else {
                 val message = when {
                     error is SecurityException -> "文件访问权限已过期，请重新选择。"
-                    error.message?.contains("ENOSPC") == true -> "存储空间不足，请清理后重试。"
+                    error is OfflineSpaceException -> error.message!!
+                    OfflineStorage.isFull(error) -> "存储空间不足，请清理后重试。"
                     (error.message?.firstOrNull()?.code ?: 0) in 0x4e00..0x9fff -> error.message!!
                     local != null -> "文件无法读取，请检查题库版本。"
                     else -> "素材获取失败，请检查网络后重试。"
@@ -174,6 +174,9 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 
     companion object {
+        internal fun shouldRetry(error: Throwable, attempts: Int) =
+            attempts < 2 && !OfflineStorage.isFull(error) && (error is java.io.IOException || error.cause is java.io.IOException)
+
         private val slots = Semaphore(2)
         private const val FINISHED_NOTICE = 734120
     }

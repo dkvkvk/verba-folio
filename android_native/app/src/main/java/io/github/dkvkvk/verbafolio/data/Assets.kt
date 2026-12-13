@@ -133,7 +133,12 @@ class Assets(
         return file
     }
     val bankFile get() = File(cache, BANK_NAME)
-    fun bankPartial() = maxOf(bankFile.length(), File(bankFile.path + ".part").length()).coerceAtMost(BANK_SIZE)
+    fun bankPartial() = maxOf(bankFile.length(), pendingBytes(bankFile, BANK_SIZE)).coerceAtMost(BANK_SIZE)
+    internal fun pendingBytes(file: File, expected: Long): Long {
+        // A complete, not-yet-promoted restart can be verified without an Internet connection.
+        if (File(file.path + ".restart").length() == expected) return expected
+        return File(file.path + ".part").length().coerceAtMost(expected)
+    }
     fun dictionaryFile(book: Book) = File(cache, "dict-" + book.id + ".json")
     fun voices() = cache.listFiles().orEmpty().filter { it.name.startsWith("word-") && it.extension == "mp3" }
 
@@ -185,11 +190,16 @@ class Assets(
             try {
                 val raw = read(url, 12 * 1024 * 1024, progress).decodeToString().removePrefix("\uFEFF")
                 val parsed = parseDictionary(book, raw)
-                writeAtomic(file, raw.encodeToByteArray())
+                val bytes = raw.encodeToByteArray()
+                OfflineStorage.requireSpace(context, cache, bytes.size.toLong())
+                writeAtomic(file, bytes)
                 return parsed
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) { /* Try the next source. */ }
+            } catch (error: Exception) {
+                if (OfflineStorage.isFull(error)) throw error
+                // Only transport or content errors might improve at the next source.
+            }
         }
         error("词书暂时无法加载，请联网后重试。")
     }
@@ -208,42 +218,62 @@ class Assets(
         }
     }
     internal fun download(file: File, urls: List<String>, size: Long, hash: String, progress: (Float) -> Unit): File {
-        if (file.isFile && file.length() == size && sha256(file) == hash) return file
         val part = File(file.path + ".part")
-        if (part.length() == size && sha256(part) == hash) { move(part, file); return file }
+        val restart = File(file.path + ".restart")
+        // A process kill can leave a completed replacement before its atomic move.
+        for (candidate in listOf(file, part, restart)) {
+            if (candidate.isFile && candidate.length() == size && sha256(candidate) == hash) {
+                if (candidate != file) move(candidate, file)
+                part.delete()
+                restart.delete()
+                return file
+            }
+        }
         if (part.length() >= size) part.delete()
+        restart.delete()
         var failure: Exception? = null
         for (url in urls) {
             try {
                 Sources.https(url)
                 if (part.length() >= size) part.delete()
                 val offset = part.length()
-                check(file.parentFile!!.usableSpace > size - offset) { "存储空间不足。" }
+                OfflineStorage.requireSpace(context, file.parentFile!!, size - offset)
                 val request = Request.Builder().url(url).header("Accept-Encoding", "identity")
                 if (offset > 0) request.header("Range", "bytes=$offset-")
-                http.newCall(request.build()).execute().use { response ->
+                val received = http.newCall(request.build()).execute().use { response ->
                     val append = response.code == 206 && response.header("Content-Range") == "bytes $offset-${size - 1}/$size"
                     check(response.code == 200 || append) { "下载响应无效。" }
                     check(response.header("Content-Type")?.contains("text/html") != true)
                     val already = if (append) offset else 0L
                     val length = response.body?.contentLength() ?: -1L
                     check(length <= 0 || length == size - already) { "响应大小不匹配。" }
-                    java.io.FileOutputStream(part, append).use { output ->
+                    // If the mirror ignores Range, writing directly to .part would erase a usable
+                    // checkpoint before the replacement can be downloaded and hash-verified.
+                    val outputFile = if (offset > 0 && !append) restart else part
+                    if (outputFile == restart) OfflineStorage.requireSpace(context, file.parentFile!!, size)
+                    java.io.FileOutputStream(outputFile, append).use { output ->
                         response.body!!.byteStream().copyBounded(output, size - already) {
                             progress((already + it).toFloat() / size.coerceAtLeast(1))
                         }
                     }
+                    outputFile
                 }
-                if (part.length() == size) {
-                    if (sha256(part) == hash) { move(part, file); return file }
-                    part.delete()
+                if (received.length() == size) {
+                    if (sha256(received) == hash) {
+                        move(received, file)
+                        part.delete()
+                        return file
+                    }
+                    received.delete()
+                    failure = java.io.IOException("文件校验未通过。")
                 } else failure = java.io.IOException("文件传输中断。")
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                if (error.message == "存储空间不足。") throw error
-                if (error is IllegalArgumentException) part.delete()
+                if (OfflineStorage.isFull(error)) throw error
                 failure = error
+            } finally {
+                restart.delete()
             }
         }
         throw IllegalStateException("下载未完成，可重试或选择本地素材。", failure)

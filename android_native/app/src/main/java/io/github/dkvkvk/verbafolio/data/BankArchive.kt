@@ -13,7 +13,6 @@ internal object BankArchive {
     private val image = Regex("[A-Za-z0-9_.-]+\\.(?:png|jpe?g|gif|webp)", RegexOption.IGNORE_CASE)
 
     fun unpack(input: InputStream, staging: File): File {
-        check(staging.usableSpace >= MIN_SPACE) { "空间不足，解压题库还需约 150 MiB 可用空间。" }
         var remaining = MAX_ARCHIVE
         var entries = 0
         var figures = 0

@@ -1,0 +1,37 @@
+package io.github.dkvkvk.verbafolio.data
+
+import android.content.Context
+import android.os.StatFs
+import android.os.storage.StorageManager
+import java.io.File
+import java.nio.file.Files
+
+/** Disk pressure is not a network error. Never reclaim another app's cache to make a download fit. */
+internal class OfflineSpaceException(message: String) : IllegalStateException(message)
+
+internal object OfflineStorage {
+    private const val MiB = 1024L * 1024
+
+    fun requireSpace(context: Context, directory: File, bytes: Long) {
+        if (bytes <= 0) return
+        val stats = StatFs(directory.path)
+        // Providers without block statistics may still expose a Java file store.
+        val available = if (stats.totalBytes > 0) stats.availableBytes else
+            runCatching { Files.getFileStore(directory.toPath()).usableSpace }.getOrNull() ?: return
+        if (available >= bytes) return
+        // This potentially expensive query is only made on the low-space path, on an IO worker.
+        val reclaimable = runCatching {
+            val storage = context.getSystemService(StorageManager::class.java)
+            storage.getAllocatableBytes(storage.getUuidForPath(directory)) >= bytes
+        }.getOrDefault(false)
+        val missing = (bytes - available + MiB - 1) / MiB
+        val action = if (reclaimable) "可先清理系统缓存再重试。" else "请清理后重试。"
+        throw OfflineSpaceException("存储空间不足，还需约 $missing MiB。$action")
+    }
+
+    fun isFull(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(8).any {
+        it is OfflineSpaceException || it.message?.let { text ->
+            "ENOSPC" in text || "EDQUOT" in text || text.contains("no space left on device", ignoreCase = true)
+        } == true
+    }
+}

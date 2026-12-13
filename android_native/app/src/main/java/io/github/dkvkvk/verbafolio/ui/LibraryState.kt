@@ -48,7 +48,7 @@ class LibraryState(
                         val related = titles[it.filename].orEmpty()
                         val name = related.firstOrNull()?.title ?: "听力录音"
                         val label = if (related.size > 1) name + " 等 " + related.size + " 套共用" else name
-                        val partial = File(assets.audioFile(it).path + ".part").length().coerceAtMost(it.bytes)
+                        val partial = assets.pendingBytes(assets.audioFile(it), it.bytes)
                         add(Resource(it.filename, label, it.bytes, assets.cachedAudio(it)?.length() ?: 0, partial))
                     }
                 }
@@ -97,7 +97,7 @@ class LibraryState(
     }
 
     private fun remove(file: File) {
-        for (item in listOf(file, File(file.path + ".part"))) {
+        for (item in listOf(file, File(file.path + ".part"), File(file.path + ".restart"))) {
             check(!item.exists() || item.delete()) { "素材正在使用，请稍后再试。" }
         }
     }

@@ -11,6 +11,7 @@ import java.io.InputStream
 
 
 class PaperBank(context: Context) {
+    private val app = context.applicationContext
     private val dir = File(context.filesDir, "bank-v1.5.0")
     private val database = File(dir, "cet6.db")
     val ready get() = database.isFile
@@ -22,6 +23,7 @@ class PaperBank(context: Context) {
             staging.deleteRecursively()
             check(staging.mkdirs()) { "无法创建安装目录，请检查存储空间。" }
             try {
+                OfflineStorage.requireSpace(app, staging, BankArchive.MIN_SPACE)
                 stageChanged("正在解压题库")
                 val stage = BankArchive.unpack(it, staging)
                 stageChanged("正在检查试卷与题图")
