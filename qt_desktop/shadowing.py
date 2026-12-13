@@ -1,10 +1,23 @@
 """A single, disposable microphone take for the dictation dialog."""
+from array import array
+
 from PySide6.QtCore import QTemporaryDir, QTimer, QUrl
-from PySide6.QtMultimedia import (QAudioInput, QAudioOutput, QMediaCaptureSession, QMediaDevices,
+from PySide6.QtMultimedia import (QAudioFormat, QAudioSource, QAudioInput, QAudioOutput, QMediaCaptureSession, QMediaDevices,
                                   QMediaFormat, QMediaPlayer, QMediaRecorder)
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QProgressBar, QVBoxLayout, QWidget
 
 from ui import button, label, toolbar
+
+
+def peak_percent(data, sample_format):
+    formats = {QAudioFormat.SampleFormat.UInt8: ("B", 128, 128), QAudioFormat.SampleFormat.Int16: ("h", 0, 32768),
+               QAudioFormat.SampleFormat.Int32: ("i", 0, 2147483648), QAudioFormat.SampleFormat.Float: ("f", 0, 1)}
+    if sample_format not in formats:
+        return None
+    code, zero, full = formats[sample_format]
+    samples = array(code)
+    samples.frombytes(data[:len(data) // samples.itemsize * samples.itemsize])
+    return min(100, int(100 * max((abs(v - zero) for v in samples), default=0) / full))
 
 
 class Shadowing(QWidget):
@@ -23,6 +36,14 @@ class Shadowing(QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         body.addLayout(toolbar(label("跟读对比", "Heading"), self.record, self.original, self.mine, self.alternate, None))
         body.addWidget(self.note)
+        self.level = QProgressBar()
+        self.level.setFormat("麦克风输入　%p%")
+        self.level.setAccessibleName("麦克风输入")
+        self.level.hide()
+        body.addWidget(self.level)
+        self.monitor = self.stream = None
+        self.sample = QTimer(self, interval=80)
+        self.sample.timeout.connect(self.sample_level)
         self.timer = QTimer(self, interval=25)
         self.timer.timeout.connect(self.check_end)
         self.limit = QTimer(self, singleShot=True, interval=180000)
@@ -77,7 +98,48 @@ class Shadowing(QWidget):
         self.reset()
         self.note.setText("未能录音，请检查系统麦克风权限和音频设备。")
 
+    def start_meter(self):
+        # The recorder owns the take. A best-effort shared PCM tap never persists or plays samples.
+        self.stop_meter()
+        try:
+            device = self.session.audioInput().device()
+            if device.isNull():
+                return
+            self.monitor = QAudioSource(device, device.preferredFormat(), self)
+            self.stream = self.monitor.start()
+            if self.stream is None:
+                self.stop_meter()
+                return
+            self.sample.start()
+        except (RuntimeError, OSError):
+            self.stop_meter()
+
+    def sample_level(self):
+        try:
+            if not self.stream or not self.stream.isOpen():
+                self.stop_meter()
+                return
+            data = bytes(self.stream.readAll())
+            if data:
+                value = peak_percent(data, self.monitor.format().sampleFormat())
+                if value is None:
+                    self.stop_meter()
+                    return
+                self.level.setValue(value)
+                self.level.show()
+        except (RuntimeError, OSError, ValueError):
+            self.stop_meter()
+
+    def stop_meter(self):
+        self.sample.stop()
+        self.level.hide()
+        if self.monitor:
+            self.monitor.stop()
+            self.monitor.deleteLater()
+        self.monitor = self.stream = None
+
     def stop_recording(self):
+        self.stop_meter()
         if self.recorder:
             self.record.setEnabled(False)
             self.recorder.stop()
@@ -87,10 +149,12 @@ class Shadowing(QWidget):
             return
         if state == QMediaRecorder.RecorderState.RecordingState:
             self.limit.start()
+            self.start_meter()
             self.record.setText("停止录音")
             self.record.setEnabled(True)
             self.note.setText("正在跟读…")
         elif state == QMediaRecorder.RecorderState.StoppedState:
+            self.stop_meter()
             self.limit.stop()
             self.session.setAudioInput(None)
             self.record.setText("开始跟读")
@@ -148,6 +212,7 @@ class Shadowing(QWidget):
         self.replay.play()
 
     def cleanup(self):
+        self.stop_meter()
         self.stop_excerpt()
         self.limit.stop()
         if self.replay:

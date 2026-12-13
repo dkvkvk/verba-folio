@@ -21,6 +21,8 @@ internal data class VideoTarget(
 
 internal data class VideoClip(val bvid: String, val p: Int = 1, val t: Int = 0, val title: String = "", val uploader: String = "") {
     fun url() = "https://www.bilibili.com/video/$bvid/?p=$p&t=$t"
+    fun deepLink() = "bilibili://video/$bvid?page=$p&start_progress=" + t * 1000L
+    fun mobile() = "https://m.bilibili.com/video/$bvid?p=$p&t=$t"
 }
 
 internal data class VideoHit(val key: String, val source: String, val clip: VideoClip)
@@ -104,6 +106,14 @@ internal object VideoGuides {
         val saved = if (value != null && prior != null && value.bvid == prior.str("bvid"))
             value.copy(title = prior.str("title"), uploader = prior.str("uploader")) else value
         return merge(rows + requireNotNull(normalize(wire(key, stamp, saved))) { "视频绑定无效。" })
+    }
+
+    fun boundKeys(records: JsonObject) = records.rows("videoLinks")
+        .filter { it.str("deleted") != "true" && clip(it) != null }.mapTo(mutableSetOf()) { it.str("key") }
+
+    fun hasBinding(keys: Set<String>, item: RevisionItem): Boolean {
+        val section = item.record.str("section_id").ifBlank { item.section }
+        return "q:${item.uid}" in keys || "s:${item.key}:$section" in keys || "p:${item.key}" in keys
     }
 
     fun resolve(target: VideoTarget, rows: List<JsonObject>, index: JsonObject): VideoHit? {

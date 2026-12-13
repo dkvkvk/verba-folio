@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.core.content.edit
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -35,18 +37,20 @@ internal fun OfflinePage(model: FolioModel) {
     var remove by remember { mutableStateOf(emptySet<String>()) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(library::import) }
-    val shown = resources.filter { when (tab) {
-        0 -> it.id == BANK
-        1 -> it.id.startsWith("book:")
-        else -> it.id.endsWith(".m4a") && it.id.contains(year)
-    } }
+    val shown = remember(resources, tab, year) {
+        resources.filter { when (tab) {
+            0 -> it.id == BANK
+            1 -> it.id.startsWith("book:")
+            else -> it.id.endsWith(".m4a") && it.id.contains(year)
+        } }
+    }
     val selected = shown.filter { it.id in selection && !it.ready && jobs[it.id]?.active != true }
     val active = shown.filter { jobs[it.id]?.active == true }
     val unfinished = shown.filter { !it.ready && jobs[it.id]?.active != true &&
         (it.partial > 0 || jobs[it.id]?.state in setOf(androidx.work.WorkInfo.State.CANCELLED, androidx.work.WorkInfo.State.FAILED)) }
     fun download(rows: List<Resource>) {
         if (Build.VERSION.SDK_INT >= 33 && !model.prefs.getBoolean("asked-transfer-notifications", false)) {
-            model.prefs.edit().putBoolean("asked-transfer-notifications", true).apply()
+            model.prefs.edit { putBoolean("asked-transfer-notifications", true) }
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         library.download(rows, wifi && rows.size > 1)
@@ -69,7 +73,7 @@ internal fun OfflinePage(model: FolioModel) {
         }
         if (tab == 2) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val years = resources.filter { it.id.endsWith(".m4a") }.map { it.id.substringAfter('-').take(4) }.distinct()
-            items(listOf("") + years) { item ->
+            items(listOf("") + years, key = { "year:$it" }) { item ->
                 FilterChip(year == item, { year = item; selection = emptyList() }, { Text(item.ifEmpty { "全部" }) })
             }
         }
@@ -81,7 +85,7 @@ internal fun OfflinePage(model: FolioModel) {
                 }
                 Spacer(Modifier.weight(1f))
                 Text("批量仅用非计费网络", modifier = Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelMedium)
-                Switch(wifi, { wifi = it; model.prefs.edit().putBoolean("wifi-only", it).apply() })
+                Switch(wifi, { wifi = it; model.prefs.edit { putBoolean("wifi-only", it) } })
             }
         }
         if (tab != 0 && (active.isNotEmpty() || unfinished.isNotEmpty())) {
@@ -93,6 +97,10 @@ internal fun OfflinePage(model: FolioModel) {
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            if (shown.isEmpty()) item { Text("暂无匹配的素材，请切换分类或年份。") }
+            else if (shown.none(Resource::ready) && active.isEmpty()) item {
+                Text("还未离线。连接 Wi-Fi 后点下载，完成后即可断网练习。", style = MaterialTheme.typography.bodyMedium)
+            }
             items(shown, key = Resource::id) { row ->
                 val job = jobs[row.id]
                 val running = job?.active == true

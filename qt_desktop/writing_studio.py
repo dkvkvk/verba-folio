@@ -108,6 +108,8 @@ class Figure(QPushButton):
         QThreadPool.globalInstance().start(self.job)
 
     def ready(self, path):
+        if self.job.stop.is_set():
+            return
         image = QPixmap(str(path))
         if image.isNull():
             self.failed("图片无法读取")
@@ -123,12 +125,18 @@ class Figure(QPushButton):
         self.setEnabled(True)
 
     def failed(self, message):
+        if self.job.stop.is_set():
+            return
         self.setToolTip(message)
         self.setText("题图加载失败 · 重试")
         self.setEnabled(True)
 
 
 class Studio(QWidget):
+    def cancel_downloads(self):
+        for image in self.findChildren(Figure):
+            image.job.stop.set()
+
     def __init__(self, window):
         super().__init__(window)
         self.app = window
@@ -150,6 +158,9 @@ class Studio(QWidget):
         self.status = combo(["全部状态", "未写", "草稿", "已自评"])
         self.draw = button("随机抽一题", lambda: self.start(random.choice(self.filtered)))
         row(layout, self.exam, self.kind, self.year, self.status, self.draw, button("自定义题目", self.custom))
+        self.empty = label("没有匹配的草稿或题目。清除筛选或自拟题目，输入后会自动保存。", "Muted")
+        self.empty.setWordWrap(True)
+        layout.addWidget(self.empty)
         self.list = QListWidget()
         layout.addWidget(self.list)
         self.list.itemClicked.connect(lambda item: self.start(self.filtered[self.list.row(item)]))
@@ -177,6 +188,7 @@ class Studio(QWidget):
             self.filtered.append(t)
             self.list.addItem(f"  {t['title']}   ·   {kind}   ·   {status}     " + " ".join(t["prompt"].split())[:70])
         self.draw.setEnabled(bool(self.filtered))
+        self.empty.setVisible(not self.filtered)
 
     def custom(self):
         text, ok = QInputDialog.getMultiLineText(self, "自拟题目", "沿用当前筛选的考试和题型，默认四级写作。请输入题目或原文。")

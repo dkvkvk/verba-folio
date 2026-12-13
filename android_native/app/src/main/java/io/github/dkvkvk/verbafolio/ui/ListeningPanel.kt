@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.core.content.edit
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,7 +160,7 @@ private fun Dictation(model: FolioModel, paper: Paper) {
     var line by rememberSaveable(key) { mutableIntStateOf(model.prefs.getInt(key, 0).coerceIn(lines.indices)) }
     fun go(index: Int) {
         line = index
-        model.prefs.edit().putInt(key, index).apply()
+        model.prefs.edit { putInt(key, index) }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton({ go(line - 1) }, enabled = line > 0) { Text("上一句") }
@@ -172,7 +174,7 @@ private fun Dictation(model: FolioModel, paper: Paper) {
         Text("用 A–B 圈定要复听的片段。切句只更换核对文本。", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(input, {
             input = it.take(1800)
-            model.prefs.edit().putString(draft, input).apply()
+            model.prefs.edit { putString(draft, input) }
             checked = false
         }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6, label = { Text("写下听到的内容") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false))

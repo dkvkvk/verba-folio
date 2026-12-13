@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.core.content.edit
+
 import android.graphics.BitmapFactory
 import android.text.SpannableString
 import android.text.Spanned
@@ -140,12 +142,12 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                     model.targetQuestion.value = ""
                 }
                 LaunchedEffect(pager.settledPage) {
-                    if (redoUid.isEmpty()) model.prefs.edit().putInt(prefKey, pager.settledPage).apply()
+                    if (redoUid.isEmpty()) model.prefs.edit { putInt(prefKey, pager.settledPage) }
                 }
                 val active = section.items[pager.currentPage]
                 SideEffect { model.focusedUid = active.uid }
                 val passage: @Composable () -> Unit = {
-                    PassagePane(section, highlights, model, active.number) { number ->
+                    PassagePane(section, highlights, model, active.number, grade) { number ->
                         focus(section.items.indexOfFirst { it.number == number })
                     }
                 }
@@ -367,15 +369,23 @@ private fun ChoiceGrid(options: List<Option>, type: String, content: @Composable
 }
 
 @Composable
-private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, number: Int, pick: (Int) -> Unit) {
+private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, number: Int, graded: Boolean, pick: (Int) -> Unit) {
     val paper by model.paper.collectAsStateWithLifecycle()
     val key = "scroll-" + paper?.header?.key + "-" + part.id
     val scroll = rememberScrollState(model.prefs.getInt(key, 0))
     val target by model.markTarget.collectAsStateWithLifecycle()
     LaunchedEffect(scroll, key) {
-        snapshotFlow { scroll.value }.collect { model.prefs.edit().putInt(key, it).apply() }
+        snapshotFlow { scroll.value }.collect { model.prefs.edit { putInt(key, it) } }
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val drill by model.drill.collectAsStateWithLifecycle()
+        val eligible = graded && drill?.submitted != false && part.type != "listening"
+        var structure by remember(key, eligible) { mutableStateOf(false) }
+        if (eligible) {
+            FilterChip(structure, { structure = !structure }, { Text("精读 · 句子结构") },
+                modifier = Modifier.testTag("reading-structure"))
+            if (structure) Text("下划线：从句词　加粗：逻辑词　斜体：插入语或分号", style = MaterialTheme.typography.bodySmall)
+        }
         part.passages.forEach { passage ->
             val explicit = target != null
             val blank = remember(passage, part.type, number) {
@@ -384,7 +394,7 @@ private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, 
             }
             val destination = target?.minus(passage.offset) ?: blank
             val scope = rememberCoroutineScope()
-            PassageText(passage, marks, model, if (part.type == "cloze") number else null, pick, destination) { top ->
+            PassageText(passage, marks, model, if (part.type == "cloze") number else null, pick, destination, structure = structure && eligible) { top ->
                 if (explicit) model.markTarget.value = null
                 scope.launch {
                     val height = scroll.viewportSize
@@ -403,7 +413,7 @@ private val numberedBlank = Regex("""_+\s*\((\d{1,3})\)\s*_+""")
 @Composable
 internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: FolioModel,
                          number: Int?, pick: (Int) -> Unit, destination: Int?, target: String = "passage",
-                         locate: (Int) -> Unit) {
+                         structure: Boolean = false, locate: (Int) -> Unit) {
     val currentPick = rememberUpdatedState(pick)
     val currentLocate = rememberUpdatedState(locate)
     val accent = MaterialTheme.colorScheme.primary.toArgb()
@@ -416,7 +426,9 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
     val color = MaterialTheme.colorScheme.onSurface.toArgb()
     var selection by remember(passage) { mutableStateOf<IntRange?>(null) }
     val handleSelection = rememberUpdatedState<(IntRange) -> Unit>({ selection = it })
-    val formatted = remember(passage, marks, target, number, accent) {
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val hints = remember(passage, structure) { if (structure) SentenceStructure.ranges(passage.text).toList() else emptyList() }
+    val formatted = remember(passage, marks, target, number, accent, secondary, hints) {
         SpannableString(passage.text).apply {
             blanks.forEach { (range, n) ->
                 setSpan(UnderlineSpan(), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -429,6 +441,20 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
                 if (start >= 0 && end <= length && start < end && passage.text.substring(start, end) == row.str("text")) {
                     val shade = when (row.str("color")) { "blue" -> 0x557EA9EA; "green" -> 0x5586BE8B; else -> 0x66EABE59 }
                     setSpan(BackgroundColorSpan(shade), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            // Apply only to unmarked text; preserve offsets and the learner's own three colours.
+            hints.forEach { (range, kind) ->
+                val start = range.first
+                val end = range.last + 1
+                if (getSpans(start, end, BackgroundColorSpan::class.java).isEmpty()) {
+                    val style = when (kind) {
+                        SentenceStructure.Kind.Clause -> UnderlineSpan()
+                        SentenceStructure.Kind.Logic -> android.text.style.StyleSpan(android.graphics.Typeface.BOLD)
+                        SentenceStructure.Kind.Aside -> android.text.style.StyleSpan(android.graphics.Typeface.ITALIC)
+                    }
+                    setSpan(style, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(secondary), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
         }

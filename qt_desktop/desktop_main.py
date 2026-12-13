@@ -34,6 +34,7 @@ from study_plans import MockSetup, StudyReport, TodayPage, coach_snapshot
 from study_tools import mistake_export
 from sprint import wrong_rows
 from sprint_widgets import DrillSetup
+from video_guides import scopes as video_scopes
 from updater import VERSION
 from vocabulary import VocabularyPage, WordBook
 
@@ -374,6 +375,8 @@ class Review(QWidget):
         self.paper_filter = ChoiceBox()
         self.paper_filter.setAccessibleName("试卷筛选")
         self.paper_filter.setMaximumWidth(190)
+        self.bound_only = QCheckBox("已绑定讲解")
+        self.bound_keys = set()
         self.pending = QCheckBox("只看未掌握")
         self.pending.setChecked(True)
         self.wrong_order = ChoiceBox()
@@ -398,7 +401,7 @@ class Review(QWidget):
             search.setAccessibleName(f"搜索{title}")
             actions = []
             if index == 0:
-                filters = toolbar(self.kind, self.paper_filter, self.section, search, self.pending)
+                filters = toolbar(self.kind, self.paper_filter, self.section, search, self.pending, self.bound_only)
                 filters.setStretch(3, 1)
                 body.addLayout(filters)
                 actions = [self.wrong_order, button("重做当前错题", lambda: self.redo(True), "Primary"),
@@ -424,6 +427,7 @@ class Review(QWidget):
         self.tabs.currentChanged.connect(lambda _: self.reload())
         self.section.currentIndexChanged.connect(lambda _: self.filter())
         self.pending.toggled.connect(lambda _: self.filter())
+        self.bound_only.toggled.connect(lambda _: self.filter())
         self.wrong_order.currentIndexChanged.connect(lambda _: self.filter())
         self.kind.currentIndexChanged.connect(lambda _: self.filter())
         self.paper_filter.currentIndexChanged.connect(lambda _: self.filter())
@@ -452,6 +456,7 @@ class Review(QWidget):
         self.source = [row for row in self.window.api.request(route)[field] if exam_of(row) == exam]
         if index == 0:
             records = loaded_web_records(self.window)
+            self.bound_keys = {row["key"] for row in records.get("videoLinks", []) if not row.get("deleted")}
             wrong = {}
             for row in wrong_rows(self.source, records):
                 if exam_of(row) != exam:
@@ -491,6 +496,9 @@ class Review(QWidget):
             if index == 0:
                 kind = self.kind.currentData()
                 paper = self.paper_filter.currentData()
+                if self.bound_only.isChecked() and not (row.get("wrong") and row.get("paper_key")
+                        and any(key in self.bound_keys for key, _ in video_scopes(row))):
+                    continue
                 if ((kind == "wrong" and not row.get("wrong")) or (kind == "favorite" and not row.get("favorite"))
                         or (paper and row.get("paper_key") != paper) or (self.pending.isChecked() and row.get("resolved")
                         and (kind == "wrong" or not row.get("favorite")))):
@@ -521,7 +529,10 @@ class Review(QWidget):
         set_rows(board, output)
         if index != 2:
             highlight_column(board, board.columnCount() - 1)
-        self.summary[index].setText(f"显示 {len(found)} 条 · 共 {len(self.source)} 条")
+        caption = f"显示 {len(found)} 条 · 共 {len(self.source)} 条"
+        if index == 0 and not found:
+            caption = "无绑定 · 清除筛选或在解析中绑定" if self.bound_only.isChecked() else "暂无错题 · 去试卷库练习"
+        self.summary[index].setText(caption)
 
     def selected(self):
         board = self.boards[self.tabs.currentIndex()][0]
@@ -987,13 +998,25 @@ class Preferences(QWidget):
                                 f"桌面练习 {result['sessions']} 次 · 网页作答 {result['web_attempts']} 次 · 掌握状态 {result['mastery']} 条")
 
 
+class PageStack(QStackedWidget):
+    """A hidden table or editor must not impose its minimum geometry on the homepage."""
+
+    def minimumSizeHint(self):
+        page = self.currentWidget()
+        return page.minimumSizeHint().expandedTo(page.minimumSize()) if page else QSize(0, 0)
+
+    def sizeHint(self):
+        page = self.currentWidget()
+        return page.sizeHint() if page else QSize(0, 0)
+
+
 class Window(QMainWindow):
     def __init__(self, profile):
         super().__init__()
         self.content = Content(profile)
         self.api = StudyAPI(self.content)
         self.book = WordBook(profile)
-        self.chat_store = ChatStore(profile)
+        self._chat_store = None
         self.settings = profile / "settings.json"
         self.first_run = not self.settings.is_file()
         self.prefs = read_json(self.settings, {})
@@ -1004,17 +1027,21 @@ class Window(QMainWindow):
         self.esq_job = None
         self.current = "today"
         self.setWindowTitle(f"素笺研习 · Verba Folio {VERSION}")
-        self.setMinimumSize(1000, 650)
+        self.setMinimumSize(720, 480)
         self.resize(1290, 820)
         main = QWidget()
         shell = QHBoxLayout(main)
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
         sidebar, sidebar_body = box("Sidebar", 16, 4)
-        self.sidebar = sidebar
+        self.sidebar = QScrollArea()
+        self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
+        self.sidebar.setWidgetResizable(True)
+        self.sidebar.setFixedWidth(226)
+        self.sidebar.setWidget(sidebar)
         self.zen = bool(self.prefs.get("zen"))
         self.practice_dialog = None
-        sidebar.setFixedWidth(226)
+        sidebar.setMinimumWidth(180)
         brand_box, brand_layout = box("Flat", 4, 2)
         brand_layout.addWidget(label("素笺研习", "Brand"))
         brand_layout.addWidget(label("Verba Folio", "BrandSub"))
@@ -1072,8 +1099,9 @@ class Window(QMainWindow):
         sync_timer.timeout.connect(self.poll_cloud_sync)
         sync_timer.start()
         sidebar_body.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
-        shell.addWidget(sidebar)
-        self.stack = QStackedWidget()
+        shell.addWidget(self.sidebar)
+        self.stack = PageStack()
+        self.stack.currentChanged.connect(lambda _: self.stack.updateGeometry())
         self.studio = None
         self.papers = Papers(self)
         self.words = VocabularyPage(self.book, self.open_context, self.show_assistant)
@@ -1081,16 +1109,20 @@ class Window(QMainWindow):
         self.words.zen_focus.clicked.connect(self.open_focus)
         self.words.zen_ambient.clicked.connect(self.open_ambient)
         self.review = Review(self)
-        self.report = Report(self)
+        self.report = None
         self.preferences = Preferences(self)
         self.today = TodayPage(self)
-        self.study = StudyReport(self)
+        self.study = None
         self.assistant = None
         self.assistant_page, _ = box("Flat", 0, 0)
-        for page in [self.today, self.papers, self.words, self.review, self.study, self.report, self.assistant_page,
-                     self.preferences]:
+        for page in [self.today, self.papers, self.words, self.review, self.assistant_page, self.preferences]:
             self.stack.addWidget(page)
-        shell.addWidget(self.stack, 1)
+        # Keep every control reachable on small laptops / high scaling, including wide data tables.
+        self.viewport = QScrollArea()
+        self.viewport.setFrameShape(QFrame.Shape.NoFrame)
+        self.viewport.setWidgetResizable(True)
+        self.viewport.setWidget(self.stack)
+        shell.addWidget(self.viewport, 1)
         self.setCentralWidget(main)
         for sequence, action in (("Ctrl+K", self.open_commands), ("Ctrl+Shift+Z", self.toggle_zen), ("?", self.show_shortcuts)):
             shortcut = QShortcut(QKeySequence(sequence), self)
@@ -1120,11 +1152,19 @@ class Window(QMainWindow):
 
     @safe
     def open_custom_database(self):
+        if self.cloud_closing:
+            return
         self.api.start(allow_empty=True)
         self.go(self.current)
 
     def save_prefs(self):
         write_json(self.settings, self.prefs)
+
+    @property
+    def chat_store(self):
+        if self._chat_store is None:
+            self._chat_store = ChatStore(self.content.profile)
+        return self._chat_store
 
     def assistant_panel(self):
         if self.assistant is None:
@@ -1383,6 +1423,8 @@ class Window(QMainWindow):
             self.go("today" if finished else self.current)
 
     def maybe_show_guide(self):
+        if self.cloud_closing:
+            return
         if not guide_pending(self.prefs):
             return
         if self.first_run:
@@ -1672,6 +1714,14 @@ class Window(QMainWindow):
             self.go(self.current)
 
     def go(self, section):
+        if self.cloud_closing:
+            return
+        if section == "study" and self.study is None:
+            self.study = StudyReport(self)
+            self.stack.addWidget(self.study)
+        if section == "report" and self.report is None:
+            self.report = Report(self)
+            self.stack.addWidget(self.report)
         if section == "studio" and self.studio is None:
             from writing_studio import Studio
             self.studio = Studio(self)
@@ -1698,6 +1748,8 @@ class Window(QMainWindow):
         if section == "assistant":
             self.assistant_panel()
         self.stack.setCurrentWidget(page)
+        self.viewport.horizontalScrollBar().setValue(0)
+        self.viewport.verticalScrollBar().setValue(0)
         self.apply_zen()
         if section in {"papers", "listening"}:
             self.papers.reload(section == "listening", reset=False)
@@ -1749,11 +1801,15 @@ class Window(QMainWindow):
         self.run_esq_job(lambda progress, stop: self.api.import_esq(package, stop), self.finish_esq)
 
     def run_esq_job(self, work, done):
-        self.esq_job = Job(work)
+        job = self.esq_job = Job(work)
         def completed(result):
+            if self.cloud_closing or self.esq_job is not job:
+                return
             self.esq_job = None
             done(result)
         def failed(message):
+            if self.cloud_closing or self.esq_job is not job:
+                return
             self.esq_job = None
             self.status.setText("ESQ 导入未完成")
             QMessageBox.warning(self, "导入 ESQ", message)
@@ -1782,6 +1838,8 @@ class Window(QMainWindow):
         self.status.setText(f"已导入 {added} 套 · 保留 {skipped} 套已有试卷")
 
     def prepare(self):
+        if self.cloud_closing:
+            return
         if self.esq_job:
             QMessageBox.information(self, "下载题库", "请等待 ESQ 导入结束。")
             return
@@ -1810,6 +1868,8 @@ class Window(QMainWindow):
         QThreadPool.globalInstance().start(job)
 
     def finish_bank(self, _):
+        if self.cloud_closing:
+            return
         self.job = None
         self.papers.progress.setVisible(False)
         self.papers.download.setEnabled(True)
@@ -1819,6 +1879,8 @@ class Window(QMainWindow):
         self.go(self.current)
 
     def bank_error(self, message):
+        if self.cloud_closing:
+            return
         self.finish_bank(None)
         self.papers.gate_caption.setText(message + " 可再点一次下载。")
         self.status.setText("词卡可离线使用")
@@ -1839,6 +1901,10 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.cloud_closing = True
+        for timer in self.findChildren(QTimer):
+            timer.stop()
+        if self.studio is not None:
+            self.studio.cancel_downloads()
         if self.cloud_job:
             self.cloud_job.stop.set()
         self.ambient.close()

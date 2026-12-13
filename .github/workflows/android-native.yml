@@ -46,6 +46,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-cleanup: on-success
       - name: Prepare Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -55,7 +58,21 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_content
         run: python3 prepare-fixtures.py
       - name: Run JVM and native UI tests
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/gradle-check.log"
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --console=plain testDebugUnitTest lintDebug 2>&1 | tee "$log"; then
+              break
+            fi
+            # Only transient artifact resolution failures; never retry compilation, test or lint failures.
+            if [[ $attempt == 3 ]] || grep -Eq 'Compilation error|There were failing tests|Lint found errors' "$log" ||
+              ! grep -Eq 'Could not (GET|HEAD|download|resolve)|Downloading https://services.gradle.org' "$log" ||
+              ! grep -Eqi 'timed out|connection reset|temporary failure|UnknownHostException|status code (429|5[0-9][0-9])' "$log"; then
+              exit 1
+            fi
+            sleep $((attempt * 12))
+          done
       - name: Upload Android test results and rendered screens
         if: always()
         uses: actions/upload-artifact@v4

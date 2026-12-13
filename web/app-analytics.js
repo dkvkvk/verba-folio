@@ -175,9 +175,14 @@
         </div>
       `;
       root.querySelector("#weekly-export").onclick = () => tools.download(tools.weeklyMarkdown(days), "备考周报.md");
-      const tiles = root.querySelectorAll("[data-activity]");
-      for (const tile of tiles) tile.onclick = () => {
-        tiles.forEach(button => button.setAttribute("aria-pressed", String(button === tile)));
+      const grid = root.querySelector(".sprint-grid");
+      let pressed = grid.querySelector('[aria-pressed="true"]');
+      grid.onclick = event => {
+        const tile = event.target.closest("[data-activity]");
+        if (!tile || tile === pressed) return;
+        pressed?.setAttribute("aria-pressed", "false");
+        tile.setAttribute("aria-pressed", "true");
+        pressed = tile;
         root.querySelector("#day-summary").textContent = detail(days[Number(tile.dataset.activity)]);
       };
       root.querySelector("#srs-review-now").onclick = () => openReviewQueue({});

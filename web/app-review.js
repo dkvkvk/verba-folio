@@ -2,12 +2,12 @@
 (function (root) {
   "use strict";
 
-  function create({ state, mountVideo, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
+  function create({ state, mountVideo, reviewAllowed = () => true, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
                     renderPage, escapeHtml, questionAiButtons, bindQuestionAI, openHighlight, openQuestion }) {
     let mistakesTab = "mistakes";
     const phraseFilters = { color: "", paper: "", query: "" };
     let redo = null;
-    const mistakeFilters = { kind: "all", paper: "", query: "", pending: true };
+    const mistakeFilters = { kind: "all", paper: "", query: "", pending: true, bound: false };
 
     function setMastery(uid, resolved) {
       const sync = window.VerbaSync;
@@ -39,7 +39,17 @@
         ...state.webRecords,
         mastery: window.VerbaSync.mergeMastery(state.webRecords.mastery, fromNative),
       };
-      return tools.mistakeRows(records, questionLookup(), { ...filters, nativeWrong: native.map((row) => row.uid) });
+      const rows = tools.mistakeRows(records, questionLookup(), { ...filters, nativeWrong: native.map((row) => row.uid) });
+      if (!filters.bound || !reviewAllowed()) return rows;
+      const bound = new Set((records.videoLinks || []).filter(link => !link.deleted && window.VerbaVideo.normalize(link)).map(link => link.key));
+      const attempts = new Map(records.attempts.map(row => [row.uid, row]));
+      return rows.filter(row => {
+        const [id, section] = row.uid.split(/:+/);
+        const attempt = attempts.get(row.uid);
+        const key = row.paper_key || attempt?.paper_key || id;
+        return row.wrong && window.VerbaVideo.scopes({ paper_key: key }, { ...row,
+          section_id: row.section_id || attempt?.section_id || row.section || section }).some(([scope]) => bound.has(scope));
+      });
     }
 
     function startRedo(rows) {
@@ -295,6 +305,7 @@
           </select>
           <input id="mistake-query" class="input-control" type="search" placeholder="搜索题目" aria-label="搜索题目">
           <label><input id="mistake-pending" type="checkbox"> 只看待攻克</label>
+          ${reviewAllowed() ? '<label><input id="mistake-bound" type="checkbox"> 已绑定讲解</label>' : ""}
           <button id="mistake-redo" class="btn-primary">重做当前错题</button>
           <button id="mistake-export" class="btn-secondary">导出 Markdown</button>
         </div><div id="mistake-results"></div>`;
@@ -314,7 +325,9 @@
             ${row.paper_key && allPapers().some((paper) => paper.paper_key === row.paper_key) ?
               `<button class="btn-quiet" type="button" data-open-question="${index}">查看原题</button>` : ""}
             ${row.wrong ? `<button class="btn-quiet" data-mistake-index="${index}">${row.resolved ? "恢复" : "标记为已掌握"}</button>` : ""}
-          </article>`).join("") : '<p class="card muted">暂无符合筛选的记录。</p>';
+          </article>`).join("") : (mistakeFilters.bound && reviewAllowed()
+          ? '<p class="card muted">没有匹配的绑定。可清除筛选，或在判分后的解析中为本题、大题或整卷绑定讲解。</p>'
+          : '<p class="card muted">暂无符合筛选的记录。试试清除筛选，或先去真题研习完成一次练习。</p>');
         const papers = new Map(allPapers().map(p => [p.paper_key, p]));
         // A synced mistake can arrive before the full paper has been cached here.
         const attempts = new Map(state.webRecords.attempts.map(a => [a.uid, a]));
@@ -342,12 +355,14 @@
           };
         });
       };
-      for (const key of ["kind", "paper", "query", "pending"]) {
+      for (const key of ["kind", "paper", "query", "pending", "bound"]) {
         const input = body.querySelector("#mistake-" + key);
-        if (key === "pending") input.checked = mistakeFilters[key];
+        if (!input) continue;
+        const check = key === "pending" || key === "bound";
+        if (check) input.checked = mistakeFilters[key];
         else input.value = mistakeFilters[key];
         input[key === "query" ? "oninput" : "onchange"] = () => {
-          mistakeFilters[key] = key === "pending" ? input.checked : input.value;
+          mistakeFilters[key] = check ? input.checked : input.value;
           redraw();
         };
       }

@@ -233,6 +233,18 @@
 .workbench-one-column, .workbench-subjective { max-width: 920px; margin-inline: auto; }
 .workbench-subjective .workshop-grid { grid-template-columns: minmax(0, 1fr); }
 .workbench-section { margin-bottom: 18px; }
+@media screen {
+  .workbench-section .question-box, #mistake-results article {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 260px;
+  }
+}
+.structure-toggle { display: block; margin-block: .5em; cursor: pointer; }
+.structure-toggle small { color: var(--muted); }
+.structure-clause { text-decoration: underline dotted; text-underline-offset: .22em; }
+.structure-logic { font-weight: 650; }
+.structure-aside { font-style: italic; }
+.structure-clause, .structure-logic, .structure-aside { color: color-mix(in srgb, currentColor 74%, var(--accent)); }
 .paper-section-nav { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
 .paper-section-tabs { scroll-margin-top: 16px; gap: 6px; }
 .paper-section-tabs button { border-radius: 999px; padding-inline: 12px; }

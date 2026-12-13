@@ -839,7 +839,7 @@ class VocabularyPage(QWidget):
         self.review_progress.setRange(0, max(1, self.total))
         self.review_progress.setValue(self.finished)
         self.word.setText(card["term"] if card else "本章闪卡已完成" if self.chapter_source
-                          else "本轮结束" if self.total else "当前没有待复习词卡")
+                          else "本轮结束" if self.total else "暂无到期词卡，可去词库选择新词")
         self.phones.setText(phonetics(card) if card else "")
         self.phones.setVisible(bool(card))
         self.flash_status.hide()

@@ -106,6 +106,28 @@ class PhoneTest {
         Assert.assertEquals(MainActivity.TODAY, Shadows.shadowOf(context.application).nextStartedActivity.action)
     }
 
+    @Test fun reviewHelpersUseLiteralTextAndOfficialFallback() {
+        val video = VideoClip("BV0000000009", 3, 79)
+        val paths = mutableListOf<String>()
+        openVideo(video) { paths += it }
+        Assert.assertEquals(listOf("bilibili://video/BV0000000009?page=3&start_progress=79000"), paths)
+        openVideo(video) {
+            paths += it
+            if (it.startsWith("bilibili:")) throw android.content.ActivityNotFoundException()
+        }
+        Assert.assertEquals("https://m.bilibili.com/video/BV0000000009?p=3&t=79", paths.last())
+        val source = "😀 <script>x</script> whoever WHO (aside); provided that, unless—yes—"
+        Assert.assertEquals(listOf("WHO", "(aside)", ";", "provided that", "unless", "—yes—"),
+            SentenceStructure.ranges(source).map { source.substring(it.first) }.toList())
+        val item = RevisionItem(kotlinx.serialization.json.buildJsonObject {
+            put("uid", kotlinx.serialization.json.JsonPrimitive("paper:reading1:1"))
+        })
+        for (key in listOf("q:paper:reading1:1", "s:paper:reading1", "p:paper")) {
+            Assert.assertTrue(VideoGuides.hasBinding(setOf(key), item))
+        }
+        Assert.assertFalse(VideoGuides.hasBinding(setOf("p:other"), item))
+    }
+
     @Test fun videoGuideNeedsSubmissionEvenWithPreviousMistakes() {
         val catalog = compose.activity.assets.open("writing-tasks.json").bufferedReader().use {
             Json.parseToJsonElement(it.readText()).jsonArray.map { row -> row.jsonObject }.distinctBy { row -> row.str("paper_key") }
@@ -121,7 +143,7 @@ class PhoneTest {
         val header = PaperHeader(9L, "test-paper", "cet6", "2025 年 12 月六级 · 第 1 套", null, 1)
         val question = Question("test-paper:reading1:1", 1, "reading1", "", "mcq", "Test?", "B", "Explanation",
             listOf(Option("A", "one"), Option("B", "two")))
-        val part = Part("reading1", "reading1", "阅读", listOf(question))
+        val part = Part("reading1", "reading1", "阅读", listOf(question), listOf(Passage("Although we know that (aside);", 0)))
         compose.runOnIdle {
             model.paper.value = Paper(header, listOf(part), "")
             model.part.value = part.id
@@ -129,12 +151,14 @@ class PhoneTest {
         }
         compose.onNodeWithTag("option-1-A").performClick()
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithTag("reading-structure").assertDoesNotExist()
         compose.onNodeWithText("交卷").performClick()
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("确认提交").performClick()
         compose.waitUntil(12000) { model.graded.value.contains(part.id) && Review.mistakes(model.archive.value).isNotEmpty() }
         compose.onNodeWithTag("video-guide:").assertExists()
         compose.onNodeWithText("1 ×").performClick()
+        compose.onNodeWithTag("reading-structure").performScrollTo().performClick()
         compose.onNodeWithTag("video-guide:" + question.uid).performScrollTo().performClick()
         compose.onNodeWithText("去 B 站搜索").assertExists()
         compose.onNodeWithTag("video-input").performScrollTo().performTextInput("BV0000000009")
@@ -146,6 +170,7 @@ class PhoneTest {
             model.closePaper()
             model.page.value = Destination.Review
         }
+        compose.onNodeWithText("已绑定讲解").performScrollTo().performClick()
         compose.onNodeWithTag("video-guide:" + question.uid).assertExists()
         val round = DrillRound(listOf(DrillItem(Review.mistakes(model.archive.value).single(), question, header.title, "")), 1)
         compose.runOnIdle { model.startDrill(round) }

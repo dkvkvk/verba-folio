@@ -1,7 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -118,7 +118,7 @@ internal fun SettingsPage(model: FolioModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ model.downloadUpdate(st.update) }) { Text("下载并校验更新") }
                         OutlinedButton({
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(st.update.releaseUrl))) }
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, st.update.releaseUrl.toUri())) }
                         }) { Text("查看详情") }
                     }
                 }
@@ -140,7 +140,7 @@ internal fun SettingsPage(model: FolioModel) {
                 Button({ model.checkUpdate() },
                     enabled = updateState !is UpdateUiState.Checking && updateState !is UpdateUiState.Downloading) { Text("检查更新") }
                 OutlinedButton({
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdater.RELEASES_URL))) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, AppUpdater.RELEASES_URL.toUri())) }
                 }) { Text("打开 Releases") }
             }
         }

@@ -8,9 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -70,10 +71,12 @@ internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
             else -> "草稿"
         }
     }
-    val all = rows.values.filter { it.str("customPrompt").isNotEmpty() } + tasks
-    val filtered = all.filter { t ->
-        (exam == "全部考试" || exams[t.str("exam")] == exam) && (type == "全部题型" || types[t.str("type")] == type) &&
-            (year == "年份" || t.str("year") == year) && (status == "状态" || stage(t) == status)
+    val all = remember(rows, tasks) { rows.values.filter { it.str("customPrompt").isNotEmpty() } + tasks }
+    val filtered = remember(all, rows, exam, type, year, status) {
+        all.filter { t ->
+            (exam == "全部考试" || exams[t.str("exam")] == exam) && (type == "全部题型" || types[t.str("type")] == type) &&
+                (year == "年份" || t.str("year") == year) && (status == "状态" || stage(t) == status)
+        }
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Tools { TextButton(::back) { Text("← 真题") }; Text("写译工坊", style = MaterialTheme.typography.headlineMedium) }
@@ -106,7 +109,11 @@ internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
             }, enabled = custom.isNotBlank()) { Text("开始练习") }
         })
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(filtered) { i, task ->
+            if (filtered.isEmpty()) item {
+                Text(if (status == "草稿") "还没有匹配的草稿。选一道题开始写，内容会自动保存。" else "没有匹配的题目，可自拟题目或重置筛选。")
+                TextButton({ exam = "全部考试"; type = "全部题型"; year = "年份"; status = "状态" }) { Text("重置筛选") }
+            }
+            itemsIndexed(filtered, key = { _, task -> task.str("paper_key") + ":" + task.str("uid") }) { i, task ->
                 OutlinedCard({ active = task.toString() }, Modifier.fillMaxWidth().testTag("studio-task-$i")) {
                     Column(Modifier.padding(14.dp)) {
                         Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")] + " · " + stage(task),
@@ -141,7 +148,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     var review by rememberSaveable { mutableStateOf(false) }
     var bank by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val report = remember(draft.text) { Writing.check(draft.text, task, guide) }
     val duration = record.num("durationSec").toInt()
     val left = (1800-duration).coerceAtLeast(0)
@@ -213,8 +220,11 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                         message="已保存 v"+record.items("revisions").size
                     },enabled=draft.text.isNotBlank()) { Text("保存稿件") }
                     TextButton({
-                        clipboard.setText(AnnotatedString("请按审题、结构、词汇、句式、语法五维各 0–3 分批改，给出逐句纠错、理由和润色全文。\n题目\n$prompt\n习作\n"+draft.text))
-                        message="已复制题目和习作"
+                        val promptText = "请按审题、结构、词汇、句式、语法五维各 0–3 分批改，给出逐句纠错、理由和润色全文。\n题目\n$prompt\n习作\n"+draft.text
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("写译批改", promptText)))
+                            message = "已复制题目和习作"
+                        }
                     }) { Text("复制 AI 批改提示词") }
                 }
                 if(message.isNotEmpty()) Text(message)

@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
@@ -53,7 +55,7 @@ class LearningStore(context: Context) : java.io.Closeable {
     private val dao = database.snapshots()
     val prefs = context.getSharedPreferences("folio", Context.MODE_PRIVATE)
     private val device = prefs.getString("replica", null) ?: ("a-" + UUID.randomUUID().toString().replace("-", "").take(22))
-        .also { prefs.edit().putString("replica", it).apply() }
+        .also { prefs.edit { putString("replica", it) } }
     val exercises = dao.exercises()
     val data = dao.observe().map(::decode).flowOn(Dispatchers.Default)
     private fun decode(row: SnapshotRow?) = row?.let { Json.parseToJsonElement(it.payload).jsonObject } ?: SyncMerge.empty

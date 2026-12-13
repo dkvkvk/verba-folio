@@ -83,6 +83,9 @@
       function refresh() {
         selected=all.filter(t=>[t.exam,t.type,t.year,status(get(t))].every((v,i)=>!filters[i]||v===filters[i]));
         find("count").textContent=`共 ${selected.length} 题`;
+        if (!selected.length) find("count").textContent = filters[3] === "草稿"
+          ? "还没有匹配的草稿。清除状态筛选，选题写下第一句即可自动保存。"
+          : "暂无匹配的题目。试试清除筛选，或创建自定义题目。";
         find("random").disabled=!selected.length;
         const list=host.querySelector(".ws-list");
         list.innerHTML=selected.map(t=>`<button class="card">${e(t.title)} · ${e(label[t.taskType]||label[t.type])}　${status(get(t))}<small>${e(t.prompt.slice(0,110))}</small></button>`).join("");

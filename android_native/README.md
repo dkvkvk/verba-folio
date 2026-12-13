@@ -2,6 +2,12 @@
 
 应用 ID 为 `io.github.dkvkvk.verbafolio`。支持 Android 8.0（API 26）及以上，目标 API 35。界面由 Kotlin、Jetpack Compose、Material 3 和 Material 3 Adaptive 构建。阅读划词使用 Android 原生文本选择控件。
 
+## 精读、跟读与讲解
+
+- 阅读大题判分后，可在原文上方开启「精读 · 句子结构」。提示仅使用本地规则和原生文本样式，保留选词与个人标注。录音中按本机麦克风峰值显示电平，权限不足或录音停止时不显示。
+- 「复习 → 错题 → 已绑定讲解」可跨卷筛选个人绑定。点击视频先发送 `bilibili://video/<bvid>?page=<p>&start_progress=<毫秒>`，无可用处理程序或被系统拒绝时尝试 `https://m.bilibili.com/video/<bvid>?p=<p>&t=<秒>`。不内嵌 WebView；是否按指定时间起播取决于外部应用。
+- 从本目录使用 Python 3.11+ 运行 `python prepare-fixtures.py` 准备可选的官方题库、词书和录音，再执行 `./gradlew testDebugUnitTest lintDebug`（Windows 使用 `gradlew.bat`）。未准备素材时部分用例会跳过。Robolectric 验证请求 URI、降级路径和交互，不替代实体设备上的麦克风或 B 站播放验证。
+
 ## 冲刺强化与每日习惯
 
 - 在「复习」打开「智能错题组卷」，使用已缓存的单卷或完整离线题库。限时结束自动交卷，逐题查看解析，答对或答错同步更新掌握状态。点「90 天研习热力图」看每日明细或通过系统分享 Markdown 周报。

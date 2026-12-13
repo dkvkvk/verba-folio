@@ -95,6 +95,8 @@ def load_index():
 
 
 def section_key(item):
+    if item.get("section_id"):
+        return item["section_id"]
     section, group = item.get("section", ""), item.get("group_key")
     if exam_of(item) == "kaoyan" and section.startswith("reading") and group:
         return f"{section}-{group}"

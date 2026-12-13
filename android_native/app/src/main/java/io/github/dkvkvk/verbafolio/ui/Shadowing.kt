@@ -106,6 +106,20 @@ internal fun Shadowing(player: ListeningSession) {
             audio.start()
         } catch (_: Exception) { stopPlayback(); message = "录音回放失败，请重新录制。" }
     }
+    recorder?.let { mic ->
+        var level by remember(mic) { mutableFloatStateOf(-1f) }
+        LaunchedEffect(mic) {
+            while (mic === recorder) {
+                level = runCatching { mic.maxAmplitude.coerceIn(0, 32767) / 32767f }.getOrDefault(-1f)
+                if (level < 0) break
+                kotlinx.coroutines.delay(80)
+            }
+        }
+        if (level >= 0) {
+            Text("麦克风输入", style = MaterialTheme.typography.labelSmall)
+            LinearProgressIndicator(progress = { level })
+        }
+    }
     Text("跟读对比 · 用 A–B 圈定当前句", style = MaterialTheme.typography.titleMedium)
     Row {
         TextButton({

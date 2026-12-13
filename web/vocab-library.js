@@ -1,6 +1,9 @@
 // Vocabulary library implementation.
 (function (root) {
   "use strict";
+  const dueFormat = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
   function methods({ core, scores, addWords, editWord, deleteWord, LIBRARY_PAGE_SIZE }) {
     return {
       toggleLibrary() {
@@ -189,8 +192,12 @@
         const query = core.wordKey(this.libraryQuery);
         const tag = this.libraryTag;
         const paper = this.libraryPaper;
-        return this.personalIndex().rows.filter(({ card, term, meaning }) => (term.includes(query) || meaning.includes(query))
+        const index = this.personalIndex(), cached = this.libraryFilterCache;
+        if (cached?.index === index && cached.query === query && cached.tag === tag && cached.paper === paper) return cached.rows;
+        const rows = index.rows.filter(({ card, term, meaning }) => (term.includes(query) || meaning.includes(query))
           && (!tag || card.tags?.includes(tag)) && (!paper || card.contexts?.some((row) => row.paper_key === paper))).map(({ card }) => card);
+        this.libraryFilterCache = { index, query, tag, paper, rows };
+        return rows;
       },
 
       bindBatch() {
@@ -246,8 +253,10 @@
       },
 
       updateBatch(rows) {
-        const keys = new Set(rows.map((row) => core.wordKey(row.term)));
-        for (const key of this.selectedWords) if (!keys.has(key)) this.selectedWords.delete(key);
+        if (this.selectedWords.size) {
+          const keys = new Set(rows.map((row) => core.wordKey(row.term)));
+          for (const key of this.selectedWords) if (!keys.has(key)) this.selectedWords.delete(key);
+        }
         const count = this.selectedWords.size;
         const all = this.el("vocab-select-filtered");
         all.disabled = !rows.length;
@@ -276,9 +285,7 @@
         const now = Date.now();
         this.el("vocab-library-results").innerHTML = rows.length ? rows.slice(offset, offset + LIBRARY_PAGE_SIZE).map((card) => {
           const due = Number(card.due || 0) * 1000;
-          const when = due <= now ? "可复习" : new Date(due).toLocaleString("zh-CN", {
-            year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-          });
+          const when = !Number.isFinite(due) || due <= now ? "可复习" : dueFormat.format(due);
           const wrong = scores.projectWord(this.study, card).wrong_count || 0;
           const key = e(core.wordKey(card.term));
           return `<li><div><label><input type="checkbox" data-select-word="${key}"
@@ -288,7 +295,7 @@
             <span class="muted">错 ${wrong} 次 · 下次复习 ${e(when)}</span></div>
             <div class="row"><button class="btn-quiet" data-action="edit" data-vocab-card="${key}">编辑</button>
             <button class="btn-quiet" data-action="delete" data-vocab-card="${key}">删除</button></div></li>`;
-        }).join("") : '<li class="muted">没有匹配的词条。</li>';
+        }).join("") : '<li class="muted">没有匹配的词条。清除筛选，或在原文中选词加入词本。</li>';
         this.el("vocab-library-count").textContent = `共 ${rows.length} 词 · 第 ${this.libraryPage + 1} / ${pages} 页`;
         this.el("vocab-library-prev").disabled = this.libraryPage === 0;
         this.el("vocab-library-next").disabled = this.libraryPage >= pages - 1;

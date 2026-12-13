@@ -3,6 +3,7 @@ import json
 from pathlib import Path, PurePosixPath
 from random import Random
 import re
+import sys
 import time
 from datetime import datetime
 from uuid import uuid4
@@ -11,7 +12,7 @@ from PySide6.QtCore import QEvent, QSize, QThreadPool, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QRadioButton, QScrollArea, QSlider, QSplitter,
+    QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QInputDialog, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QRadioButton, QScrollArea, QSlider, QSplitter,
     QTextEdit, QVBoxLayout, QWidget)
 
 from prompts import build_question_prompt
@@ -83,13 +84,35 @@ def open_url(text):
     QDesktopServices.openUrl(url)
 
 
+STRUCTURE = re.compile(
+    r"(\b(?:provided[ \t]+that|although|though|whereas|while|however|nevertheless|therefore|unless)\b)|"
+    r"(\b(?:that|which|who|whom|whose|where|when|whether|what)\b)|"
+    r"\([^()\r\n]{1,160}\)|—[^—\r\n]{1,160}—|[;；]", re.I | re.ASCII)
+
+
+def structure_ranges(text):
+    # QTextCursor positions count UTF-16 units, including two for astral code points.
+    previous = units = 0
+    for match in STRUCTURE.finditer(text):
+        start = units + len(text[previous:match.start()].encode("utf-16-le")) // 2
+        previous = match.end()
+        units = start + len(match[0].encode("utf-16-le")) // 2
+        yield start, units, "logic" if match[1] else "clause" if match[2] else "aside"
+
+
 class Audio(QWidget):
     markers_changed = Signal()
 
     def __init__(self, content):
         super().__init__()
         self.content = content
-        self.cues = dict(read_json(ASSETS / "cet4ListeningCues.json", {}), **read_json(ASSETS / "cet6ListeningCues.json", {}))
+        # Packaged builds copy these files; use the same source data in a development checkout.
+        self.cues = {}
+        for name in ("cet4ListeningCues.json", "cet6ListeningCues.json"):
+            path = ASSETS / name
+            if not path.is_file() and not getattr(sys, "frozen", False):
+                path = ASSETS.parents[1] / "frontend" / "src" / name
+            self.cues.update(read_json(path, {}))
         self.position_by_paper = {}
         self.key = ""
         self.asset = ""
@@ -155,8 +178,10 @@ class Audio(QWidget):
         self.player.mediaStatusChanged.connect(self.restart_at_end, Qt.ConnectionType.QueuedConnection)
         self.player.seekableChanged.connect(self.refresh_range)
         self.player.errorOccurred.connect(self._error)
-        hint = "用空格播放或暂停，使用倍速与篇目下拉框重复精听。"
+        hint = "空格 播放/暂停　[ ] 标记 A/B　R 重听本段　, . 前后 3 秒（输入时停用）"
         self.toggle.setToolTip(hint)
+        body.addWidget(label(hint, "Muted"))
+        self.replay_once = False
         self.refresh_range()
 
     def select(self, key, asset):
@@ -191,6 +216,7 @@ class Audio(QWidget):
         self.toggle.setText(text)
 
     def play(self):
+        self.replay_once = False
         if self.job:
             self.job.stop.set()
             self.feedback.setText("正在取消下载…")
@@ -270,6 +296,39 @@ class Audio(QWidget):
                     self.passages.addItem(f"第 {cue['number']} 篇 · {cue['from']}–{cue['to']} 题", ms)
         self.passages.setEnabled(self.passages.count() > 1)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        QApplication.instance().installEventFilter(self)
+
+    def hideEvent(self, event):
+        QApplication.instance().removeEventFilter(self)
+        super().hideEvent(event)
+
+    def eventFilter(self, target, event):
+        if (event.type() != QEvent.Type.KeyPress or event.isAutoRepeat() or event.modifiers()
+                or not isinstance(target, QWidget) or target.window() is not self.window()
+                or isinstance(target, (QLineEdit, QComboBox, QAbstractSpinBox, QRadioButton, QCheckBox))
+                or isinstance(target, (QTextEdit, QPlainTextEdit)) and not target.isReadOnly()):
+            return False
+        actions = {Qt.Key.Key_Space: self.play, Qt.Key.Key_R: self.replay_segment,
+                   Qt.Key.Key_BracketLeft: lambda: self.set_marker(True),
+                   Qt.Key.Key_BracketRight: lambda: self.set_marker(False),
+                   Qt.Key.Key_Comma: lambda: self.seek_by(-3000), Qt.Key.Key_Period: lambda: self.seek_by(3000)}
+        action = actions.get(event.key())
+        if action:
+            action()
+            return True
+        return False
+
+    def replay_segment(self):
+        if not self.valid_interval():
+            self.feedback.setText("先用 [ 和 ] 选取 A–B 区间。")
+            return
+        self.replay_once = True
+        self.player.setPosition(self.marker_a)
+        self.player.play()
+        self.update_repeat_timer()
+
     def seek_by(self, offset):
         if self.player.isSeekable():
             self.player.setPosition(max(0, min(self.player.position() + offset, self.player.duration())))
@@ -279,6 +338,7 @@ class Audio(QWidget):
                 and 0 <= self.marker_a <= self.marker_b - 300 and self.marker_b <= self.player.duration())
 
     def set_markers(self, a, b):
+        self.replay_once = False
         self.marker_a, self.marker_b = a, b
         self.refresh_range()
         self.markers_changed.emit()
@@ -319,12 +379,17 @@ class Audio(QWidget):
         self.range.setText(f"A {a}   B {b}")
 
     def update_repeat_timer(self, *_):
-        if self.loop.isChecked() and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+        if (self.replay_once or self.loop.isChecked()) and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.loop_timer.start()
         else:
             self.loop_timer.stop()
 
     def repeat_position(self, position):
+        if self.replay_once and self.valid_interval() and position >= self.marker_b:
+            self.replay_once = False
+            self.player.pause()
+            self.player.setPosition(self.marker_a)
+            return
         if (self.loop.isChecked() and self.valid_interval() and position >= self.marker_b
                 and self.player.mediaStatus() != QMediaPlayer.MediaStatus.EndOfMedia):
             self.player.setPosition(self.marker_a)
@@ -355,6 +420,7 @@ class Audio(QWidget):
             self.job = None
 
     def close_media(self):
+        self.replay_once = False
         self.stop_download()
         self.loop_timer.stop()
         self.needs_play = False
@@ -630,11 +696,14 @@ class Practice(QDialog):
 
         middle, middle_body = box("Panel", 13, 8)
         self.material_heading = label("阅读材料", "Heading")
+        self.structure = QCheckBox("句子结构")
+        self.structure.setToolTip("精读：从句词下划线、逻辑词加粗、插入语及分号斜体。")
+        self.structure.toggled.connect(lambda _: self.apply_marks())
         self.translation = QCheckBox("显示原文译文与参考内容")
         self.translation.setChecked(True)
         self.translation.toggled.connect(lambda _: self.render_material())
         self.image = button("查看题图", self.show_image)
-        middle_body.addLayout(toolbar(self.material_heading, None, self.image))
+        middle_body.addLayout(toolbar(self.material_heading, None, self.structure, self.image))
         self.material = reader()
         self.material.setAccessibleName("原文与材料")
         middle_body.addWidget(self.material, 1)
@@ -967,6 +1036,7 @@ class Practice(QDialog):
 
     def render_material(self):
         q = self.current
+        self.structure.setVisible(self.reviewing and q["section"] not in {"listening", "translation", "writing"})
         self.material_heading.setText("听力篇目" if q["section"] == "listening" else "原文与材料")
         set_reading_document(self.material, material_text(self.material_data, q["section"], self.reviewing and self.translation.isChecked()),
                              scale=self.reading_scale.currentData())
@@ -1533,6 +1603,26 @@ class Practice(QDialog):
                 theme.setForeground(QBrush(QColor(colors["mark_ink"])))
                 selection.format = theme
                 selections.append(selection)
+        if self.reviewing and not self.structure.isHidden() and self.structure.isChecked():
+            protected = [(s.cursor.selectionStart(), s.cursor.selectionEnd()) for s in selections]
+            for start, end, kind in structure_ranges(self.material.toPlainText()):
+                if any(a < end and b > start for a, b in protected):
+                    continue
+                hint = QTextEdit.ExtraSelection()
+                cursor = self.material.textCursor()
+                cursor.setPosition(start)
+                cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+                hint.cursor = cursor
+                style = QTextCharFormat()
+                style.setForeground(QColor(theme_colors()["ink_soft"]))
+                if kind == "logic":
+                    style.setFontWeight(600)
+                elif kind == "clause":
+                    style.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
+                else:
+                    style.setFontItalic(True)
+                hint.format = style
+                selections.append(hint)
         self.material.setExtraSelections(selections)
 
     def add_word(self):
@@ -1642,11 +1732,3 @@ class Practice(QDialog):
         if self.image_job:
             self.image_job.stop.set()
         event.accept()
-
-    def keyPressEvent(self, event):
-        if (event.key() == Qt.Key.Key_Space and self.audio.isVisible()
-                and not isinstance(self.focusWidget(), (QTextEdit, QRadioButton, ChoiceBox))):
-            self.audio.play()
-            event.accept()
-        else:
-            super().keyPressEvent(event)

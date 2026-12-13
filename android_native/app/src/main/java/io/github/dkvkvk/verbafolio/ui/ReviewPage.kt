@@ -35,14 +35,21 @@ internal fun ReviewPage(model: FolioModel) {
     var exam by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable(type, exam) { mutableStateOf("") }
     var showMastered by rememberSaveable { mutableStateOf(false) }
-    val selected = when (type) {
-        "收藏" -> favorites
-        "摘抄" -> highlights
-        else -> mistakes.filter { it.mastered == showMastered }
+    var boundOnly by rememberSaveable(type) { mutableStateOf(false) }
+    val bindings = remember(archive) { VideoGuides.boundKeys(archive.obj("web_records")) }
+    val selected = remember(type, favorites, highlights, mistakes, showMastered) {
+        when (type) {
+            "收藏" -> favorites
+            "摘抄" -> highlights
+            else -> mistakes.filter { it.mastered == showMastered }
+        }
     }
-    val filtered = selected.filter { entry -> exam.isBlank() || model.repository.header(entry.key)?.exam == exam }
-    val labels = filtered.map { it.label }.distinct()
-    val visible = filtered.filter { section !in labels || it.label == section }
+    val filtered = remember(selected, exam, bindings, boundOnly) {
+        selected.filter { entry -> (exam.isBlank() || model.repository.header(entry.key)?.exam == exam) &&
+            (!boundOnly || VideoGuides.hasBinding(bindings, entry)) }
+    }
+    val labels = remember(filtered) { filtered.map { it.label }.distinct() }
+    val visible = remember(filtered, section) { filtered.filter { section !in labels || it.label == section } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -77,6 +84,7 @@ internal fun ReviewPage(model: FolioModel) {
                 listOf("" to "全部", "cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研").forEach { (key, name) ->
                     FilterChip(key == exam, { exam = key }, { Text(name) })
                 }
+                if (type == "错题") FilterChip(boundOnly, { boundOnly = !boundOnly; section = "" }, { Text("已绑定讲解") })
             }
             if (labels.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf("") + labels).forEach { name ->
@@ -94,11 +102,13 @@ internal fun ReviewPage(model: FolioModel) {
         }
         if (visible.isEmpty()) item {
             StudyCard {
-                Text(when (type) {
+                Text(if (boundOnly) "这里还没有已绑定的错题。在判分后的解析中可为本题、大题或整卷绑定讲解。"
+                    else when (type) {
                     "收藏" -> "在题号旁点爱心，稍后可以从这里回到那一题。"
                     "摘抄" -> "长按选取真题原文或听力原文，标注后会显示在这里。"
                     else -> if (showMastered) "暂无已掌握的题目。" else "这里没有待重做的错题。"
                 })
+                if (boundOnly) TextButton({ boundOnly = false; section = ""; exam = "" }) { Text("清除筛选") }
                 TextButton({ model.page.value = Destination.Workbench }) { Text("去练真题") }
             }
         }

@@ -268,18 +268,32 @@
 
   function activityDays(snapshot, records, today = new Date()) {
     const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, "0")).join("-");
-    const days = new Map();
+    // Precompute local midnight boundaries (not fixed 24-hour intervals across DST).
+    const days = [], starts = [];
     for (let offset = 89; offset >= 0; --offset) {
-      const day = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      starts.push(date.getTime());
+      const day = dayKey(date);
       const row = { day, words: 0, minutes: 0, answers: 0, correct: 0, chars: 0, drafts: 0,
         added: 0, mastered: 0, scores: [], weak: [] };
       for (const replica of Object.values(snapshot.vocab_study?.daily_stats?.[day] || {})) {
         row.words += (replica.words || 0) + (replica.reviews || 0);
         row.minutes += replica.focus_minutes || 0;
       }
-      days.set(day, row);
+      days.push(row);
     }
-    const at = stamp => stamp && days.get(dayKey(new Date(activityTime(stamp))));
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+    const at = stamp => {
+      const value = activityTime(stamp);
+      if (!stamp || !(value >= starts[0] && value < tomorrow)) return;
+      let lo = 0, hi = starts.length;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >>> 1;
+        if (value < starts[mid]) hi = mid;
+        else lo = mid;
+      }
+      return days[lo];
+    };
     function answer(day, uid, right) {
       day.answers++;
       if (right) day.correct++;

@@ -52,24 +52,36 @@
     });
   }
 
-  function bindUpdates(worker = navigator.serviceWorker) {
+  function bindUpdates(worker = navigator.serviceWorker, canRefresh = () => true) {
     if (!worker) return;
     const bar = document.getElementById("update-notice");
-    let previous = worker.controller;
-    const checkController = () => {
-      const current = worker.controller;
-      if (current && previous && current !== previous) bar.hidden = false;
-      previous = current;
-    };
-    worker.addEventListener("controllerchange", checkController);
-    bar.querySelector("[data-refresh]").onclick = () => root.location.reload();
+    let requested = false;
+    worker.addEventListener("controllerchange", () => {
+      if (requested && canRefresh()) root.location.reload();
+      requested = false;
+    });
+    worker.addEventListener("message", event => {
+      if (event.data === "update-other-tabs") {
+        requested = false;
+        bar.querySelector("span").textContent = "其他研习标签页仍在使用。请先完成练习并关闭其他标签页。";
+      }
+    });
     bar.querySelector("[data-dismiss]").onclick = () => { bar.hidden = true; };
-    worker.register("./sw.js", { updateViaCache: "none" }).then((registration) => {
-      registration.addEventListener("updatefound", () => {
-        registration.installing?.addEventListener("statechange", (event) => {
-          if (event.target.state === "activated") checkController();
-        });
-      });
+    worker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
+      const show = () => { if (worker.controller && registration.waiting) bar.hidden = false; };
+      function observe() { registration.installing?.addEventListener("statechange", show); }
+      show();
+      observe();
+      registration.addEventListener("updatefound", observe);
+      bar.querySelector("[data-refresh]").onclick = () => {
+        if (!canRefresh()) {
+          bar.querySelector("span").textContent = "请先结束作答或专注计时，确认草稿已保存，再返回首页更新。";
+          return;
+        }
+        requested = true;
+        if (registration.waiting) registration.waiting.postMessage("activate-when-alone");
+        else root.location.reload();
+      };
     }).catch((error) => console.warn("离线功能暂不可用。", error));
   }
 

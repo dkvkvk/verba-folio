@@ -1,8 +1,11 @@
 package io.github.dkvkvk.verbafolio.data
 
+import androidx.core.content.edit
+
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.*
@@ -61,7 +64,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
         header = paper
         local = file
         val preferred = prefs.getString("audio-host", null)
-        val ordered = nodes.sortedBy { if (Uri.parse(it).host == preferred) 0 else 1 }
+        val ordered = nodes.sortedBy { if (it.toUri().host == preferred) 0 else 1 }
         // A custom directory is always tried before any remembered public mirror.
         val custom = prefs.getString("audio-base", "").orEmpty()
         sources = (listOfNotNull(file) + nodes.filter { custom.isNotBlank() && it.startsWith(custom.trimEnd('/') + "/") } + ordered).distinct()
@@ -139,7 +142,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (number != attempt) return
                 current = current.copy(playing = isPlaying)
-                if (isPlaying && url.startsWith("https:")) prefs.edit().putString("audio-host", Uri.parse(url).host).apply()
+                if (isPlaying && url.startsWith("https:")) prefs.edit { putString("audio-host", url.toUri().host) }
                 if (!isPlaying) persist()
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -229,7 +232,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
     fun speed(value: Float) {
         current = current.copy(speed = value)
         controller?.playbackParameters = PlaybackParameters(value, 1f)
-        prefs.edit().putFloat("audio-speed", value).apply()
+        prefs.edit { putFloat("audio-speed", value) }
     }
 
     fun repeat(a: Long, b: Long) {
@@ -244,7 +247,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
 
     private fun persist() {
         val paper = header ?: return
-        prefs.edit().putLong("listen-" + paper.key, current.position).apply()
+        prefs.edit { putLong("listen-" + paper.key, current.position) }
     }
 
     private fun fail() {

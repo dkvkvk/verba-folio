@@ -170,7 +170,7 @@
     document.addEventListener("visibilitychange", update);
     platform.addEventListener("pagehide", cancelWake);
     platform.addEventListener("pageshow", update);
-    return { open };
+    return { open, active: () => timer.deadline !== null || timer.paused !== null };
   }
 
   root.VerbaFocusTimer = { FocusTimer, FocusChime, finishFocus, bind };

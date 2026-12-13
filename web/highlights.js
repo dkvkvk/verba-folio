@@ -45,6 +45,13 @@
     return pieces;
   }
 
+  // Match whole passages, not split substrings: a user mark must never create a false word boundary.
+  function structureRanges(text) {
+    const rule = /(\b(?:provided[ \t]+that|although|though|whereas|while|however|nevertheless|therefore|unless)\b)|(\b(?:that|which|who|whom|whose|where|when|whether|what)\b)|\([^()\r\n]{1,160}\)|—[^—\r\n]{1,160}—|[;；]/gi;
+    return Array.from(text.matchAll(rule), m => ({ start: m.index, end: m.index + m[0].length,
+      kind: m[1] ? "logic" : m[2] ? "clause" : "aside" }));
+  }
+
   function render(container, text, rows, edit) {
     const document = container.ownerDocument;
     const fragment = document.createDocumentFragment();
@@ -54,9 +61,24 @@
       if (previous && previous.highlight === piece.highlight) previous.text += piece.text;
       else merged.push(piece);
     }
+    const hints = container.dataset?.structure === "on" ? structureRanges(text) : [];
+    let offset = 0, next = 0;
     for (const piece of merged) {
-      if (!piece.highlight) fragment.append(document.createTextNode(piece.text));
-      else {
+      let cursor = offset;
+      offset += piece.text.length;
+      if (!piece.highlight) {
+        while (next < hints.length && hints[next].start < offset) {
+          const { start, end, kind } = hints[next++];
+          if (start < cursor || end > offset) continue;
+          fragment.append(document.createTextNode(text.slice(cursor, start)));
+          const hint = document.createElement("span");
+          hint.className = "structure-" + kind;
+          hint.textContent = text.slice(start, end);
+          fragment.append(hint);
+          cursor = end;
+        }
+        fragment.append(document.createTextNode(text.slice(cursor, offset)));
+      } else {
         const mark = document.createElement("mark");
         mark.dataset.highlightColor = piece.highlight.color;
         mark.dataset.highlightId = piece.highlight.id;
@@ -156,7 +178,7 @@
         const start = Number(source.dataset.highlightStart || 0), end = Number(source.dataset.highlightEnd ?? text.length);
         const items = all.filter((row) => row.target === target && row.start >= start && row.end <= end)
           .map((row) => ({ ...row, start: row.start - start, end: row.end - start }));
-        const signature = JSON.stringify(items.map(({ id, start, end, text, color, updated_at }) => [id, start, end, text, color, updated_at]));
+        const signature = (source.dataset.structure || "") + JSON.stringify(items.map(({ id, start, end, text, color, updated_at }) => [id, start, end, text, color, updated_at]));
         if (rendered.get(source) === signature) continue;
         rendered.set(source, signature);
         render(source, text.slice(start, end), items, (row, trigger) => {
@@ -217,6 +239,15 @@
     dialog.querySelector("[data-highlight-close]").onclick = () => dialog.close();
     exportButton.onclick = () => download(exportNotes(paper.title, records(), root.querySelector("#paper-note")?.value),
       "verba-reading-notes.md");
+    for (const toggle of root.querySelectorAll("[data-reading-structure]")) {
+      toggle.onchange = () => {
+        const card = toggle.closest(".workbench-passage-card");
+        for (const source of card.querySelectorAll('[data-highlight-target="passage"]')) {
+          source.dataset.structure = toggle.checked ? "on" : "";
+        }
+        redraw();
+      };
+    }
     redraw();
     return { write, edit };
   }
@@ -250,5 +281,5 @@
     return ["# 素笺研习 · 精读摘抄本", ...sections].join("\n\n") + "\n";
   }
 
-  root.VerbaHighlights = { COLORS, segments, render, locate, exportNotes, filterHighlights, exportAllNotes, bind };
+  root.VerbaHighlights = { COLORS, segments, structureRanges, render, locate, exportNotes, filterHighlights, exportAllNotes, bind };
 })(typeof window === "undefined" ? globalThis : window);

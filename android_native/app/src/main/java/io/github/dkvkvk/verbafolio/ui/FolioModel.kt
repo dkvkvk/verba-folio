@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.core.content.edit
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -169,7 +171,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         paper.value = null; track.value = null; nodes.value = emptyList(); cached.value = null
         exam.value = value
         countdown.value = prefs.getString("exam-date-$value", "") ?: ""
-        prefs.edit().putString("exam", value).apply()
+        prefs.edit { putString("exam", value) }
         refreshList()
     }
     private fun refreshList() {
@@ -223,8 +225,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                 part.value = active.id
                 paper.value = loaded
                 lastPaper.value = header.key
-                prefs.edit().putString("paper", header.key).putString("paper-exam", header.exam)
-                    .putString("part-" + header.key, active.id).apply()
+                prefs.edit { putString("paper", header.key).putString("paper-exam", header.exam)
+                    .putString("part-" + header.key, active.id) }
                 resolveAudio()
                 opening.value = null
                 try {
@@ -267,7 +269,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     fun choosePart(id: String) {
         if (part.value == "listening" && id != "listening") player.pause()
         part.value = id
-        paper.value?.let { prefs.edit().putString("part-" + it.header.key, id).apply() }
+        paper.value?.let { prefs.edit { putString("part-" + it.header.key, id) } }
     }
     private fun resolveAudio() {
         trackLoad?.cancel()
@@ -420,7 +422,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                 bookWords.value = words
                 bookTitle.value = selection?.name ?: "核心词表"
                 book.value = selection?.id ?: Vocabulary.CORE
-                prefs.edit().putString("book-id", book.value).apply()
+                prefs.edit { putString("book-id", book.value) }
                 library.refresh()
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) { bookFailure.value = selection; report(error) }
@@ -454,13 +456,13 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun date(value: String) {
-        countdown.value = value; prefs.edit().putString("exam-date-${exam.value}", value).apply()
+        countdown.value = value; prefs.edit { putString("exam-date-${exam.value}", value) }
         run { store.setting("exam_date", JsonPrimitive(value)); store.setting("exam_target", JsonPrimitive(if (exam.value == "kaoyan") "kaoyan1" else exam.value)) }
     }
-    fun goal(value: Int) { goal.value = value; prefs.edit().putInt("daily-goal", value).apply(); run { store.setting("daily_goal", JsonPrimitive(value)) } }
+    fun goal(value: Int) { goal.value = value; prefs.edit { putInt("daily-goal", value) }; run { store.setting("daily_goal", JsonPrimitive(value)) } }
     fun appearance(palette: String = theme.value, scheme: String = mode.value, size: Float = scale.value) {
         theme.value = palette; mode.value = scheme; scale.value = size
-        prefs.edit().putString("palette", palette).putString("appearance", scheme).putFloat("reading-scale", size).apply()
+        prefs.edit { putString("palette", palette).putString("appearance", scheme).putFloat("reading-scale", size) }
         run {
             store.setting("theme_mode", JsonPrimitive(scheme))
             store.setting("reading_scale", JsonPrimitive(if (size <= .9f) "compact" else if (size >= 1.15f) "large" else "normal"))
@@ -470,7 +472,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         if (value.isNotBlank() && runCatching { Sources.https(value.trim()).query == null }.getOrDefault(false).not()) {
             messages.tryEmit("请输入不含凭证和参数的 HTTPS 目录。"); return
         }
-        audioBase.value = value.trim(); prefs.edit().putString("audio-base", audioBase.value).apply(); resolveAudio()
+        audioBase.value = value.trim(); prefs.edit { putString("audio-base", audioBase.value) }; resolveAudio()
     }
     fun export(uri: Uri, passphrase: String) { run {
         val data = store.wire(store.snapshot())
@@ -505,7 +507,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                 val locator = withContext(Dispatchers.IO) {
                     provider.push(Crypto.encrypt(merged, passphrase, Crypto.CLOUD_LIMIT), remote)
                 }
-                if (mode == "gist" && locator.isNotBlank()) { gist.value = locator; prefs.edit().putString("gist", locator).apply() }
+                if (mode == "gist" && locator.isNotBlank()) { gist.value = locator; prefs.edit { putString("gist", locator) } }
                 messages.tryEmit("加密同步完成。")
             } finally { loading.value = false }
         }

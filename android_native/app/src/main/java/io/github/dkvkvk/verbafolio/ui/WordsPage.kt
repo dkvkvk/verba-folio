@@ -1,5 +1,7 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.core.content.edit
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -69,7 +71,7 @@ internal fun WordsPage(model: FolioModel) {
     val scroll = rememberScrollState()
     val busy by model.reviewing.collectAsStateWithLifecycle()
     fun change(value: String) {
-        if (value in methods) model.prefs.edit().putString("word-mode", value).apply()
+        if (value in methods) model.prefs.edit { putString("word-mode", value) }
         mode = value
         if (value == DUE || value == WRONG) index = 0
         round++
@@ -77,7 +79,7 @@ internal fun WordsPage(model: FolioModel) {
     fun resume() = change(model.prefs.getString("word-mode", "卡片") ?: "卡片")
     fun go(number: Int) {
         chapter = number.coerceIn(1, chapters)
-        model.prefs.edit().putInt("chapter-$id", chapter).apply()
+        model.prefs.edit { putInt("chapter-$id", chapter) }
         model.chapter(id, chapter)
         sheet = ""
         if (review) resume()
@@ -96,7 +98,7 @@ internal fun WordsPage(model: FolioModel) {
         val remote = synced.num("chapter").toInt()
         if (remote in 1..count) {
             chapter = remote
-            model.prefs.edit().putInt("chapter-$id", remote).apply()
+            model.prefs.edit { putInt("chapter-$id", remote) }
         }
     }
     BackHandler(review && sheet.isEmpty()) { resume() }
@@ -116,7 +118,8 @@ internal fun WordsPage(model: FolioModel) {
     val pool = if (review) queue.orEmpty() else chapterWords
     val current = if (review) index else index.coerceIn(0, pool.lastIndex.coerceAtLeast(0))
     val word = pool.getOrNull(current)
-    val entry = saved.find { Practice.wordKey(it.str("term")) == word?.let { card -> Practice.wordKey(card.term) } }
+    val savedByTerm = remember(saved) { saved.associateBy { Practice.wordKey(it.str("term")) } }
+    val entry = word?.let { savedByTerm[Practice.wordKey(it.term)] }
     LaunchedEffect(word?.term, mode, safeChapter) { scroll.scrollTo(0) }
     fun next() {
         if (busy) return
@@ -125,7 +128,7 @@ internal fun WordsPage(model: FolioModel) {
             return
         }
         index = current + 1
-        if (!review) model.prefs.edit().putInt(cursor, index).apply()
+        if (!review) model.prefs.edit { putInt(cursor, index) }
     }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -163,7 +166,11 @@ internal fun WordsPage(model: FolioModel) {
                 methods.forEach { item -> FilterChip(mode == item, { if (mode != item) change(item) }, { Text(item) }) }
             }
             when {
-                review && queue == null || !review && words.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                review && queue == null || !review && words.isEmpty() && loading != null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                !review && words.isEmpty() -> StudyCard {
+                    Text("词书尚未加载。下载一本后，即可离线学习。")
+                    Button({ sheet = "词书" }) { Text("选择词书") }
+                }
                 word == null -> StudyCard {
                     Text(if (current > 0) "本轮已完成" else if (mode == WRONG) "没有待重练的错词。" else "目前没有到期词卡。")
                     Button({ resume() }) { Text("继续背词") }
@@ -197,7 +204,7 @@ internal fun WordsPage(model: FolioModel) {
                         val state = rememberLazyListState((safeChapter - 1).coerceAtLeast(0))
                         val learned = synced.items("learned").map { it.jsonPrimitive.content }.toSet()
                         LazyColumn(state = state) {
-                            items(count) { i ->
+                            items(count, key = { "$id:chapter:$it" }) { i ->
                                 val start = i * Vocabulary.CHAPTER
                                 val rows = words.subList(start, minOf(start + Vocabulary.CHAPTER, words.size))
                                 ListItem(headlineContent = { Text("第 ${i+1} 章") },
@@ -213,7 +220,7 @@ internal fun WordsPage(model: FolioModel) {
                         if (safeChapter < count) Button({ go(safeChapter + 1) }, Modifier.fillMaxWidth()) { Text("下一章") }
                         OutlinedButton({
                             index = 0; round++
-                            model.prefs.edit().putInt(cursor, 0).apply()
+                            model.prefs.edit { putInt(cursor, 0) }
                             sheet = ""
                         }, Modifier.fillMaxWidth()) { Text("再练一遍") }
                         TextButton({ sheet = "章节" }) { Text("查看章节进度") }

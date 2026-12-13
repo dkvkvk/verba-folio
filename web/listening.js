@@ -250,7 +250,7 @@
 
   // Kept separate from the shell and paper caches so releases and updates leave saved recordings intact.
   function audioStorage() {
-    return root.caches.open("verba-folio-listening:" + new URL("./", root.location.href).href);
+    return root.VerbaCache.open("listening", new URL("./", root.location.href).href);
   }
 
   function cacheKey(track) {
@@ -337,9 +337,9 @@
       try {
         const storage = await audioStorage();
         const keys = await storage.keys();
-        const entries = await Promise.all(keys.map((key) => storage.match(key)));
+        const entries = await Promise.all(keys.map((key) => storage.match(key, false)));
         const bytes = entries.reduce((sum, response) => sum + (Number(response?.headers.get("Content-Length")) || 0), 0);
-        usage.textContent = `已缓存 ${keys.length} 套听力 · ${(bytes / 1024 ** 2).toFixed(2)} MiB`;
+        usage.textContent = `已缓存 ${keys.length} 套听力 · ${(bytes / 1024 ** 2).toFixed(2)} MiB（最多 24 套 / 256 MiB，优先清理最久未用；可在精听中缓存）`;
         clear.disabled = keys.length === 0;
       } catch {
         usage.textContent = "当前浏览器无法读取听力缓存。";
@@ -357,6 +357,43 @@
       }
     };
     updateUsage();
+  }
+
+  function listeningKey(event) {
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey || event.target?.isContentEditable ||
+        event.target?.closest?.('textarea, input, select, [role="textbox"], [contenteditable], dialog, audio, video')) return;
+    if (event.key === " " && event.target?.closest?.("button, summary, a")) return;
+    return ({ " ": "toggle", "[": "a", "]": "b", r: "replay", ",": "back", ".": "forward" })[event.key.toLowerCase()];
+  }
+
+  function inputMeter(stream, meter) {
+    let context, clock;
+    function close() {
+      meter.hidden = true;
+      clearInterval(clock);
+      context?.close().catch(() => {});
+      context = null;
+    }
+    try {
+      context = new (root.AudioContext || root.webkitAudioContext)();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      const wave = new Float32Array(analyser.fftSize);
+      context.createMediaStreamSource(stream).connect(analyser); // Never connect the microphone to speakers.
+      if (context.state === "suspended") context.resume().catch(close);
+      clock = setInterval(() => {
+        if (!context || context.state !== "running") { meter.hidden = true; return; }
+        try {
+          analyser.getFloatTimeDomainData(wave);
+          let energy = 0;
+          for (const sample of wave) energy += sample * sample;
+          meter.value = Math.min(1, Math.sqrt(energy / wave.length) * 3);
+          meter.hidden = false;
+        } catch { close(); }
+      }, 80);
+    } catch { close(); }
+    return close;
   }
 
   function createListeningPanel(paper, escapeHtml, collectWord) {
@@ -382,6 +419,7 @@
         <button type="button" class="btn-quiet" data-clear>清除复读</button>
         <span class="mono" data-range></span>
       </div>
+      <small class="muted">空格 播放/暂停　[ ] 标记 A/B　R 重听本段　, . 前后 3 秒（输入时停用）</small>
       <div class="row listening-actions">
         <button type="button" data-audio-cache class="btn-secondary" hidden>离线缓存本套</button>
       </div>
@@ -407,6 +445,7 @@
         <button type="button" class="btn-quiet" data-original>播放原声</button>
         <button type="button" class="btn-quiet" data-mine>回放我的跟读</button>
         <button type="button" class="btn-quiet" data-alternate>原声 → 跟读</button></div>
+      <meter min="0" max="1" value="0" aria-label="麦克风输入" hidden></meter>
       <p class="muted" role="status"></p>`;
     panel.append(shadow);
     const record = shadow.querySelector("[data-record]");
@@ -423,7 +462,10 @@
       original.disabled = pending || !!recorder || !active();
       mine.disabled = alternate.disabled = !clip || pending || !!recorder;
     }
+    let closeMeter;
     function stopMic() {
+      closeMeter?.();
+      closeMeter = null;
       clearTimeout(timeout);
       stream?.getTracks().forEach(track => track.stop());
       stream = recorder = null;
@@ -478,6 +520,7 @@
           updateShadow();
         };
         mic.start();
+        closeMeter = inputMeter(input, shadow.querySelector("meter"));
         pending = false;
         timeout = setTimeout(() => { if (mic.state === "recording") mic.stop(); }, 180000);
         hint.textContent = "正在跟读…";
@@ -725,6 +768,21 @@
       syncLoop();
     };
     clear.onclick = clearMarkers;
+    document.addEventListener("keydown", event => {
+      const action = listeningKey(event);
+      if (!action || !panel.isConnected || !panel.getClientRects().length || !ready() ||
+          document.querySelector("dialog[open]") || pending || recorder) return;
+      event.preventDefault();
+      if (action === "toggle") {
+        if (audio.paused) audio.play().catch(() => { status.textContent = "请点击音频控件重试。"; });
+        else audio.pause();
+      } else if (action === "a") setA.click();
+      else if (action === "b") setB.click();
+      else if (action === "replay") {
+        if (active()) playOriginal(false);
+        else status.textContent = "先用 [ 和 ] 选取 A–B 区间。";
+      } else audio.currentTime = position(audio.currentTime + (action === "back" ? -3 : 3));
+    }, options);
     audio.addEventListener("loadedmetadata", () => {
       if (!ready()) return;
       failover?.ready();
@@ -797,6 +855,6 @@
     };
   }
 
-  root.VerbaListening = { createListeningPanel, diffTranscript, transcriptSentences, sourcePattern,
+  root.VerbaListening = { listeningKey, inputMeter, createListeningPanel, diffTranscript, transcriptSentences, sourcePattern,
     buildCandidates, preferCandidate, createFailover, sourceMarkup, bindSource };
 })(typeof window === "undefined" ? globalThis : window);

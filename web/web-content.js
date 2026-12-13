@@ -7,7 +7,7 @@
   const validEntry = (row) => row && paperId.test(row.paper_key || "") && examIds.has(row.exam) && typeof row.title === "string";
 
   function create({ enabled, revision, fetchAsset = (path) => fetch(path, { signal: AbortSignal.timeout(12000) }), cache = async () =>
-    root.caches?.open("verba-folio-content:" + new URL("./", location.href).href) } = {}) {
+    root.caches && root.VerbaCache.open("content", new URL("./", location.href).href) } = {}) {
     const catalog = new Map();
     const loaded = new Map();
     const legacy = new Map();
@@ -16,15 +16,16 @@
 
     async function request(path, validate, cachedOnly = false) {
       const storage = await cache().catch(() => null);
-      let response = await storage?.match(path).catch(() => null);
+      const existing = await storage?.match(path).catch(() => null);
+      let response = existing;
       if (!response && !cachedOnly && root.navigator?.onLine !== false) response = await fetchAsset(path);
-      if (!response?.ok) throw new Error("素材尚未缓存或网络不可用。");
+      if (!response?.ok) throw new Error("素材尚未离线。联网后打开这套试卷，即可缓存并离线复习。");
       const data = await response.clone().json();
       if (!validate(data)) {
         await storage?.delete(path).catch(() => {});
         throw new Error("素材格式有误。");
       }
-      if (!cachedOnly) await storage?.put(path, response).catch(() => {});
+      if (!existing && !cachedOnly) await storage?.put(path, response).catch(() => {});
       return data;
     }
 

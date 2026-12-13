@@ -8,11 +8,11 @@
   }
 
   function practiceSections(paper) {
-    return (paper.sections || []).map((part) => ({
-      ...part,
-      questions: paper.questions.filter((row) => row.section_id === part.id),
-      tasks: (paper.tasks || []).filter((row) => row.section_id === part.id),
-    }));
+    const sections = (paper.sections || []).map(part => ({ ...part, questions: [], tasks: [] }));
+    const byId = new Map(sections.map(part => [part.id, part]));
+    for (const row of paper.questions || []) byId.get(row.section_id)?.questions.push(row);
+    for (const row of paper.tasks || []) byId.get(row.section_id)?.tasks.push(row);
+    return sections;
   }
 
   function optionLayout(question) {
@@ -22,7 +22,7 @@
     return short ? "chips" : "single";
   }
 
-  function create({ state, mountVideo, allPapers, allPapersForExam, paperByKey, readingScale, experience,
+  function create({ state, mountVideo, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
                     saveState, renderPage, escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons,
                     bindQuestionAI, recordAnswer, startRedo, tools, skills, study, assistant,
                     collectorSpeech, mergeSavedProgress }, writing) {
@@ -251,8 +251,15 @@
             ${latest ? `<span class="mono muted">已作答：${escapeHtml(chosen || "未答")} / 答案 ${escapeHtml(q.answer)}</span>` : ""}
           </div>
           ${latest && q.explanation ? `<div class="explain-box">${escapeHtml(q.explanation)}</div>` : ""}
-          <div class="print-only">答案 ${escapeHtml(q.answer)} · ${escapeHtml(q.explanation)}</div>
+          ${mock && !mock.report ? "" : `<div class="print-only">答案 ${escapeHtml(q.answer)} · ${escapeHtml(q.explanation)}</div>`}
         </article>`;
+      }
+
+      function structureToggle(questions) {
+        if ((mock && !mock.report) || !reviewAllowed() || !questions.length ||
+            !questions.every(q => latestAnswers.has(q.uid))) return "";
+        return '<label class="structure-toggle"><input type="checkbox" data-reading-structure> 句子结构' +
+          '<small> · 从句下划线，逻辑词加粗，插入语及分号用斜体</small></label>';
       }
 
       function sectionMarkup(part) {
@@ -277,6 +284,7 @@
           <div class="workbench-grid${!mainPassage ? " workbench-one-column" : overview ? "" : " workbench-paired"}">
             ${mainPassage ? `<aside class="card workbench-passage-card" data-passage-section="${key}" aria-label="本篇原文">
               <h2 class="card-title">原文精读</h2>
+              ${part.type === "listening" ? "" : structureToggle(part.questions)}
               <div class="workbench-passage-text" data-passage-scroll="${key}" tabindex="0" aria-label="原文内容">${materials}</div>
               ${bank}</aside>` : ""}
             <div class="workbench-questions" ${mainPassage && !overview ? `data-question-scroll="${key}" tabindex="0" aria-label="本篇小题"` : ""}>
@@ -345,6 +353,7 @@
         <div class="workbench-grid">
           <div class="card workbench-passage-card" data-passage-scroll="legacy">
             <h2 class="card-title">原文精读</h2>
+            ${structureToggle(paper.questions)}
             <div id="passage-area" class="passage-body" data-word-source data-highlight-target="passage"></div>
             ${window.VerbaWebContent.imagesMarkup(paper.images, escapeHtml)}
             ${paper.transcript ? '<details><summary>听力原文</summary><div data-word-source data-highlight-target="transcript" class="passage-body"></div></details>' : ""}
@@ -520,13 +529,33 @@
       };
 
       const questions = new Map(paper.questions.map((q) => [q.uid, q]));
-      function pickAnswer(q, chosen) {
+      function pickAnswer(q, chosen, trigger) {
         if (!canAnswer) return;
         const bank = banks.get(q.section_id);
         if (bank?.exclusive && bank.used.get(chosen)?.some((row) => row.uid !== q.uid)) return;
         if (mock) {
           if (mockElapsed() >= mock.limit) { finishMock(paper); return; }
           mock.answers[q.uid] = chosen;
+          // A normal mock choice changes no explanation or shared bank. Keep the reader, audio
+          // and the other questions mounted, including in a full-paper overview.
+          if (!bank && trigger) {
+            for (const option of trigger.parentElement.querySelectorAll("[data-letter]")) {
+              option.classList.toggle("selected", option === trigger);
+            }
+            const section = parts.find(part => part.id === q.section_id);
+            if (section) {
+              const tab = [...root.querySelectorAll("[data-paper-section]")]
+                .find(button => button.dataset.paperSection === section.id);
+              const progress = tab?.querySelector(".section-progress");
+              const done = section.questions.filter(chosenFor).length + section.tasks.filter(task => completedTasks.has(task.uid)).length;
+              const total = section.questions.length + section.tasks.length;
+              if (progress) {
+                progress.textContent = done === total ? "✓" : done + "/" + total;
+                if (done === total) progress.setAttribute("aria-label", "已完成");
+              }
+            }
+            return;
+          }
         } else {
           const day = skills.localDay();
           const answered = new Set(state.webRecords.attempts.filter((item) => item.paper_key === paper.paper_key &&
@@ -544,7 +573,7 @@
         renderPage();
       }
       for (const button of root.querySelectorAll(".question-box .option-btn")) {
-        button.onclick = () => pickAnswer(questions.get(button.dataset.uid), button.dataset.letter);
+        button.onclick = () => pickAnswer(questions.get(button.dataset.uid), button.dataset.letter, button);
       }
       for (const button of root.querySelectorAll("[data-bank-option]")) {
         button.onclick = () => pickAnswer(banks.get(button.dataset.bankOption).current, button.dataset.letter);

@@ -81,13 +81,14 @@
     state, allPapers, tools, assistant, experience, escapeHtml, showToast, saveState,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
   });
+  const reviewAllowed = () => !workbenchPage.mockPending() && !drillPending();
   function mountVideo(parent, paper, question) {
     window.VerbaVideoPanel.mount(parent, paper, question, {
-      state, saveState, permitted: () => !workbenchPage.mockPending() && !drillPending(),
+      state, saveState, permitted: reviewAllowed,
     });
   }
   const { recordAnswer, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
-    mountVideo,
+    mountVideo, reviewAllowed,
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
     openQuestion: openPaperQuestion,
@@ -119,7 +120,7 @@
   });
 
   const workbenchPage = window.VerbaWorkbenchPage.create({
-    mountVideo,
+    mountVideo, reviewAllowed,
     state, allPapers, allPapersForExam, paperByKey, readingScale, experience, saveState, scheduleSave, flushSave,
     renderPage: () => renderPage(),
     escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons, bindQuestionAI, recordAnswer, startRedo,
@@ -725,7 +726,11 @@
   function init() {
     applyAppearance();
     bindGlobalControls();
-    experience.bindUpdates();
+    experience.bindUpdates(navigator.serviceWorker, () => {
+      flushSave();
+      return !storageWriter.pending && !focusControls?.active() && !workbenchPage.mockPending() && !drillPending()
+        && !["workbench", "studio", "mistakes"].includes(state.page);
+    });
     experience.bindPrint(() => { if (state.page === "workbench") workbenchPage.preparePrint(); }, workbenchPage.finishPrint);
     window.addEventListener("online", () => { updateSyncBadge(); syncController.schedule(); });
     document.addEventListener("visibilitychange", syncController.schedule);
