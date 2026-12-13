@@ -2,6 +2,7 @@
 (function () {
   // Existing Node checks and the desktop protocol bridge load this entry point directly.
   if (typeof module === "object" && module.exports) {
+    require("./video-guides.js");
     require("./sync-envelope.js");
     require("./sync-merge.js");
     require("./sync-providers.js");

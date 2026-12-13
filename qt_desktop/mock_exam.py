@@ -6,6 +6,7 @@ import time
 from PySide6.QtWidgets import QCheckBox, QDialog, QGridLayout, QHBoxLayout, QMessageBox, QVBoxLayout
 
 from runtime import paper_title, read_json, section_title, write_json
+from video_dialog import video_button
 from study_plans import duration
 from study_tools import RUBRICS
 from ui import box, button, label, metric_strip, progress_bar, scroll_body, set_rows, table, toolbar
@@ -51,6 +52,8 @@ class MockReport(QDialog):
         wrapper.addWidget(scroll)
         body.addWidget(label("模考评析", "Title"))
         body.addWidget(label(f"{paper_title(parent.paper)} · 已交卷", "Muted"))
+        if session.get("submitted_at") and parent.reviewing:
+            body.addWidget(video_button(self, parent.app, lambda: parent.paper))
         result = session.get("result") or {}
         result_rows = result.get("detail") or {}
         used, limits = session["mock"]["used"], session["mock"]["limits"]

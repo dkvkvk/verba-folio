@@ -1218,7 +1218,7 @@ test("sync preview counts both directions and never mutates its inputs", () => {
   const before = JSON.stringify([local, localRecords, remote]);
   const preview = sync.diffSyncPreview(local, localRecords, remote);
   assert.deepEqual(preview.incoming, { vocabulary: { added: 1, updated: 1 }, highlights: { added: 1, updated: 0 },
-    compositions: { added: 1, updated: 0 }, mastery: { added: 0, updated: 1 } });
+    compositions: { added: 1, updated: 0 }, mastery: { added: 0, updated: 1 }, videoLinks: { added: 0, updated: 0 } });
   assert.deepEqual(preview.outgoing.vocabulary, { added: 1, updated: 0 });
   assert.equal(JSON.stringify([local, localRecords, remote]), before);
 });

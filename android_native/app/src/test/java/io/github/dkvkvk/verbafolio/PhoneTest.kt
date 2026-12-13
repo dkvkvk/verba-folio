@@ -22,6 +22,9 @@ import android.content.Intent
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 
 // Robolectric does not launch AndroidX Startup's provider on every host.
 class TestApp : android.app.Application() {
@@ -103,6 +106,58 @@ class PhoneTest {
         Assert.assertEquals(MainActivity.TODAY, Shadows.shadowOf(context.application).nextStartedActivity.action)
     }
 
+    @Test fun videoGuideNeedsSubmissionEvenWithPreviousMistakes() {
+        val catalog = compose.activity.assets.open("writing-tasks.json").bufferedReader().use {
+            Json.parseToJsonElement(it.readText()).jsonArray.map { row -> row.jsonObject }.distinctBy { row -> row.str("paper_key") }
+        }
+        Assert.assertTrue(catalog.size >= 168)
+        for (row in catalog) {
+            val target = VideoTarget(row.str("paper_key"), row.str("title"), "reading1", "阅读", "test", "1")
+            val query = java.net.URLDecoder.decode(target.searchUrl(), "UTF-8")
+            Assert.assertTrue(query.startsWith("https://search.bilibili.com/all?keyword="))
+            Assert.assertTrue(query.contains(row.str("title")) && query.endsWith("第1题 真题讲解"))
+        }
+        // No optional download fixtures. Drive the production desk, report and drill from a one-question paper.
+        val header = PaperHeader(9L, "test-paper", "cet6", "2025 年 12 月六级 · 第 1 套", null, 1)
+        val question = Question("test-paper:reading1:1", 1, "reading1", "", "mcq", "Test?", "B", "Explanation",
+            listOf(Option("A", "one"), Option("B", "two")))
+        val part = Part("reading1", "reading1", "阅读", listOf(question))
+        compose.runOnIdle {
+            model.paper.value = Paper(header, listOf(part), "")
+            model.part.value = part.id
+            model.page.value = Destination.Workbench
+        }
+        compose.onNodeWithTag("option-1-A").performClick()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithText("交卷").performClick()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithText("确认提交").performClick()
+        compose.waitUntil(12000) { model.graded.value.contains(part.id) && Review.mistakes(model.archive.value).isNotEmpty() }
+        compose.onNodeWithTag("video-guide:").assertExists()
+        compose.onNodeWithText("1 ×").performClick()
+        compose.onNodeWithTag("video-guide:" + question.uid).performScrollTo().performClick()
+        compose.onNodeWithText("去 B 站搜索").assertExists()
+        compose.onNodeWithTag("video-input").performScrollTo().performTextInput("BV0000000009")
+        compose.onNodeWithText("保存绑定").performScrollTo().performClick()
+        compose.waitUntil(12000) { model.archive.value.obj("web_records").rows("videoLinks").size == 1 }
+        compose.onNodeWithText("在 B 站打开").assertExists()
+        compose.onNodeWithText("收起视频讲解").performScrollTo().performClick()
+        compose.runOnIdle {
+            model.closePaper()
+            model.page.value = Destination.Review
+        }
+        compose.onNodeWithTag("video-guide:" + question.uid).assertExists()
+        val round = DrillRound(listOf(DrillItem(Review.mistakes(model.archive.value).single(), question, header.title, "")), 1)
+        compose.runOnIdle { model.startDrill(round) }
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithText("A. one", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithText("交卷").performClick()
+        compose.waitUntil(12000) { model.archive.value.obj("web_records").rows("attempts").size == 2 }
+        compose.onNodeWithText("正确答案", substring = true).assertExists()
+        compose.onNodeWithTag("video-guide:" + question.uid).assertExists()
+    }
+
     @Test fun sprintReviewControls() {
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("智能错题组卷").performClick()
@@ -115,6 +170,7 @@ class PhoneTest {
     }
     @Test fun sprintGradesWithoutRevealingHistory() {
         openPart()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithTag("option-26-A").performClick()
         compose.onNodeWithText("判分").performClick()
         compose.onNodeWithText("确认提交").performClick()
@@ -124,11 +180,14 @@ class PhoneTest {
         compose.onNodeWithText("智能错题组卷").performClick()
         compose.onNodeWithText("开始小测").performScrollTo().performClick()
         compose.waitUntil(12000) { model.drill.value != null }
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("正确答案", substring = true).assertDoesNotExist()
         compose.onNodeWithText("C. ", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("交卷").performClick()
         compose.waitUntil(12000) { Review.mistakes(model.archive.value).singleOrNull()?.mastered == true }
         compose.onNodeWithText("正确率 100% · 攻克 1 题").assertIsDisplayed()
+        compose.onNodeWithText("B 站视频讲解").performScrollTo().performClick()
+        compose.onNodeWithText("去 B 站搜索").assertExists()
     }
 
     @Test fun phoneStudio() = studio(false)
@@ -217,10 +276,12 @@ class PhoneTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("重做").assertIsDisplayed()
+        compose.onNodeWithText("B 站视频讲解").assertExists()
         capture("review")
         compose.onNodeWithText("重做").performClick()
         compose.waitUntil(12000) { model.paper.value != null }
         compose.onNodeWithText("错题重做").assertIsDisplayed()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("正确答案", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("option-26-C").performClick()
         compose.waitUntil(12000) { Review.mistakes(model.archive.value).singleOrNull()?.mastered == true }

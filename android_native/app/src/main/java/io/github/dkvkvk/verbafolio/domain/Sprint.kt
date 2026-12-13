@@ -133,7 +133,7 @@ internal fun widgetStatus(archive: JsonObject, goal: Int, target: String, today:
     return WidgetStatus(day.words, goal, streak, label, day.finished)
 }
 
-internal data class DrillItem(val source: RevisionItem, val question: Question, val title: String, val context: String)
+internal data class DrillItem(val source: RevisionItem, val question: Question, val title: String, val context: String, val sectionId: String = question.section)
 
 internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, strategy: String, count: Int,
     examOf: (String) -> String?, load: (String) -> Paper?): List<DrillItem> {
@@ -159,6 +159,6 @@ internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, 
         val part = paper.parts.firstOrNull { section -> section.items.any { it.uid == source.uid } } ?: return@mapNotNull null
         val q = part.items.first { it.uid == source.uid }
         if (q.answer.isNullOrBlank() || q.options.isEmpty()) return@mapNotNull null
-        DrillItem(source, q, paper.header.title, if (part.type == "listening") paper.transcript else part.passages.joinToString("\n") { it.text })
+        DrillItem(source, q, paper.header.title, if (part.type == "listening") paper.transcript else part.passages.joinToString("\n") { it.text }, part.id)
     }.take(count).toList()
 }

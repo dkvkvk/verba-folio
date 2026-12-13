@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QGridLayout, QLi
                                QListWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records
+from video_dialog import video_button
 from lan import current_snapshot
 from runtime import paper_title
 from sprint import activity_days, save_drill, section_name, select_drill, weekly_markdown, wrong_rows
@@ -197,6 +198,8 @@ class DrillDialog(QDialog):
         self.clock.setText("逐题解析")
         self.choices.setEnabled(False)
         self.analysis.show()
+        self.layout().insertWidget(self.layout().count() - 1,
+                                   video_button(self, self.window, lambda: self.rows[self.index]))
         self.submit.setText("返回错题拾遗")
         self.move(0)
 

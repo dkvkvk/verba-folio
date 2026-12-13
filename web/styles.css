@@ -1544,4 +1544,13 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .sprint-grid button[data-level="3"]{background:#426a58;color:white}
 .sprint-grid button[aria-pressed=true],.sprint-grid button:hover{box-shadow:inset 0 0 0 2px #a07a3a}
 .ws ins{color:var(--ok)}.ws del{color:var(--bad)}
+.video-guide { margin-block: 10px; min-width: 0; color: var(--accent); overflow-wrap: anywhere; }
+.video-guide summary { cursor: pointer; font-weight: 600; padding-block: 5px; }
+.video-guide[open] { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
+.video-guide .row { margin-top: 8px; flex-wrap: wrap; }
+.video-guide form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.video-guide input, .video-guide select { width: 100%; min-width: 0; }
+.video-guide [role=alert] { color: var(--bad); }
+.video-guide iframe { width: 100%; aspect-ratio: 16/9; border: 0; margin-top: 10px; }
+@media print { .video-guide { display: none; } }
 @media(max-width:900px){.ws .ws-split,.ws .ws-list{grid-template-columns:minmax(0,1fr)}.ws>.ws-split>section{max-height:none;padding:14px}.ws #ws-editor{scroll-margin:20px;height:44dvh}}

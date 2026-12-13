@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  function create({ state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
+  function create({ state, mountVideo, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
                     renderPage, escapeHtml, questionAiButtons, bindQuestionAI, openHighlight, openQuestion }) {
     let mistakesTab = "mistakes";
     const phraseFilters = { color: "", paper: "", query: "" };
@@ -20,6 +20,7 @@
 
     function recordAnswer(row, chosen, roundFinished = false) {
       state.webRecords.attempts.push({ uid: row.uid, paper_key: row.paper_key, q_no: row.q_no,
+        ...(row.section_id ? { section_id: row.section_id } : {}),
         chosen, answer: row.answer, is_correct: Number(chosen === row.answer), submitted_at: Date.now() / 1000,
         ...(roundFinished && chosen ? { round_finished: true } : {}) });
       const explicit = state.webRecords.mastery.find((entry) => entry.uid === row.uid);
@@ -84,6 +85,7 @@
             renderPage();
           };
         });
+        if (chosen) mountVideo(root.querySelector("section"), paperByKey(current.paper_key), current);
         bindQuestionAI(root, [current], undefined, chosen);
         const next = () => {
           redo.index += 1;
@@ -186,6 +188,7 @@
           <p class="ws-pre">${esc(row.explanation) || "原卷未提供解析"}</p></div>` : ""}
         <div class="row">${index + 1 < rows.length ? `<button class="btn-secondary" data-drill="${index + 1}">下一题</button>` : ""}
           ${result ? "" : '<button class="btn-primary" id="drill-submit">交卷</button>'}</div></section>`;
+      if (result) mountVideo(root.querySelector(".explain-box"), paper, row);
       root.querySelector("#drill-exit").onclick = () => {
         if (!result && !confirm("放弃本次小测？本轮作答不会保存。")) return;
         clearInterval(drill.timer);
@@ -312,6 +315,19 @@
               `<button class="btn-quiet" type="button" data-open-question="${index}">查看原题</button>` : ""}
             ${row.wrong ? `<button class="btn-quiet" data-mistake-index="${index}">${row.resolved ? "恢复" : "标记为已掌握"}</button>` : ""}
           </article>`).join("") : '<p class="card muted">暂无符合筛选的记录。</p>';
+        const papers = new Map(allPapers().map(p => [p.paper_key, p]));
+        // A synced mistake can arrive before the full paper has been cached here.
+        const attempts = new Map(state.webRecords.attempts.map(a => [a.uid, a]));
+        result.querySelectorAll("article").forEach((node, i) => {
+          const row = rows[i];
+          if (!row.wrong) return;
+          const attempt = attempts.get(row.uid);
+          const [id, part, number] = row.uid.split(/:+/);
+          const key = row.paper_key || attempt?.paper_key || id;
+          const paper = papers.get(key) || { paper_key: key, title: row.paper_title, exam: row.exam };
+          mountVideo(node, paper, { ...row, section_id: row.section_id || attempt?.section_id || row.section || part,
+            q_no: row.q_no || attempt?.q_no || (/^[0-9]+$/.test(number) ? number : "") });
+        });
         bindQuestionAI(result, rows);
         for (const button of result.querySelectorAll("[data-open-question]")) button.onclick = () => {
           const row = rows[Number(button.dataset.openQuestion)];
@@ -341,7 +357,8 @@
       redraw();
     }
 
-    return { recordAnswer, currentMistakes, startRedo, renderMistakes };
+    return { recordAnswer, currentMistakes, startRedo, renderMistakes,
+      drillPending: () => Boolean(drill && !drill.result) };
   }
 
   root.VerbaAppReview = { create };

@@ -21,6 +21,7 @@ from mock_exam import MockClock, MockReport
 from ui import (ChoiceBox, Job, block_text, box, button, choose, join_pdf_lines, label, material_for, material_text,
                 progress_bar, question_options, reader, reading_scale_choice, READING_SCALES, rounded_menu,
                 scale_editing_document, set_reading_document, theme_colors, toolbar)
+from video_dialog import video_button
 from vocabulary import selected_sentence
 from cloud_sync import loaded_web_records, merge_web_records, set_review_mastery, web_records_path
 from study_tools import composition_export, task_rubric, word_counts
@@ -366,7 +367,7 @@ class Audio(QWidget):
 
 
 class QuestionDetail(QDialog):
-    def __init__(self, parent, api, item, assistant=None):
+    def __init__(self, parent, api, item, assistant=None, *, video_window=None):
         super().__init__(parent)
         self.api, self.item = api, item
         self.assistant = assistant
@@ -377,6 +378,8 @@ class QuestionDetail(QDialog):
         layout.addWidget(label(f"{section_title(item)} · 第 {item.get('q_no', '—')} 题", "Heading"))
         self.content = reader()
         layout.addWidget(self.content, 3)
+        if video_window is not None:
+            layout.addWidget(video_button(self, video_window, lambda: self.item))
         layout.addWidget(label("我的笔记", "Heading"))
         self.note = QTextEdit(placeholderText="记录题意、失分原因或者解题方法")
         self.note.setPlainText(item.get("note") or "")
@@ -920,6 +923,8 @@ class Practice(QDialog):
             self.options_body.addWidget(wrapper)
         if not options and not subjective:
             self.options_body.addWidget(label("这道题暂无可选答案。", "Muted"))
+        if self.reviewing:
+            self.options_body.addWidget(video_button(self, self.app, lambda: {**self.paper, **self.current}))
         self.translation.setEnabled(self.reviewing)
         self.detail_button.setEnabled(not testing and (not self.listening or self.reviewing))
         if q["section"] == "listening":
@@ -1476,7 +1481,8 @@ class Practice(QDialog):
             if not self.reviewing:
                 self.api.request(f"sessions/{self.sid}/reveal", "POST", data={"uid": uid})
             item = self.api.request(f"questions/{uid}", params={"session": self.sid})
-            QuestionDetail(self, self.api, item, assistant=self.app.show_assistant).exec()
+            QuestionDetail(self, self.api, item, assistant=self.app.show_assistant,
+                           video_window=self.app if self.reviewing else None).exec()
         self.action(show)
 
     def favorite(self):

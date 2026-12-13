@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-13",
+  "items": {
+    "test-paper": {
+      "paper": { "bvid": "BV0000000001", "p": 1, "t": 0, "title": "测试专用 · 整卷" },
+      "sections": {
+        "reading1": { "bvid": "BV0000000002", "p": 2, "t": 95, "title": "测试专用 · 阅读" }
+      },
+      "questions": {
+        "test-paper:reading1:1": { "bvid": "BV0000000003", "p": 3, "t": 3662, "uploader": "测试专用" }
+      }
+    }
+  }
+}

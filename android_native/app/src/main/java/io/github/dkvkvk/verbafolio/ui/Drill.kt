@@ -139,7 +139,11 @@ internal fun DrillScreen(model: FolioModel, round: DrillRound) {
                         Text((if (round.answers[q.uid] == option.key) "✓ " else "") + option.key + ". " + option.label)
                     }
                 }
-                if (round.submitted) Text("作答 ${round.answers[q.uid] ?: "未答"} · 正确答案 ${q.answer}\n${q.explanation.ifBlank { "原卷未提供解析" }}")
+                if (round.submitted) {
+                    Text("作答 ${round.answers[q.uid] ?: "未答"} · 正确答案 ${q.answer}\n${q.explanation.ifBlank { "原卷未提供解析" }}")
+                    VideoGuide(model, VideoTarget(row.source.key, row.title, row.sectionId,
+                        row.source.label, q.uid, q.number.toString()))
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

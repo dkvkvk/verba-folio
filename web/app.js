@@ -28,6 +28,7 @@
         vocabulary: [],
       },
       webRecords: {
+        videoLinks: [],
         bookmarks: [],
         notes: [],
         attempts: [],
@@ -80,7 +81,13 @@
     state, allPapers, tools, assistant, experience, escapeHtml, showToast, saveState,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
   });
-  const { recordAnswer, currentMistakes, startRedo, renderMistakes } = window.VerbaAppReview.create({
+  function mountVideo(parent, paper, question) {
+    window.VerbaVideoPanel.mount(parent, paper, question, {
+      state, saveState, permitted: () => !workbenchPage.mockPending() && !drillPending(),
+    });
+  }
+  const { recordAnswer, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
+    mountVideo,
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
     openQuestion: openPaperQuestion,
@@ -112,6 +119,7 @@
   });
 
   const workbenchPage = window.VerbaWorkbenchPage.create({
+    mountVideo,
     state, allPapers, allPapersForExam, paperByKey, readingScale, experience, saveState, scheduleSave, flushSave,
     renderPage: () => renderPage(),
     escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons, bindQuestionAI, recordAnswer, startRedo,

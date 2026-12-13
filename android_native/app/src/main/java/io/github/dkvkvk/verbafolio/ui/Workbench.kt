@@ -176,7 +176,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                         }
                         HorizontalPager(pager, Modifier.weight(1f).testTag("questions"), userScrollEnabled = redoUid.isEmpty(),
                             verticalAlignment = Alignment.Top, key = { section.items[it].uid }) { page ->
-                            QuestionCard(section, section.items[page], choices, grade, redoUid.isNotEmpty(), model)
+                            QuestionCard(paper.header, section, section.items[page], choices, grade, redoUid.isNotEmpty(), model)
                         }
                         if (redoUid.isEmpty() && pager.currentPage == section.items.lastIndex) {
                             val next = paper.parts.getOrNull(paper.parts.indexOf(section) + 1)
@@ -200,7 +200,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
         }
     }
     if (directory || report) {
-        AnswerSheet(paper, choices, submitted, bookmarks, report, ::done, ::go) { directory = false; report = false }
+        AnswerSheet(model, paper, choices, submitted, bookmarks, report, ::done, ::go) { directory = false; report = false }
     }
     if (submit.isNotEmpty()) {
         val all = submit == "all"
@@ -250,7 +250,7 @@ private fun ReadingSplit(id: String, passage: @Composable () -> Unit, card: @Com
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AnswerSheet(paper: Paper, choices: Map<String, String>, graded: Set<String>, bookmarks: Set<String>,
+private fun AnswerSheet(model: FolioModel, paper: Paper, choices: Map<String, String>, graded: Set<String>, bookmarks: Set<String>,
                         report: Boolean, done: (Question) -> Boolean, go: (Part, String) -> Unit, close: () -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentPadding = PaddingValues(bottom = 22.dp)) {
@@ -258,6 +258,10 @@ private fun AnswerSheet(paper: Paper, choices: Map<String, String>, graded: Set<
                 val score = Practice.grade(paper.parts.flatMap(Part::items), choices)
                 Heading(if (report) "整卷报告" else "答题卡", if (report) "客观题答对 ${score.correct} / ${score.total} · ${score.percentage}%"
                     else "已答 ${paper.parts.sumOf { it.items.count(done) }} 题 · 点题号跳转")
+            }
+            val objective = paper.parts.filter { part -> part.items.any { it.options.isNotEmpty() } }
+            if (report && objective.isNotEmpty() && objective.all { it.id in graded }) {
+                item { VideoGuide(model, VideoTarget(paper.header.key, paper.header.title)) }
             }
             items(paper.parts, key = Part::id) { part ->
                 Text(part.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -278,7 +282,7 @@ private fun AnswerSheet(paper: Paper, choices: Map<String, String>, graded: Set<
 }
 
 @Composable
-private fun QuestionCard(part: Part, question: Question, choices: Map<String, String>, grade: Boolean, redo: Boolean, model: FolioModel) {
+private fun QuestionCard(header: PaperHeader, part: Part, question: Question, choices: Map<String, String>, grade: Boolean, redo: Boolean, model: FolioModel) {
     var retried by rememberSaveable(question.uid, redo) { mutableStateOf("") }
     val reveal = grade || retried.isNotEmpty()
     val scroll = rememberScrollState()
@@ -290,6 +294,7 @@ private fun QuestionCard(part: Part, question: Question, choices: Map<String, St
             val chosen = if (redo) retried else choices[question.uid]
             Text("你的答案 ${chosen.orEmpty().ifBlank { "未答" }}  ·  正确答案 ${question.answer}", color = MaterialTheme.colorScheme.primary)
             if (question.explanation.isNotBlank()) Text(question.explanation)
+            VideoGuide(model, VideoTarget(header.key, header.title, part.id, part.title, question.uid, question.number.toString()))
             if (redo) Button(model::closePaper) { Text("返回复习") }
         } else if (question.type == "blank") Text("共享词库 · 再点已选词可取消", style = MaterialTheme.typography.labelMedium)
         ChoiceGrid(question.options, question.type) { option ->

@@ -94,6 +94,7 @@
     const compositionId = (value) => typeof value === "string" && value.length > 0 && Array.from(value).length <= 300;
     const stamp = (value) => Number.isFinite(value) && value >= 0 && value <= 4102444800;
     return {
+      videoLinks: window.VerbaVideo.merge(rec.videoLinks === undefined ? [] : rec.videoLinks, strict),
       bookmarks: list("bookmarks", (row) => (id(row.uid) || id(row.paper_key)) && stamp(row.updated_at ?? 0)),
       notes: list("notes", (row) => (id(row.uid) || id(row.paper_key)) && typeof row.note === "string" && stamp(row.updated_at ?? 0)),
       attempts: list("attempts", (row) => id(row.uid) && typeof row.chosen === "string" &&
@@ -262,6 +263,7 @@
     const study = mergeNativeStudy(aSnap.study, bSnap.study);
 
     const web_records = {
+      videoLinks: window.VerbaVideo.merge([...aWeb.videoLinks, ...bWeb.videoLinks]),
       bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, (x) => x.uid || `${x.paper_key}::${x.q_no}`),
       notes: mergeByKey(aWeb.notes, bWeb.notes, (x) => x.uid || x.paper_key),
       attempts: mergeByKey(
@@ -285,6 +287,7 @@
     highlights: (row) => JSON.stringify([row.paper_key, row.id]),
     compositions: (row) => JSON.stringify([row.paper_key, row.uid]),
     mastery: (row) => row.uid,
+    videoLinks: (row) => row.key,
   };
 
   function stableRecord(value) {

@@ -11,7 +11,7 @@ object SyncMerge {
     const val SNAPSHOT = "cet-lan-snapshot-1"
     private const val ARCHIVE = "archived"
     private const val MAX_COUNT = 1_000_000_000L
-    private val recordFields = listOf("attempts", "bookmarks", "notes", "mastery", "compositions", "highlights")
+    private val recordFields = listOf("attempts", "bookmarks", "notes", "mastery", "compositions", "highlights", "videoLinks")
     private val nativeFields = listOf("wrong_book", "favorites", "notes", "text_marks", "manual_fixes")
     val empty: JsonObject = buildJsonObject {
         put("format", FORMAT)
@@ -235,6 +235,10 @@ object SyncMerge {
             }
             putJsonObject("web_records") {
                 for (field in recordFields) {
+                    if (field == "videoLinks") {
+                        put(field, VideoGuides.merge(x.rows(field) + y.rows(field)))
+                        continue
+                    }
                     val rows = mergeRows(x.rows(field), y.rows(field), { row ->
                         when (field) {
                             "attempts" -> id(row["uid"], row["submitted_at"], row["chosen"])

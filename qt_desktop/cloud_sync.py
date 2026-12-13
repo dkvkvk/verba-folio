@@ -17,6 +17,7 @@ from lan import FORMAT as LAN_FORMAT, current_snapshot, merge_snapshot, unpack
 from runtime import read_json, write_json
 from study_tools import read_json_document
 from updater import VERSION
+from video_guides import merge_links
 from vocab_dicts import normalize_tags
 from vocab_study import check_sync_study, merge_study, normalize_study
 
@@ -665,7 +666,8 @@ def diff_sync_preview(local, remote):
         )}
         for field, key in (("highlights", lambda row: (row["paper_key"], row["id"])),
                            ("compositions", lambda row: (row["paper_key"], row["uid"])),
-                           ("mastery", lambda row: row["uid"])):
+                           ("mastery", lambda row: row["uid"]),
+                           ("videoLinks", lambda row: row["key"])):
             changes[field] = compare({key(row): row for row in records[field]},
                                      {key(row): row for row in merged_web[field]})
         return changes
@@ -674,7 +676,7 @@ def diff_sync_preview(local, remote):
 
 
 def sync_preview_text(changes):
-    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握"}
+    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握", "videoLinks": "视频绑定"}
     blocks = []
     for direction, title in (("incoming", "合并到本地"), ("outgoing", "推送至远端")):
         blocks.append(title + "\n" + "\n".join(f"{name} · 新增 {changes[direction][key]['added']} · 更新 {changes[direction][key]['updated']}"
@@ -752,6 +754,7 @@ def normalize_web_records(raw=None, *, strict=False):
         "mastery": lambda row: identifier(row.get("uid")) and type(row.get("resolved")) is bool and stamp(row.get("updated_at")),
     }
     result = {}
+    result["videoLinks"] = merge_links(raw.get("videoLinks", []), strict=strict)
     for field, valid in validators.items():
         rows = raw.get(field, [])
         selected = [row for row in rows if isinstance(row, dict) and valid(row)] if isinstance(rows, list) else []
@@ -808,6 +811,9 @@ def merge_web_records(left, right):
         return (uid, row.get("submitted_at", 0), row["chosen"]) if field == "attempts" else uid
     result = {}
     for field in left:
+        if field == "videoLinks":
+            result[field] = merge_links(left[field] + right[field])
+            continue
         if field == "highlights":
             result[field] = merge_highlights(left[field], right[field])
             continue

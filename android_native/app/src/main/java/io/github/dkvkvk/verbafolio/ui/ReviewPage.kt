@@ -116,6 +116,8 @@ internal fun ReviewPage(model: FolioModel) {
                     Text(item.label + (if (item.number.isEmpty()) "" else " · 第 ${item.number} 题") +
                         if (item.errors > 0) " · 错 ${item.errors} 次" else "", style = MaterialTheme.typography.titleMedium)
                     if (row.str("stem").isNotBlank()) Text(row.str("stem"), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (type == "错题") VideoGuide(model, VideoTarget(item.key, paper?.title ?: item.key,
+                        row.str("section_id").ifBlank { item.section }, item.label, item.uid, item.number))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (type == "错题") {
                             Button({ model.openWrong(row, redo = true) }) { Text("重做") }

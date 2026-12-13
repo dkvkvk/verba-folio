@@ -292,7 +292,7 @@
       const remote = await sync.pullRemote(cfg);
       const version = progressVersion();
       const changes = sync.diffSyncPreview(state.snapshot, state.webRecords, remote.payload);
-      const names = { vocabulary: "词卡", highlights: "标注", compositions: "写译草稿", mastery: "错题掌握" };
+      const names = { vocabulary: "词卡", highlights: "标注", compositions: "写译草稿", mastery: "错题掌握", videoLinks: "视频绑定" };
       const summary = find("cloud-preview-summary");
       summary.replaceChildren();
       for (const [label, change] of [["合并到本地", changes.incoming], ["推送至远端", changes.outgoing]]) {

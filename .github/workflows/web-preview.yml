@@ -37,7 +37,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
       - name: Run vocabulary regression tests
-        run: node --test scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs
+        run: node --test scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs
 
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
@@ -46,6 +46,7 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.65.2
           npx playwright install --with-deps chrome
+          node scripts/check-video-guides-browser.cjs
           node scripts/check-vocab-browser.cjs
 
       - name: Check responsive themes, focus and text contrast

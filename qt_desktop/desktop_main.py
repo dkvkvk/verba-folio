@@ -538,7 +538,8 @@ class Review(QWidget):
         else:
             params = {"session": row["session_id"]} if row.get("session_id") else None
             item = {**row, **self.window.api.request(f"questions/{row['uid']}", params=params)}
-            QuestionDetail(self, self.window.api, item, assistant=self.window.show_assistant).exec()
+            QuestionDetail(self, self.window.api, item, assistant=self.window.show_assistant,
+                           video_window=self.window if row.get("wrong") else None).exec()
             self.reload()
 
     @safe

@@ -350,7 +350,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
 
     fun redo(question: Question, choice: String) {
         val key = paper.value?.header?.key ?: return
-        run { store.redo(key, question, choice) }
+        val sectionId = part.value
+        run { store.redo(key, question, choice, sectionId) }
     }
 
     fun bookmark(question: Question, active: Boolean) {
@@ -361,6 +362,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     fun editMark(row: JsonObject, note: String, color: String, deleted: Boolean) {
         run { store.editMark(row, note, color, deleted) }
     }
+
+    internal fun videoLink(key: String, value: VideoClip?) { run { store.videoLink(key, value) } }
 
     fun resolveWrong(uid: String, mastered: Boolean = true) { run { store.mastery(uid, mastered) } }
     fun saveStudio(row: JsonObject) { run { store.studio(row) } }

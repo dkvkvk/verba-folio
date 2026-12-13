@@ -82,6 +82,7 @@ class LearningStore(context: Context) : java.io.Closeable {
             val choice = choices[question.uid].orEmpty()
             buildJsonObject {
                 put("uid", question.uid); put("paper_key", paper.header.key); put("q_no", question.number); put("stem", question.stem.take(200))
+                put("section_id", paper.parts.first { question in it.items }.id)
                 put("chosen", choice); put("answer", question.answer)
                 put("is_correct", if (choice == question.answer) 1 else 0)
                 put("submitted_at", time); put("round_finished", true)
@@ -114,6 +115,7 @@ class LearningStore(context: Context) : java.io.Closeable {
             val time = maxOf(now, (mastery[q.uid]?.num("updated_at") ?: 0.0) + .001, previous / 1000.0 + .001)
             attempts += buildJsonObject {
                 put("uid", q.uid); put("paper_key", item.source.key); put("q_no", q.number)
+                put("section_id", item.sectionId)
                 put("chosen", chosen); put("answer", q.answer); put("stem", q.stem.take(200))
                 put("is_correct", if (right) 1 else 0); put("submitted_at", now); put("round_finished", true)
             }
@@ -123,9 +125,10 @@ class LearningStore(context: Context) : java.io.Closeable {
             "attempts" to JsonArray(attempts), "mastery" to JsonArray(mastery.values.toList())))))
     }
 
-    suspend fun redo(paper: String, question: Question, choice: String) = database.withTransaction {
+    suspend fun redo(paper: String, question: Question, choice: String, sectionId: String = question.section) = database.withTransaction {
         append("attempts", buildJsonObject {
             put("uid", question.uid); put("paper_key", paper); put("q_no", question.number); put("stem", question.stem.take(200))
+            put("section_id", sectionId)
             put("chosen", choice); put("answer", question.answer)
             put("is_correct", if (choice == question.answer) 1 else 0)
             put("submitted_at", stamp()); put("round_finished", true)
@@ -146,6 +149,12 @@ class LearningStore(context: Context) : java.io.Closeable {
     suspend fun editMark(row: JsonObject, note: String, color: String, deleted: Boolean) =
         append("highlights", JsonObject(row + mapOf("note" to JsonPrimitive(note.take(4000)), "color" to JsonPrimitive(color),
             "deleted" to JsonPrimitive(deleted), "updated_at" to JsonPrimitive(stamp()))), "id")
+
+    internal suspend fun videoLink(key: String, value: VideoClip?) = mutate { payload ->
+        val records = payload.obj("web_records")
+        val links = VideoGuides.edit(records.rows("videoLinks"), key, value, stamp())
+        JsonObject(payload + ("web_records" to JsonObject(records + ("videoLinks" to links))))
+    }
 
     suspend fun mastery(uid: String, resolved: Boolean) = append("mastery", buildJsonObject {
         put("uid", uid); put("resolved", resolved); put("updated_at", stamp())

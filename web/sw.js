@@ -10,7 +10,7 @@ const shellFiles = [
   "sample-papers.js", "paper.schema.json", "vocab-core.js", "study-tools.js", "paper-builder.js", "vocab-study.js", "dicts-store.js", "dicts-catalog.json",
   "writing.js", "writing-guide.json", "writing-tasks.json", "assets-config.js", "web-content.js", "date-field.js", "listening-manifest.json",
   "vocab-audio.js", "ambient-audio.js", "experience.js", "focus-timer.js", "palette.js", "listening.js", "assistant.js",
-  "sync-envelope.js", "sync-merge.js", "sync-providers.js", "sync.js", "sync-page.js", "state-storage.js",
+  "video-guides.js", "video-panel.js", "sync-envelope.js", "sync-merge.js", "sync-providers.js", "sync.js", "sync-page.js", "state-storage.js",
   "highlights.js", "word-collector.js", "vocab-library.js", "vocab-quick.js", "workbench-reading.js", "workbench-writing.js", "workbench-page.js",
   "vocab-sheets.js", "vocab-books.js", "vocab-typing.js", "vocab-page.js", "guide.js",
   "app-appearance.js", "app-router.js", "app-review.js", "app-analytics.js", "app-assistant.js", "app.js",
@@ -43,6 +43,23 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.headers.has("Range")) return;
   const url = new URL(request.url);
+  if (url.href === urlFor("video-guides.json")) {
+    // Optional data, requested only by an opened explanation. Never block shell installation.
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName).catch(() => null);
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.status === 200) {
+          await cache?.put(request, response.clone()).catch(() => {});
+          return response;
+        }
+        return (await cache?.match(request)) || response;
+      } catch {
+        return (await cache?.match(request)) || Response.error();
+      }
+    })());
+    return;
+  }
   const contentRoot = urlFor("content/");
   if (url.href.startsWith(contentRoot) && !url.href.startsWith(urlFor("content/audio/"))) {
     event.respondWith((async () => {

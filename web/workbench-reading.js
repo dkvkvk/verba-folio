@@ -22,7 +22,7 @@
     return short ? "chips" : "single";
   }
 
-  function create({ state, allPapers, allPapersForExam, paperByKey, readingScale, experience,
+  function create({ state, mountVideo, allPapers, allPapersForExam, paperByKey, readingScale, experience,
                     saveState, renderPage, escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons,
                     bindQuestionAI, recordAnswer, startRedo, tools, skills, study, assistant,
                     collectorSpeech, mergeSavedProgress }, writing) {
@@ -586,11 +586,19 @@
         };
       });
 
+      if (!mock || mock.report) {
+        if (mock?.report) mountVideo(root.querySelector("#mock-report"), paper, null);
+        for (const node of root.querySelectorAll(".question-box[data-uid]")) {
+          const q = questions.get(node.dataset.uid);
+          if (q && latestAnswers.has(q.uid)) mountVideo(node, paper, q);
+        }
+      }
       bindQuestionAI(root, paper.questions, paper);
     }
 
     return {
       render: renderWorkbench,
+      mockPending: () => Boolean(mock && !mock.report),
       leave() {
         expandedPaper = "";
         pauseMock();

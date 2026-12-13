@@ -8,6 +8,8 @@ on:
       - 'backend/app/**'
       - 'frontend/src/*ListeningCues.json'
       - 'web/dicts-catalog.json'
+      - 'web/video-guides.json'
+      - 'android_native/app/src/test/resources/video-*.json'
       - 'web/vocab-core.js'
       - 'web/vocab-study.js'
       - 'web/sync.js'
@@ -59,6 +61,8 @@ jobs:
       - name: Verify native practice and study workflows
         shell: pwsh
         run: |
+          python qt_desktop/check_video_guides.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_vocabulary.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_writing.py
@@ -93,6 +97,7 @@ jobs:
             $opts += '--add-data', ((Join-Path $assets $asset) + ':assets')
           }
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/dicts-catalog.json).Path + ':assets')
+          $opts += '--add-data', ((Resolve-Path -LiteralPath web/video-guides.json).Path + ':assets')
           foreach ($generated in Get-ChildItem -LiteralPath $assets -File | Where-Object { $_.Extension -eq '.ttf' -or $_.Name -like 'OFL-*.txt' }) {
             $opts += '--add-data', ($generated.FullName + ':assets')
           }
