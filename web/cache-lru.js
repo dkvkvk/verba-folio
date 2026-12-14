@@ -14,14 +14,22 @@
   async function open(kind, scope, budget = limits[kind], storage = root.caches) {
     const name = "verba-folio-" + kind + ":" + scope;
     const cache = await storage.open(name);
-    const ledger = await storage.open("verba-folio-lru:" + scope);
+    let ledger;
     const index = new URL("./.cache-" + kind, scope).href;
     const url = key => new URL(key.url || key, scope).href;
     const save = rows => ledger.put(index, new Response(JSON.stringify([...rows])));
     async function load() {
+      ledger ??= await storage.open("verba-folio-lru:" + scope);
       const file = await ledger.match(index);
       if (file) {
-        try { return new Map(await file.json()); } catch { /* Rebuild a damaged index. */ }
+        try {
+          const entries = await file.json();
+          if (Array.isArray(entries) && entries.every(row => Array.isArray(row) && row.length === 2 &&
+            typeof row[0] === "string" && Number.isSafeInteger(row[1]) && row[1] >= 0)) {
+            const rows = new Map(entries);
+            if (rows.size === entries.length) return { rows, newest: entries.at(-1)?.[0] };
+          }
+        } catch { /* Rebuild a damaged index. */ }
       }
       const rows = new Map();
       // One-time migration for assets cached before this version; never trust compressed wire sizes.
@@ -29,17 +37,18 @@
         const response = await cache.match(key);
         if (response) rows.set(url(key), (await response.blob()).size);
       }
-      return rows;
+      return { rows };
     }
-    async function trim(rows) {
+    async function trim(rows, changed = true) {
       let total = [...rows.values()].reduce((a, b) => a + b, 0);
       for (const [key, bytes] of rows) {
         if (rows.size <= budget.count && total <= budget.bytes) break;
         await cache.delete(key);
         rows.delete(key);
         total -= bytes;
+        changed = true;
       }
-      await save(rows);
+      if (changed) await save(rows);
     }
     return {
       keys: () => cache.keys(),
@@ -47,11 +56,17 @@
         return serial(name, async () => {
           const entry = await cache.match(key);
           if (entry && touch) {
-            const rows = await load(), id = url(key);
-            const bytes = rows.get(id) ?? (await entry.clone().blob()).size;
-            rows.delete(id);
-            rows.set(id, bytes);
-            await trim(rows);
+            // Bookkeeping may fail under quota pressure. A real cache hit is still usable offline.
+            try {
+              const { rows, newest } = await load();
+              const id = url(key);
+              if (newest !== id) {
+                const bytes = rows.get(id) ?? (await entry.clone().blob()).size;
+                rows.delete(id);
+                rows.set(id, bytes);
+              }
+              await trim(rows, newest !== id);
+            } catch { /* Keep the asset; a future access can refresh recency. */ }
           }
           return entry;
         });
@@ -61,7 +76,8 @@
           if (response.status !== 200 || key.headers?.has("Range")) return false;
           const size = (await response.clone().blob()).size;
           if (size > budget.bytes) throw new DOMException("超出单项离线容量", "QuotaExceededError");
-          const id = url(key), rows = await load();
+          const id = url(key);
+          const { rows } = await load();
           await cache.put(key, response);
           rows.delete(id);
           rows.set(id, size);
@@ -72,14 +88,14 @@
       },
       delete(key) {
         return serial(name, async () => {
-          const rows = await load();
+          const { rows } = await load();
           const result = await cache.delete(key);
           rows.delete(url(key));
           await save(rows);
           return result;
         });
       },
-      prune: () => serial(name, async () => trim(await load())),
+      prune: () => serial(name, async () => trim((await load()).rows)),
     };
   }
   root.VerbaCache = { open, limits };

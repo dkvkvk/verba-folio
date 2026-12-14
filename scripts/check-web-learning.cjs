@@ -5,7 +5,7 @@ const { join } = require("node:path");
 
 global.window = globalThis;
 for (const file of ["vocab-core", "vocab-audio", "ambient-audio", "focus-timer", "highlights", "vocab-library",
-  "listening", "web-content", "date-field", "workbench-reading"]) {
+  "listening", "cache-lru", "web-content", "date-field", "workbench-reading"]) {
   require("../web/" + file + ".js");
 }
 const core = VerbaVocabCore;
@@ -77,6 +77,98 @@ test("listening manifest covers all source keys with verified metadata", () => {
     assert.ok(Number.isFinite(track.duration) && track.duration > 0);
     assert.ok(track.url.endsWith("/" + track.filename));
   }
+});
+
+function offlineCaches() {
+  const scope = "https://example.test/practice/";
+  const stores = new Map();
+  const state = { failure: "", writes: 0 };
+  const storage = { async open(name) {
+    const metadata = name.startsWith("verba-folio-lru:");
+    function check(operation) {
+      if (state.failure === (metadata ? "index:" : "asset:") + operation) {
+        throw new DOMException("simulated storage failure", "QuotaExceededError");
+      }
+    }
+    check("open");
+    if (!stores.has(name)) stores.set(name, new Map());
+    const entries = stores.get(name);
+    const id = key => new URL(key, scope).href;
+    return {
+      keys: async () => [...entries.keys()],
+      match: async key => { check("match"); return entries.get(id(key))?.clone(); },
+      put: async (key, value) => {
+        check("put");
+        if (metadata) state.writes++;
+        entries.set(id(key), value);
+      },
+      delete: async key => entries.delete(id(key)),
+    };
+  } };
+  return {
+    state,
+    open: (kind, budget) => VerbaCache.open(kind, scope, budget, storage),
+    index: async kind => (await storage.open("verba-folio-lru:" + scope)).match("./.cache-" + kind),
+    damage: kind => stores.get("verba-folio-lru:" + scope).set(scope + ".cache-" + kind, Response.json([[scope + "a", -20]])),
+  };
+}
+
+for (const operation of ["open", "match", "put"]) {
+  test("offline paper and audio remain available when LRU cannot " + operation, async () => {
+    const { open, state } = offlineCaches();
+    const content = await open("content"), audio = await open("listening");
+    const paper = { paper_key: "test", exam: "cet4", title: "fixture", count: 1, passage: "saved", questions: [], tasks: [] };
+    await content.put("./content/papers-index.json", Response.json([paper]));
+    await content.put("./content/papers/test.json", Response.json(paper));
+    await audio.put("one.m4a", new Response("saved"));
+    await audio.put("two.m4a", new Response("another"));
+    state.failure = "index:" + operation;
+    let requests = 0;
+    const app = VerbaWebContent.create({ enabled: true, cache: () => open("content"),
+      fetchAsset: async () => { requests++; throw new Error("offline"); } });
+    assert.equal((await app.loadIndex()).length, 1);
+    assert.equal((await app.loadPaper("test", true)).passage, "saved");
+    assert.equal(requests, 0);
+    const recordings = await open("listening");
+    assert.equal(await (await recordings.match("one.m4a")).text(), "saved");
+    assert.equal(await recordings.match("missing.m4a"), undefined);
+    state.failure = "asset:match";
+    await assert.rejects(recordings.match("one.m4a"), { name: "QuotaExceededError" });
+    state.failure = "asset:put";
+    await assert.rejects(recordings.put("new.m4a", new Response("new")), { name: "QuotaExceededError" });
+    state.failure = "";
+    assert.equal(await (await recordings.match("one.m4a")).text(), "saved");
+    assert.equal(await recordings.match("new.m4a"), undefined);
+  });
+}
+
+test("malformed recency data is restored from actual bytes before a hot hit skips a write", async () => {
+  const { open, index, damage } = offlineCaches();
+  const cache = await open("content", { count: 8, bytes: 4 });
+  await cache.put("a", new Response("abc"));
+  damage("content");
+  assert.equal(await (await cache.match("a")).text(), "abc");
+  assert.equal((await (await index("content")).json())[0][1], 3);
+  await cache.put("b", new Response("xyz"));
+  assert.equal(await cache.match("a"), undefined);
+  assert.equal(await (await cache.match("b")).text(), "xyz");
+});
+
+test("repeated hits on the most recent item skip index writes without weakening eviction", async () => {
+  const { open, state } = offlineCaches();
+  const cache = await open("content", { count: 2, bytes: 8 });
+  await cache.put("a", new Response("aaa"));
+  await cache.put("b", new Response("bbb"));
+  state.writes = 0;
+  for (let i = 0; i < 100; i++) await cache.match("b");
+  assert.equal(state.writes, 0);
+  await cache.match("a");
+  assert.equal(state.writes, 1);
+  await cache.put("c", new Response("ccc"));
+  assert.equal(await cache.match("b"), undefined);
+  const smaller = await open("content", { count: 2, bytes: 4 });
+  assert.equal(await (await smaller.match("c")).text(), "ccc");
+  assert.equal(await smaller.match("a"), undefined);
 });
 
 test("paper catalog requests only the selected paper, caches it and handles an absent build", async () => {

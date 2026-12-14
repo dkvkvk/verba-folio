@@ -2234,12 +2234,23 @@ async function checkListeningSources(browser, base, site) {
     assert.equal(await page.locator("[data-audio-retry]").isVisible(), true);
     assert.equal(await page.locator("[data-audio-open]").isVisible(), true);
     assert.equal(await audio.isVisible(), false);
+    // The isolated page can still read media even if opening the metadata cache fails.
+    await page.evaluate(() => {
+      const open = caches.open.bind(caches);
+      window.failedLedgerOpens = 0;
+      caches.open = async name => {
+        if (!name.startsWith("verba-folio-lru:")) return open(name);
+        window.failedLedgerOpens++;
+        throw new DOMException("simulated quota failure", "QuotaExceededError");
+      };
+    });
     await page.locator("#paper-picker").selectOption("cet6-2025-12-sample");
     await audio.waitFor();
     assert.match(await audio.getAttribute("src"), /^blob:/);
     await audio.evaluate((element) => { element.muted = true; return element.play(); });
     await page.waitForFunction(() => document.querySelector(".listening-panel audio")?.currentTime > 0);
 
+    assert.ok(await page.evaluate(() => window.failedLedgerOpens > 0));
     await openAdvanced();
     const usage = page.locator("#settings-audio-usage");
     await usage.filter({ hasText: "已缓存 1 套听力" }).waitFor();
