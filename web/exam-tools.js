@@ -39,7 +39,7 @@
         const chunk = rows.slice(shown,shown+30);
         el("entries").insertAdjacentHTML("beforeend",chunk.map(r => `<article class="card">
           <div class="row space-between"><strong>${h(r.term)}　${h(r.usphone || r.ukphone)}</strong><span>考过 ${r.count} 次</span></div>
-          <div>${h(r.meaning)}</div><p class="exam-text">${h(r.example)}</p><small>${h(r.paper_key)} · ${r.dates.join(" · ")}</small>
+          <div>${h(r.meaning)}</div><p class="exam-text">${h(r.example)}</p><small>${h(r.paper_key)} · ${h(r.dates.join(" · "))}</small>
           </article>`).join(""));
         shown += chunk.length;
         el("more").hidden = shown >= rows.length;
@@ -61,6 +61,7 @@
           const name = K.exams[el("exam").value]+" · 真题高频 "+words.length;
           const result = await root.VerbaDicts.importFile(new File([JSON.stringify(words)],name+".json"));
           if (!box.open) return;
+          root.VerbaVocabStudy.registerLocal(page.study, result.book);
           box.close();
           page.activateBook(result.book,result);
         } catch (err) { status.textContent = err.message; }
@@ -116,11 +117,18 @@
       try {
         const entries = modules.includes("words") ? (await load())[exam] : [];
         const records = state.webRecords;
-        const wrong = mistakes({pending:true,kind:"wrong"});
+        status.textContent = "";
+        const tasks = modules.includes("writing") && records.compositions?.some(r=>r.selfScore>=10)
+          ? await fetch("./writing-tasks.json").then(r=>r.json()).catch(()=>[]) : [];
+        const native = new Map((state.snapshot.study?.wrong_book || []).map(q=>[q.uid,q]));
+        const wrong = modules.includes("wrong") ? mistakes({pending:true,kind:"wrong"}).map(q=>{
+          const item = native.get(q.uid);
+          return item ? {...q,updated_at:root.VerbaStudyTools.activityTime(item.last_wrong_at || item.updated_at)/1000} : q;
+        }) : [];
         if (modules.includes("wrong") && wrong.some(q => !q.stem)) {
           status.textContent = "部分错题未缓存，请先打开对应原卷。";
         }
-        const groups = K.sheet({records,wrong:wrong.filter(q=>q.stem),entries,cards:state.snapshot.vocabulary,
+        const groups = K.sheet({records,tasks,wrong:wrong.filter(q=>q.stem),entries,cards:state.snapshot.vocabulary,
           exam,days:Number(get("[data-days]").value),modules,solutions});
         if (!groups.length) { status.textContent = "所选范围没有可导出内容，请调整模块或时间。"; return; }
         const title = K.exams[exam]+" · "+get("[data-mode]").selectedOptions[0].textContent;

@@ -49,6 +49,7 @@
     }
 
     function renderPage() {
+      if (document.body?.hasAttribute?.("data-in-exam")) return;
       window.Writing?.stop();
       clearPageClock();
       const root = document.getElementById("page-root");

@@ -18,8 +18,38 @@
     el.showModal();
     return el;
   }
+  // Keep a second tab from overwriting a live draft or granting another listening pass.
+  let blocked;
+  function waitForOtherTab(env) {
+    if (blocked?.open) return;
+    document.body.setAttribute("data-in-exam","");
+    env.suspend();
+    blocked = dialog("模考进行中");
+    blocked.innerHTML = '<h2>另一标签页正在模考</h2><p>请回到原标签页继续。若已关闭原页，请重新载入断点。</p><button class="btn-primary">重新载入断点</button>';
+    blocked.oncancel = event => event.preventDefault();
+    blocked.querySelector("button").onclick = () => location.reload();
+    const finish = event => {
+      if (event.key !== checkpoint || event.newValue) return;
+      window.removeEventListener("storage", finish);
+      document.body.removeAttribute("data-in-exam");
+      blocked.close();
+      env.refresh();
+    };
+    window.addEventListener("storage", finish);
+  }
   function open(paper, env, previous = null) {
-    if (active) return;
+    if (active || blocked?.open) return;
+    if (previous || !navigator.locks) return enter(paper,env,previous);
+    return navigator.locks.request(checkpoint, { ifAvailable:true }, lock => {
+      if (!lock) return waitForOtherTab(env);
+      const room = enter(paper,env,null);
+      if (room?.open && active) return new Promise(resolve => {
+        room.addEventListener("close",resolve,{once:true});
+        room.addEventListener("submitted",resolve,{once:true});
+      });
+    });
+  }
+  function enter(paper,env,previous) {
     const saved = read();
     if (!previous && saved && saved.paper_key !== paper.paper_key) {
       env.showToast("请先继续全真模考 · "+saved.paper_key);
@@ -33,7 +63,7 @@
     if (!previous && !saved && !confirm(paper.title+"\n"+plan.map(([name,t]) => name+" "+t/60+" 分钟").join(" · ")+
         (paper.exam === "kaoyan" ? (K.objective(paper,{},true)<60 ? "\n早年试卷仅按已收录客观题计分。" : "") :
           "\n听力限一次，请先缓存本卷听力或准备本地音频。")+"\n离开仍计时，到时自动交卷。确认开始全真模考？")) return;
-    const s = previous || saved || K.start(paper,crypto.randomUUID(),now());
+    const s = previous || saved || K.start(paper,crypto.randomUUID?.() || Date.now()+"-"+Math.random(),now());
     if (saved && !previous) s.resumed = true;
     const ui = dialog("全真模考");
     const find = sel => ui.querySelector(sel);
@@ -63,9 +93,8 @@
     function grade() {
       if (report) return;
       clearInterval(timer);
-      active = false;
       stop();
-      document.body.removeAttribute("data-in-exam");
+      save();
       const stamp = now();
       const records = env.state.webRecords;
       records.examSims ||= [];
@@ -80,10 +109,14 @@
         env.saveState();
         localStorage.removeItem(checkpoint);
       } catch {
+        report = null;
         ui.innerHTML = '<p>成绩尚未保存，请清理浏览器空间后重试。</p><button class="btn-primary">重试保存</button>';
         find("button").onclick = () => { report = null; grade(); };
         return;
       }
+      active = false;
+      document.body.removeAttribute("data-in-exam");
+      ui.dispatchEvent(new Event("submitted"));
       review();
     }
     function tick(early = false) {
@@ -108,8 +141,8 @@
       const player = audio = new Audio(audioUrl);
       player.disableRemotePlayback = true;
       let heard = false;
-      player.onplaying = () => { heard = true; control.textContent = "正在播放 · 仅此一次"; };
-      player.onended = () => { control.textContent = "已播放"; };
+      player.onplaying = () => { heard = true; control.textContent = "正在播放 · 仅此一次"; find("[data-file]")?.parentElement.remove(); };
+      player.onended = () => { control.textContent = "已播放"; stop(); };
       player.onratechange = () => { if (player.playbackRate !== 1) player.playbackRate = 1; };
       let position = 0;
       player.ontimeupdate = () => { if (!player.seeking) position = player.currentTime; };
@@ -207,9 +240,10 @@
         }
         updated.total = K.total(updated);
         const records = env.state.webRecords;
-        records.examSims = records.examSims.map(r => r.id === out.id ? updated : r);
+        records.examSims = (records.examSims || []).map(r => r.id === out.id ? updated : r);
+        try { env.saveState(); }
+        catch { find("[data-score]").textContent = "未保存，请检查存储空间后重试"; return; }
         report = updated;
-        env.saveState();
         review();
       };
       env.mountVideo(find("[data-guide]"), paper, null);
@@ -223,7 +257,8 @@
     if (K.advance(s,now())) { grade(); return; }
     draw();
     save();
-    timer = setInterval(() => tick(), 500);
+    if (active) timer = setInterval(() => tick(), 500);
+    return ui;
   }
 
   function chart(parent, env) {

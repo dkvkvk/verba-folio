@@ -5,6 +5,15 @@ const path = require("node:path");
 const {createServer} = require("node:http");
 const {chromium} = require("playwright");
 
+function silentWav() {
+  const data = Buffer.alloc(1644);
+  data.write("RIFF"); data.writeUInt32LE(data.length-8,4); data.write("WAVEfmt ",8);
+  data.writeUInt32LE(16,16); data.writeUInt16LE(1,20); data.writeUInt16LE(1,22);
+  data.writeUInt32LE(8000,24); data.writeUInt32LE(16000,28); data.writeUInt16LE(2,32); data.writeUInt16LE(16,34);
+  data.write("data",36); data.writeUInt32LE(data.length-44,40);
+  return data;
+}
+
 (async () => {
   const base = path.resolve("web");
   const types = {".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css"};
@@ -38,12 +47,27 @@ const {chromium} = require("playwright");
     await click(".exam-dialog [data-next]");
     await page.waitForSelector(".exam-dialog [data-play]");
     assert.equal(await page.locator(".exam-dialog fieldset").count(),25);
+    assert.equal(await page.locator("#page-root .video-guide, #page-root .question-box").count(),0);
+    await page.setInputFiles(".exam-dialog [data-file]",{name:"test.wav",mimeType:"audio/wav",buffer:silentWav()});
+    await click(".exam-dialog [data-play]");
+    await page.waitForFunction(()=>document.querySelector("[data-play]")?.textContent === "已播放");
+    assert.ok(await page.isDisabled("[data-play]"));
+    const second = await page.context().newPage();
+    await second.goto(page.url());
+    await second.waitForSelector('dialog[aria-label="模考进行中"]',{timeout:12000});
+    assert.equal(await second.locator(".exam-dialog [data-play]").count(),0);
+    await second.close();
+    await page.reload();
+    await page.waitForSelector(".exam-dialog [data-play]");
+    assert.ok(await page.isDisabled("[data-play]"));
+    assert.equal(await page.locator(".exam-dialog [data-file], .exam-dialog audio").count(),0);
     await click('.exam-dialog input[type="radio"]');
     await click(".exam-dialog [data-next]");
     assert.equal(await page.locator(".exam-dialog [data-play]").count(),0);
     await click(".exam-dialog [data-next]");
     await page.waitForSelector(".exam-dialog .video-guide");
     assert.match(await page.innerText(".exam-dialog"),/中途续考/);
+    assert.match(await page.innerText(".exam-dialog"),/写译待自评/);
     await click("[data-assess] summary");
     await click("[data-score]");
     assert.match(await page.innerText(".exam-dialog"),/总分估算/);
@@ -64,6 +88,9 @@ const {chromium} = require("playwright");
     await click(".exam-dialog [data-add]");
     await click(".exam-dialog [data-book]");
     await page.waitForSelector("#vocab-chapter-info");
+    await page.goto("http://127.0.0.1:"+server.address().port+"/?page=vocab");
+    await page.waitForSelector("#vocab-chapter-info");
+    assert.match(await page.innerText(".vocab-chapter"),/真题高频 50/);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); server.close(); }
 })().catch(e=>{console.error(e); process.exitCode=1;});

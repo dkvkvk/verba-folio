@@ -123,19 +123,28 @@
   });
 
   async function fullExam(paper, report) {
-    if (!reviewAllowed()) { showToast("请先结束当前练习。"); return; }
     const pending = window.ExamRoom.read();
+    if (!pending && !reviewAllowed()) { showToast("请先结束当前练习。"); return; }
     const key = pending?.paper_key || report?.paper_key || paper?.paper_key;
     try {
       if (paperLibrary.get(key)?.online) await paperLibrary.loadPaper(key);
       const source = allPapers().find(p=>p.paper_key===key && !p.online);
       if (!source) throw new Error();
-      window.ExamRoom.open(source, {
+      await window.ExamRoom.open(source, {
         state, showToast, saveState, recordAnswer, mountVideo,
-        refresh: () => renderPage(), suspend: () => workbenchPage.leave(),
+        refresh: () => renderPage(), suspend: () => {
+          workbenchPage.leave();
+          workbenchPage.clearClock();
+          window.Writing?.stop();
+          document.getElementById("page-root").replaceChildren();
+        },
       }, pending ? null : report);
     } catch (err) {
       console.warn("Exam source unavailable", err);
+      if (!window.ExamRoom.active()) {
+        document.body.removeAttribute("data-in-exam");
+        renderPage();
+      }
       showToast("请先缓存原卷 "+key+" 再继续。");
     }
   }
@@ -874,10 +883,15 @@
       if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
     });
     const requestedPage = requestedRoute(window.location);
+    const resuming = window.ExamRoom.read();
+    if (resuming) document.body.setAttribute("data-in-exam","");
     navigate(state.page);
-    loadPaperCatalog().then(() => { if (window.ExamRoom.read()) fullExam(); });
+    loadPaperCatalog().then(() => {
+      if (window.ExamRoom.read()) fullExam();
+      else if (resuming) { document.body.removeAttribute("data-in-exam"); renderPage(); }
+    });
     if (window.VerbaGuide) {
-      if (!hadStoredState && !requestedPage) {
+      if (!hadStoredState && !requestedPage && !resuming) {
         openWelcomeGuide();
       } else if (!hadStoredState && requestedPage) {
         state.onboardingVersion = window.VerbaGuide.GUIDE_VERSION;

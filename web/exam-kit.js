@@ -8,7 +8,12 @@
   const allowed = (exam, phase, type) => phase >= 0 && phase < stages(exam).length &&
     (exam === "kaoyan" || (type === "writing" ? 0 : type === "listening" ? 1 : 2) === phase);
   const complete = paper => {
-    const types = new Set((paper.tasks || []).map(task => task.type));
+    if (!Object.hasOwn(exams,paper.exam) || !Array.isArray(paper.sections) ||
+        !Array.isArray(paper.questions) || !Array.isArray(paper.tasks)) return false;
+    const parts = new Map(paper.sections.map(p => [p.id,p.type]));
+    if (paper.tasks.some(t => parts.get(t.section_id) !== t.type) ||
+        paper.questions.some(q => parts.get(q.section_id) !== q.section || !q.options?.length || !q.answer)) return false;
+    const types = new Set(paper.tasks.map(task => task.type));
     const count = type => paper.questions.filter(q => q.section === type).length;
     return types.has("writing") && types.has("translation") && (paper.exam === "kaoyan" ? count("reading1") > 0 :
       Boolean(paper.listening_file || paper.audio_url) && count("listening") === 25 && count("cloze") === 10 &&
@@ -88,7 +93,7 @@
     })]);
   }
   const examOf = key => key?.startsWith("cet4-") ? "cet4" : key?.includes("kaoyan") ? "kaoyan" : "cet6";
-  function sheet({records, wrong, entries, cards, exam, days, modules, solutions, now = Date.now()/1000}) {
+  function sheet({records, wrong, entries, cards, exam, days, modules, solutions, tasks = [], now = Date.now()/1000}) {
     const groups = [];
     const group = (title, rows) => { if (rows.length) groups.push({title, rows}); };
     const recent = t => !days || Number(t) >= now - days * 86400;
@@ -118,14 +123,15 @@
       group("生词与高频词", [...rows.values()].map(c => {
         const e = source.get(key(c.term));
         return [c.term, c.usphone || c.ukphone || e?.usphone, solutions ? c.meaning || e?.meaning : "释义 __________",
-          e?.example || c.contexts?.find(matches)?.sentence, e?.paper_key];
+          e?.example || c.contexts?.find(matches)?.sentence, e?.paper_key || c.contexts?.find(matches)?.paper_key];
       }));
     }
+    const prompts = new Map(tasks.map(t=>[t.uid,t.prompt]));
     if (modules.includes("writing")) group("写译润色与复盘", (records.compositions || [])
       .filter(r => matches(r) && recent(r.updated_at) && r.selfScore >= 10)
       .sort((a,b) => b.updated_at - a.updated_at)
       .map(r => [r.paper_key+" · "+(r.type === "writing" ? "写作" : "翻译"),
-        r.customPrompt || r.prompt || r.uid, ...(solutions ? [r.revisions?.at(-1)?.text || r.draft,
+        r.customPrompt || r.prompt || prompts.get(r.uid) || r.uid, ...(solutions ? [r.revisions?.at(-1)?.text || r.draft,
           dimensions.map((d,i) => d+" "+(r.rubric?.[i] ?? "—")).join(" · "), r.reflection] : ["重写 ____________________"])]));
     return groups;
   }
