@@ -669,7 +669,7 @@ def diff_sync_preview(local, remote):
                            ("mastery", lambda row: row["uid"]),
                            ("examSims", lambda row: row["id"]),
                            ("videoLinks", lambda row: row["key"])):
-            if field == "examSims" and not merged_web[field]:
+            if field == "examSims" and not merged_web.get(field):
                 continue
             changes[field] = compare({key(row): row for row in records[field]},
                                      {key(row): row for row in merged_web[field]})
@@ -829,7 +829,8 @@ def merge_web_records(left, right):
                 key = row["id"].encode("utf-16-be", "surrogatepass")
                 if key not in sims or rank(row) > rank(sims[key]):
                     sims[key] = row
-            result[field] = [sims[k] for k in sorted(sims)]
+            if sims:
+                result[field] = [sims[k] for k in sorted(sims)]
             continue
         if field == "videoLinks":
             result[field] = merge_links(left[field] + right[field])
