@@ -14,7 +14,7 @@ const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
     try {
       if (!/^[a-zA-Z0-9._-]+$/.test(file)) throw Error();
       let body = await fs.readFile(path.join(__dirname, "../web", file));
-      if (file === "sw.js") body = body.toString().replace("web-assets-brand-icon-dev", "qa-release-" + revision);
+      if (file === "sw.js") body = body.toString().replace(/const SHELL_REVISION = "[^"]+";/, 'const SHELL_REVISION = "qa-release-' + revision + '";');
       res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" }).end(body);
     } catch { res.writeHead(404).end(); }
   });
