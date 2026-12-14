@@ -68,6 +68,7 @@
       document.body.removeAttribute("data-in-exam");
       const stamp = now();
       const records = env.state.webRecords;
+      records.examSims ||= [];
       report = records.examSims.find(r => r.id === s.id);
       if (!report) {
         const {phase, since, played, ...result} = s;
@@ -233,7 +234,7 @@
     parent.append(box);
     const filter = box.querySelector("select");
     const render = () => {
-      const rows = env.state.webRecords.examSims.filter(r => r.exam === filter.value).sort((a,b)=>a.submitted_at-b.submitted_at);
+      const rows = (env.state.webRecords.examSims || []).filter(r => r.exam === filter.value).sort((a,b)=>a.submitted_at-b.submitted_at);
       const max = filter.value === "kaoyan" ? 100 : 710;
       const graph = box.querySelector("[data-chart]");
       if (!rows.length) { graph.textContent = "从真题的「全真模考」完成第一场。"; return; }

@@ -283,8 +283,9 @@
     const vocabulary = mergeVocabulary(aSnap.vocabulary, bSnap.vocabulary, progress);
     const study = mergeNativeStudy(aSnap.study, bSnap.study);
 
+    const examSims = mergeSims([...aWeb.examSims, ...bWeb.examSims]);
     const web_records = {
-      examSims: mergeSims([...aWeb.examSims, ...bWeb.examSims]),
+      ...(examSims.length ? { examSims } : {}),
       videoLinks: window.VerbaVideo.merge([...aWeb.videoLinks, ...bWeb.videoLinks]),
       bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, (x) => x.uid || `${x.paper_key}::${x.q_no}`),
       notes: mergeByKey(aWeb.notes, bWeb.notes, (x) => x.uid || x.paper_key),
@@ -322,7 +323,7 @@
   function diffSyncPreview(snapshot, records, remote) {
     const merged = mergeState(snapshot, records, remote);
     const summarize = (snap, web) => Object.fromEntries(Object.entries(previewFields).filter(
-      ([field]) => field !== "examSims" || merged.web_records.examSims.length).map(([field, key]) => {
+      ([field]) => field !== "examSims" || merged.web_records.examSims?.length).map(([field, key]) => {
       const vocab = field === "vocabulary";
       const rows = vocab ? merged.snapshot.vocabulary : merged.web_records[field];
       const previous = new Map((vocab ? snap.vocabulary : web[field]).map((row) => [key(row), row]));

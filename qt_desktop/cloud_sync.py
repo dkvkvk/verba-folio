@@ -671,7 +671,7 @@ def diff_sync_preview(local, remote):
                            ("videoLinks", lambda row: row["key"])):
             if field == "examSims" and not merged_web.get(field):
                 continue
-            changes[field] = compare({key(row): row for row in records[field]},
+            changes[field] = compare({key(row): row for row in records.get(field, [])},
                                      {key(row): row for row in merged_web[field]})
         return changes
 

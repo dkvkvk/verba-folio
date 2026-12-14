@@ -16,7 +16,7 @@ object SyncMerge {
     val empty: JsonObject = buildJsonObject {
         put("format", FORMAT)
         putJsonObject("snapshot") { put("format", SNAPSHOT); put("study", JsonNull); put("vocabulary", JsonArray(emptyList())) }
-        putJsonObject("web_records") { recordFields.forEach { put(it, JsonArray(emptyList())) } }
+        putJsonObject("web_records") { recordFields.filterNot { it == "examSims" }.forEach { put(it, JsonArray(emptyList())) } }
     }
 
     private fun compare(first: JsonElement?, second: JsonElement?): Int {
@@ -290,6 +290,7 @@ object SyncMerge {
                             else -> lww(previous, next)
                         }
                     }
+                    if (field == "examSims" && rows.isEmpty()) continue
                     put(field, JsonArray(when (field) {
                         "examSims" -> rows.sortedBy { it.str("id") }
                         "mastery" -> rows.sortedBy { it.str("uid") }

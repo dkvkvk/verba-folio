@@ -21,7 +21,8 @@ internal fun writeBooklet(output: OutputStream, groups: List<ChapterPages>) {
     }
     val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = 0xff172320.toInt() }
     val bottom = 785
-    PdfDocument().use { doc ->
+    val doc = PdfDocument()
+    try {
         var number = 0
         var y = 68
         var title = ""
@@ -71,6 +72,8 @@ internal fun writeBooklet(output: OutputStream, groups: List<ChapterPages>) {
             } finally { doc.finishPage(page) }
         }
         doc.writeTo(output)
+    } finally {
+        doc.close()
     }
 }
 

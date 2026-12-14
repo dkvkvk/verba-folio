@@ -108,6 +108,8 @@
   }
 
   function buildPayload(snapshot, webRecords, userLogin) {
+    const records = normalizeWebRecords(webRecords);
+    if (!records.examSims.length) delete records.examSims;
     return {
       format: SYNC_FORMAT,
       lan_format: LAN_FORMAT,
@@ -116,7 +118,7 @@
       user: userLogin || "",
       version: "3.10.0",
       snapshot: normalizeSnapshot(snapshot),
-      web_records: normalizeWebRecords(webRecords),
+      web_records: records,
     };
   }
 

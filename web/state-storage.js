@@ -58,6 +58,7 @@
         merged.snapshot.vocabulary, (row) => root.VerbaVocabCore.wordKey(row.term));
       const local = sync.normalizeWebRecords(records);
       for (const [field, key] of Object.entries(recordKeys)) {
+        if (field === "examSims" && !merged.web_records[field]) continue;
         merged.web_records[field] = retainRows(previous[field], local[field], external[field], merged.web_records[field], key);
       }
       changed = !same(snapshot, merged.snapshot) || !same(records, merged.web_records);

@@ -177,7 +177,7 @@ class BookletDialog(QDialog):
         self.setWindowTitle("考前速记册导出")
         body = QVBoxLayout(self)
         self.exam = picker(EXAMS,"考试类别")
-        self.exam.setCurrentIndex(max(0,self.exam.findData(window.exam)))
+        self.exam.setCurrentIndex(max(0,self.exam.findData(getattr(window, "exam", "cet6"))))
         self.days = picker({0:"全部",7:"近 7 天",30:"近 30 天"},"汇编范围")
         self.mode = picker({0:"无答案刷题版",1:"带解析复盘版"},"输出模式")
         body.addLayout(toolbar(self.exam,self.days,self.mode))
@@ -256,7 +256,7 @@ class ExamHistory(QWidget):
         self.records = []
         body = QVBoxLayout(self)
         self.exam = picker(EXAMS, "模考考试类别")
-        self.exam.setCurrentIndex(max(0,self.exam.findData(window.exam)))
+        self.exam.setCurrentIndex(max(0,self.exam.findData(getattr(window, "exam", "cet6"))))
         body.addLayout(toolbar(label("模考成绩曲线","Heading"),self.exam,None,
                                button("考前速记册导出",self.export)))
         self.chart = Trend()
