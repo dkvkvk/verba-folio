@@ -6,6 +6,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.NetworkType
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import io.github.dkvkvk.verbafolio.data.OfflineQueue
+import io.github.dkvkvk.verbafolio.data.Resource
+import kotlinx.coroutines.runBlocking
 import androidx.work.testing.SynchronousExecutor
 import io.github.dkvkvk.verbafolio.ui.*
 import io.github.dkvkvk.verbafolio.domain.*
@@ -257,6 +263,71 @@ class PhoneTest {
         } finally {
             ShadowStatFs.unregisterStats(directory)
         }
+    }
+
+    private fun queued(id: String): List<WorkInfo> {
+        val manager = WorkManager.getInstance(compose.activity.application)
+        return manager.getWorkInfosForUniqueWork("offline-$id").get(5, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    @Test fun offlineQueueKeepsOneConstrainedRequestForUnknownSize() {
+        val queue = OfflineQueue(compose.activity.application)
+        val row = Resource("unlisted.m4a", "未知大小", 0)
+        try {
+            queue.enqueue(row, wifi = true)
+            val initial = queued(row.id).single()
+            Assert.assertEquals(NetworkType.UNMETERED, initial.constraints.requiredNetworkType)
+            Assert.assertEquals(WorkInfo.State.ENQUEUED, initial.state)
+            queue.enqueue(row, wifi = false)
+            val duplicate = queued(row.id).single()
+            Assert.assertEquals(initial.id, duplicate.id)
+            Assert.assertEquals(NetworkType.UNMETERED, duplicate.constraints.requiredNetworkType)
+        } finally { queue.pause(row.id) }
+    }
+
+    @Test fun offlineQueueRescansOnRetryAndInstallsOnceAtZeroFreeBytes() {
+        val sample = File("../.tooling/cet4-2025-12-set1.m4a")
+        Assume.assumeTrue(sample.isFile)
+        val directory = compose.activity.application.filesDir
+        val track = model.assets.manifest.tracks.values.single { it.filename == sample.name }
+        val target = model.assets.audioFile(track)
+        val part = File(target.path + ".part")
+        val restart = File(target.path + ".restart")
+        val key = track.filename
+        val library = model.library
+        fun submit() = runBlocking { library.download(setOf(key), wifi = true) }
+        try {
+            part.writeBytes(sample.inputStream().use { it.readNBytes(4096) })
+            ShadowStatFs.registerStats(directory, 2048, 0, 0)
+            Assert.assertEquals(4096L, model.assets.audioResource(track, "测试").partial)
+            compose.onNodeWithText("真题").performClick()
+            compose.onNodeWithText("离线管理").performClick()
+            compose.onNodeWithText("听力").performClick()
+            compose.waitUntil(15000) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                library.resources.value.any { it.id == key && it.partial == 4096L }
+            }
+            Assert.assertFalse(submit())
+            Assert.assertTrue(queued(key).isEmpty())
+            Assert.assertEquals(4096L, part.length())
+
+            // Simulate a completed temporary file found after the preview. No explicit rescan or network.
+            sample.copyTo(restart)
+            Assert.assertTrue(submit())
+            compose.waitUntil(15000) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                library.transfers.value[key]?.state?.isFinished == true
+            }
+            val job = queued(key).single()
+            Assert.assertEquals(NetworkType.NOT_REQUIRED, job.constraints.requiredNetworkType)
+            Assert.assertTrue("local" in job.tags)
+            Assert.assertEquals(WorkInfo.State.SUCCEEDED, job.state)
+            Assert.assertEquals(target, model.assets.verifiedAudio(track))
+            Assert.assertFalse(restart.exists())
+            Assert.assertFalse(part.exists())
+            Assert.assertFalse(submit())
+            Assert.assertEquals(job.id, queued(key).single().id)
+        } finally { ShadowStatFs.unregisterStats(directory) }
     }
 
     @Test fun browseAndManageWithoutTheBank() {

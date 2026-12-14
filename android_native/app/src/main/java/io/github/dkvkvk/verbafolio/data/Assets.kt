@@ -121,6 +121,14 @@ class Assets(
         val url = Sources.RELEASE + BANK_NAME
         return download(File(cache, BANK_NAME), listOf(url) + Sources.mirrors.map { it + url }, BANK_SIZE, BANK_HASH, progress)
     }
+    // WorkManager may run this job on a metered connection or with no network at all.
+    internal fun installPending(id: String): File {
+        if (id == BANK) return download(bankFile, emptyList(), BANK_SIZE, BANK_HASH) {}
+        val track = manifest.tracks.values.firstOrNull { it.filename == id }
+            ?: error("本地素材不可用，请重新下载。")
+        return download(audioFile(track), emptyList(), track.bytes, track.sha256) {}
+    }
+
     fun pronunciation(word: String): File {
         val normalized = word.trim().take(160)
         require(normalized.isNotEmpty())
@@ -262,6 +270,12 @@ class Assets(
         }
         if (part.length() >= size) part.delete()
         restart.delete()
+        if (urls.isEmpty()) {
+            // A full-size cache entry failed its digest. Otherwise the next scan would offer
+            // another offline install forever. Keep any shorter, resumable .part untouched.
+            if (file.isFile && file.length() == size) file.delete()
+            error("本地素材不完整或校验失败，请重新下载。")
+        }
         var failure: Exception? = null
         var verified: File? = null
         for (url in urls) {

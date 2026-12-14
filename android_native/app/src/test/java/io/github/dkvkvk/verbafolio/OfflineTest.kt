@@ -217,6 +217,83 @@ class OfflineTest {
         }
     }
 
+    // Fresh worker per invocation, no real transport even when the offline-only invariant regresses.
+    private class LocalTask(private val app: Context) {
+        var attempts = 0
+            private set
+        private val client = okhttp3.OkHttpClient.Builder().addInterceptor {
+            attempts++
+            throw java.io.IOException("Unexpected network request in a local installation")
+        }.build()
+
+        fun run(id: String) = runBlocking {
+            TestListenableWorkerBuilder<AssetWorker>(app)
+                .setTags(listOf("local"))
+                .setInputData(workDataOf("asset" to id, "title" to "离线验收"))
+                .setWorkerFactory(object : androidx.work.WorkerFactory() {
+                    override fun createWorker(appContext: Context, workerClassName: String, workerParameters: androidx.work.WorkerParameters) =
+                        AssetWorker(appContext, workerParameters, Assets(appContext, client))
+                }).build().doWork()
+        }
+    }
+
+    @Test fun localInstallRejectsCorruptRestartWithoutBypassingWifi() {
+        val assets = Assets(context)
+        val track = assets.manifest.tracks.values.first()
+        val target = assets.audioFile(track)
+        val part = File(target.path + ".part").also { it.writeText("resume") }
+        val restart = File(target.path + ".restart")
+        java.io.RandomAccessFile(restart, "rw").use { it.setLength(track.bytes) }
+        assertEquals(0L, assets.audioResource(track, "test").remaining)
+        val task = LocalTask(context)
+        val result = task.run(track.filename)
+        assertEquals(0, task.attempts)
+        assertTrue(result is ListenableWorker.Result.Failure)
+        assertTrue(result.outputData.getString("message").orEmpty().contains("重新下载"))
+        assertEquals("resume", part.readText())
+        assertFalse(restart.exists())
+        assertEquals(track.bytes - 6, assets.audioResource(track, "test").remaining)
+    }
+
+    @Test fun localInstallRejectsInvalidBankAndReturnsToDownloadState() {
+        val assets = Assets(context)
+        java.io.RandomAccessFile(assets.bankFile, "rw").use { it.setLength(Assets.BANK_SIZE) }
+        assertEquals(0L, assets.bankResource().remaining)
+        val task = LocalTask(context)
+        val result = task.run(BANK)
+        assertEquals(0, task.attempts)
+        assertTrue(result is ListenableWorker.Result.Failure)
+        assertFalse(PaperBank(context).ready)
+        assertEquals(Assets.BANK_SIZE, Assets(context).bankResource().remaining)
+    }
+
+    @Test fun localInstallRechecksSpaceThenRestartsAndCommitsBankOnce() {
+        val zip = File(tooling, Assets.BANK_NAME)
+        assumeTrue(zip.isFile)
+        val assets = Assets(context)
+        val complete = zip.copyTo(File(assets.bankFile.path + ".restart"))
+        val task = LocalTask(context)
+        val blocks = (BankArchive.MIN_SPACE / ShadowStatFs.BLOCK_SIZE).toInt()
+        try {
+            assertEquals(0L, assets.bankResource().remaining)
+            ShadowStatFs.registerStats(context.filesDir, blocks * 2, blocks - 1, blocks - 1)
+            val blocked = task.run(BANK)
+            assertTrue(blocked is ListenableWorker.Result.Failure)
+            assertTrue(blocked.outputData.getString("message").orEmpty().contains("空间不足"))
+            assertEquals(Assets.BANK_HASH, Assets.sha256(complete))
+            assertFalse(PaperBank(context).ready)
+            ShadowStatFs.registerStats(context.filesDir, blocks * 2, blocks, blocks)
+            assertEquals(ListenableWorker.Result.success(), task.run(BANK))
+            assertTrue(PaperBank(context).ready)
+            assertFalse(complete.exists())
+            assertFalse(assets.bankFile.exists())
+            ShadowStatFs.registerStats(context.filesDir, blocks * 2, 0, 0)
+            assertEquals(ListenableWorker.Result.success(), task.run(BANK))
+            assertEquals(168, PaperRepository(context, Assets(context)).cachedKeys().size)
+            assertEquals(0, task.attempts)
+        } finally { ShadowStatFs.unregisterStats(context.filesDir) }
+    }
+
     @Test fun verifiedResumeSurvivesFailedAtomicMove() = checkBlockedMove(resume = true)
 
     @Test fun verifiedRestartSurvivesFailedAtomicMove() = checkBlockedMove(resume = false)

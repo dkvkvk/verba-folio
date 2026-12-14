@@ -24,6 +24,7 @@ private const val KEY = "asset"
 private const val LABEL = "title"
 private const val MESSAGE = "message"
 private const val PERCENT = "percent"
+private const val LOCAL_INSTALL = "local"
 
 data class Transfer(val state: WorkInfo.State, val percent: Int, val message: String) {
     val active get() = !state.isFinished
@@ -86,7 +87,7 @@ class OfflineQueue(context: Context) {
                 else -> when {
                     info.runAttemptCount > 0 -> "等待重试"
                     "wifi" in info.tags -> "排队中，需非计费网络"
-                    "local" in info.tags -> "等待安装"
+                    LOCAL_INSTALL in info.tags -> "等待安装"
                     else -> "排队中，需网络"
                 }
             }
@@ -106,7 +107,7 @@ class OfflineQueue(context: Context) {
             .addTag(GROUP).addTag("id:" + resource.id).addTag("time:" + System.currentTimeMillis())
             .addTag(when (network) {
                 NetworkType.UNMETERED -> "wifi"
-                NetworkType.NOT_REQUIRED -> "local"
+                NetworkType.NOT_REQUIRED -> LOCAL_INSTALL
                 else -> "network"
             })
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
@@ -117,11 +118,14 @@ class OfflineQueue(context: Context) {
     fun pause(id: String) { manager.cancelUniqueWork("offline-" + id) }
 }
 
-class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class AssetWorker internal constructor(
+    context: Context, params: WorkerParameters, private val assets: Assets
+) : CoroutineWorker(context, params) {
+    constructor(context: Context, params: WorkerParameters) : this(context, params, Assets(context))
+
     private val label = inputData.getString(LABEL).orEmpty()
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val notificationId = id.hashCode()
-    private val assets = Assets(context)
     private var lastPercent = -2
     private var lastStage = ""
 
@@ -151,6 +155,9 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val key = inputData.getString(KEY) ?: return@withContext Result.failure()
         val local = inputData.getString("uri")?.let(Uri::parse)
+        // The queue chose NOT_REQUIRED from a file-length snapshot. A stale snapshot must
+        // never silently downgrade the user's Wi-Fi constraint to an unrestricted download.
+        val installOnly = LOCAL_INSTALL in tags
         val progress: (Float) -> Unit = { update("正在下载", if (it < 0) -1 else (it * 100).toInt()) }
         try {
             slots.withPermit {
@@ -162,14 +169,18 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                         if (!bank.ready) {
                             val plan = listOf(assets.bankResource()).offlinePlan(localBank = local != null)
                             OfflineStorage.requireSpace(applicationContext, applicationContext.filesDir, checkNotNull(plan.space))
-                            val input = if (local == null) assets.bankArchive(progress).inputStream()
-                                else applicationContext.contentResolver.openInputStream(local) ?: error("请重新选择题库文件。")
+                            val input = when {
+                                local != null -> applicationContext.contentResolver.openInputStream(local) ?: error("请重新选择题库文件。")
+                                installOnly -> assets.installPending(key).inputStream()
+                                else -> assets.bankArchive(progress).inputStream()
+                            }
                             bank.install(input) { update(it) }
                         }
                         assets.bankFile.delete()
                         java.io.File(assets.bankFile.path + ".part").delete()
                         java.io.File(assets.bankFile.path + ".restart").delete()
                     }
+                    installOnly -> assets.installPending(key)
                     key.startsWith("book:") -> assets.dictionary(assets.books.first { it.id == key.substringAfter(':') }, progress)
                     else -> {
                         val track = assets.manifest.tracks.values.first { it.filename == key }
@@ -185,7 +196,7 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            val retry = local == null && shouldRetry(error, runAttemptCount)
+            val retry = local == null && !installOnly && shouldRetry(error, runAttemptCount)
             if (retry) {
                 notifications.cancel(notificationId)
                 Result.retry()
@@ -196,6 +207,7 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                     OfflineStorage.isFull(error) -> "存储空间不足，请清理后重试。"
                     (error.message?.firstOrNull()?.code ?: 0) in 0x4e00..0x9fff -> error.message!!
                     local != null -> "文件无法读取，请检查题库版本。"
+                    installOnly -> "本地素材无法读取，请检查后重试。"
                     else -> "素材获取失败，请检查网络后重试。"
                 }
                 update(message, complete = true)
