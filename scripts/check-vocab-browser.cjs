@@ -506,7 +506,9 @@ async function run(browser, base, viewport, useMobile = false) {
     await search.fill("echo revised");
     await result.getByRole("button", { name: "删除" }).click();
     await page.locator("dialog.quick-dialog").getByRole("button", { name: "确认", exact: true }).click();
-    await page.getByText("没有匹配的词条。", { exact: true }).waitFor();
+    const emptyLibrary = page.locator("#vocab-library-results");
+    await emptyLibrary.getByText("没有匹配的词条。清除筛选，或在原文中选词加入词本。", { exact: true }).waitFor();
+    assert.equal(await emptyLibrary.locator("[data-vocab-card]").count(), 0);
     await mode("返回练习").click();
     await field.waitFor();
     for (let remaining = 20; remaining > 0; remaining -= 1) await mode("跳过").click();
@@ -792,20 +794,32 @@ async function checkShellUpdate(browser, base, site) {
     assert.equal(await page.locator("#update-notice").isVisible(), false);
     site.nextDeployment = true;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    await page.waitForFunction(() => {
-      Promise.all([caches.keys(), navigator.serviceWorker.getRegistration()]).then(([allKeys, registration]) => {
-        const keys = allKeys.filter((key) => key.startsWith("verba-folio-shell:"));
-        const controller = navigator.serviceWorker.controller;
-        window.nextShellReady = controller?.state === "activated" && controller === registration?.active &&
-          keys.length === 1 && keys[0].endsWith(":next-test-build");
-      });
-      return window.nextShellReady;
+    const notice = page.locator("#update-notice");
+    await notice.waitFor();
+    const waiting = () => page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return registration.waiting?.state === "installed" && registration.active === navigator.serviceWorker.controller;
     });
-    await page.locator("#update-notice").waitFor();
-    await page.getByRole("button", { name: "稍后", exact: true }).click();
-    await page.locator("#update-notice").waitFor({ state: "hidden" });
-    await context.setOffline(true);
+    assert.equal(await waiting(), true);
+    await notice.getByRole("button", { name: "稍后", exact: true }).click();
+    await notice.waitFor({ state: "hidden" });
+    assert.equal(await waiting(), true);
+    assert.equal(await page.locator('meta[name="shell-test-build"]').count(), 0);
     await page.reload();
+    await notice.waitFor();
+    assert.equal(await waiting(), true);
+    await context.setOffline(true);
+    await Promise.all([
+      page.waitForEvent("domcontentloaded"),
+      notice.getByRole("button", { name: "现在更新", exact: true }).click(),
+    ]);
+    await page.waitForFunction(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const keys = (await caches.keys()).filter(key => key.startsWith("verba-folio-shell:"));
+      return !registration.waiting && registration.active?.state === "activated" &&
+        registration.active === navigator.serviceWorker.controller &&
+        keys.length === 1 && keys[0].endsWith(":next-test-build");
+    });
     assert.equal(await page.locator('meta[name="shell-test-build"]').getAttribute("content"), "next");
     console.log("PWA: loaded the updated shell offline and removed the previous cache");
   } finally {

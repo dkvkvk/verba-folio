@@ -57,6 +57,38 @@ jobs:
       - name: Prepare verified fixtures for a full material check
         if: github.event_name == 'workflow_dispatch' && inputs.verify_content
         run: python3 prepare-fixtures.py
+      # Robolectric resolves SDKs outside Gradle. A 429 here otherwise fails every UI test.
+      - name: Cache Robolectric Android SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented/*/*.jar
+          key: robolectric-4.14.1-api-26-34-35-${{ hashFiles('.github/workflows/android-native.yml') }}
+      - name: Verify Robolectric Android SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SHA-512 values published by Maven Central for the three SDKs in StoreTest.
+          fetch_sdk() {
+            local version="$1" digest="$2" repo
+            local path="org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
+            local file="$HOME/.m2/repository/$path"
+            if [[ -f "$file" ]] && printf '%s  %s\n' "$digest" "$file" | sha512sum --check --status; then
+              return 0
+            fi
+            mkdir -p "$(dirname "$file")"
+            for repo in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+              if curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 "$repo/$path" -o "$file.part" &&
+                printf '%s  %s\n' "$digest" "$file.part" | sha512sum --check --status; then
+                mv "$file.part" "$file"
+                return 0
+              fi
+            done
+            echo "Failed to obtain verified Robolectric SDK $version" >&2
+            return 1
+          }
+          fetch_sdk 8.0.0_r4-robolectric-r1-i7 c55e2053f3ae35d617ce02b0ecd311c1f72fcd671eaff873fb203e106b2dc444b870677b71be546a062045fc0a473926bb1668bd43f9051176826aab3f732aab
+          fetch_sdk 14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          fetch_sdk 15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
       - name: Run JVM and native UI tests
         run: |
           set -euo pipefail
