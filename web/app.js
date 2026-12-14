@@ -83,13 +83,18 @@
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
   });
   const reviewAllowed = () => !window.ExamRoom.active() && !workbenchPage.mockPending() && !drillPending();
+  function mountMistakeTags(parent, uid) {
+    window.VerbaMistakeTags.mount(parent, uid, {
+      state, saveState, scheduleSave, mergeSavedProgress, showToast, reviewAllowed,
+    });
+  }
   function mountVideo(parent, paper, question) {
     window.VerbaVideoPanel.mount(parent, paper, question, {
       state, saveState, permitted: reviewAllowed,
     });
   }
   const { recordAnswer, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
-    mountVideo, reviewAllowed,
+    mountVideo, mountMistakeTags, reviewAllowed,
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
     openQuestion: openPaperQuestion,
@@ -131,7 +136,7 @@
       const source = allPapers().find(p=>p.paper_key===key && !p.online);
       if (!source) throw new Error();
       await window.ExamRoom.open(source, {
-        state, showToast, saveState, recordAnswer, mountVideo,
+        state, showToast, saveState, recordAnswer, mountVideo, mountMistakeTags,
         refresh: () => renderPage(), suspend: () => {
           workbenchPage.leave();
           workbenchPage.clearClock();
@@ -150,7 +155,7 @@
   }
   const workbenchPage = window.VerbaWorkbenchPage.create({
     fullExam,
-    mountVideo, reviewAllowed,
+    mountVideo, mountMistakeTags, reviewAllowed,
     state, allPapers, allPapersForExam, paperByKey, readingScale, experience, saveState, scheduleSave, flushSave,
     renderPage: () => renderPage(),
     escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons, bindQuestionAI, recordAnswer, startRedo,
@@ -760,9 +765,11 @@
   function init() {
     applyAppearance();
     bindGlobalControls();
+    document.querySelector("[data-version]").textContent = "v" + window.VerbaSync.VERSION;
     experience.bindUpdates(navigator.serviceWorker, () => {
       flushSave();
-      return !storageWriter.pending && !focusControls?.active() && !workbenchPage.mockPending() && !drillPending()
+      return !storageWriter.pending && !focusControls?.active() && !window.ExamRoom.active()
+        && !window.ExamRoom.read() && !document.querySelector("dialog[open]") && !workbenchPage.mockPending() && !drillPending()
         && !["workbench", "studio", "mistakes"].includes(state.page);
     });
     experience.bindPrint(() => { if (state.page === "workbench") workbenchPage.preparePrint(); }, workbenchPage.finishPrint);

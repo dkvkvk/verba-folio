@@ -8,8 +8,17 @@
     { "anyOf": [{ "required": ["level"] }, { "required": ["exam"] }] },
     { "anyOf": [
       { "required": ["questions"], "properties": { "questions": { "minItems": 1 } } },
-      { "required": ["tasks"], "properties": { "tasks": { "minItems": 1 } } }
-    ] }
+      { "required": ["tasks"], "properties": { "tasks": { "minItems": 1 } } },
+      { "required": ["reading_only"], "properties": { "reading_only": { "const": true } } }
+    ] },
+    { "if": { "required": ["reading_only"], "properties": { "reading_only": { "const": true } } },
+      "then": {
+        "anyOf": [{ "required": ["passages"] }, { "required": ["passage"] }],
+        "properties": {
+          "passages": { "minItems": 1, "maxItems": 1 }, "questions": { "maxItems": 0 }, "tasks": { "maxItems": 0 },
+          "audio_url": { "maxLength": 0 }, "transcript": { "maxLength": 0 }
+        }
+      } }
   ],
   "properties": {
     "id": { "$ref": "#/$defs/id" },
@@ -17,6 +26,9 @@
     "title": { "type": "string", "minLength": 1, "maxLength": 160 },
     "level": { "$ref": "#/$defs/level" },
     "exam": { "$ref": "#/$defs/level" },
+    "reading_only": { "type": "boolean" },
+    "translation": { "type": "string", "maxLength": 40000 },
+    "category": { "type": "string", "maxLength": 64 },
     "passage": { "$ref": "#/$defs/text" },
     "passages": {
       "type": "array",

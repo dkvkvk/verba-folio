@@ -51,10 +51,51 @@
 
   function paperDocument(paper) {
     const { id, title, level, passages, transcript, tasks, audio_url } = paper;
+    if (paper.reading_only) return { id, title, level, passages, questions: [],
+      reading_only: true, translation: paper.translation, category: paper.category };
     return { id, title, level, passages, transcript, ...(audio_url ? { audio_url } : {}),
       questions: paper.questions.map(({ q_no, stem, options, answer, explanation }) => ({
         q_no, stem, options: options.map((option) => option.slice(3)), answer, explanation,
       })), ...(tasks?.length ? { tasks } : {}) };
+  }
+
+  function openReader(trigger, save, level) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "paper-builder";
+    dialog.setAttribute("aria-labelledby", "reader-title");
+    dialog.innerHTML = `<header class="section-head"><h2 id="reader-title">快速导入英文短文</h2>
+      <button type="button" data-close aria-label="关闭">×</button></header>
+      <form class="reader-form">
+        <div class="paper-builder-fields">
+          <label>标题<input name="title" required maxlength="160"></label>
+          <label>分类标签（可选）<input name="category" maxlength="64" placeholder="如：科技外刊"></label>
+        </div>
+        <label>英文正文<textarea name="passage" required rows="8" maxlength="40000" placeholder="粘贴纯文本，按换行分段"></textarea></label>
+        <span class="muted" data-stats aria-live="polite"></span>
+        <label>参考译文（可选）<textarea name="translation" rows="4" maxlength="40000"></textarea></label>
+        <output aria-live="polite"></output>
+        <footer class="paper-builder-actions"><button type="submit" class="btn-primary">保存并精读</button></footer>
+      </form>`;
+    const form = dialog.querySelector("form");
+    const text = name => form.elements.namedItem(name).value.trim();
+    form.oninput = () => {
+      const { words, minutes } = tools.readingStats(text("passage"));
+      dialog.querySelector("[data-stats]").textContent = words + " 词 · 约 " + minutes + " 分钟";
+      dialog.querySelector("output").textContent = "";
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      try {
+        const id = "reading-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+        save(tools.normalizePaper({ id, level, title: text("title"), reading_only: true, passage: text("passage"),
+          category: text("category"), translation: text("translation") }));
+        dialog.close();
+      } catch (error) { dialog.querySelector("output").textContent = error.message; }
+    };
+    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    root.VerbaExperience.openDialog(dialog, '[name="title"]', trigger, () => document.getElementById("passage-area"));
   }
 
   function openBuilder(trigger, save, initialLevel) {
@@ -149,5 +190,5 @@
     root.VerbaExperience.openDialog(dialog, '[name="title"]', trigger, () => document.getElementById("build-paper-btn"));
   }
 
-  root.VerbaPaperBuilder = { parsePaperText, paperDocument, openBuilder };
+  root.VerbaPaperBuilder = { parsePaperText, paperDocument, openReader, openBuilder };
 })(typeof window !== "undefined" ? window : globalThis);

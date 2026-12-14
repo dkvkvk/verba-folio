@@ -29,6 +29,9 @@
       const keyLevel = (count) => !count || !maxMissed ? 0 : count / maxMissed <= 0.34 ? 1 : count / maxMissed <= 0.67 ? 2 : 3;
       const qwertyRows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
       const wrong = currentMistakes({ pending: false, kind: "wrong", query: "", paper: "" });
+      const wrongIds = new Set(wrong.map(item => item.uid));
+      const taggedMistake = row => wrongIds.has(row.uid);
+      const causes = window.VerbaMistakeTags.distribution(state.webRecords, taggedMistake);
       const after = new Date();
       after.setHours(0, 0, 0, 0);
       after.setDate(after.getDate() - 29);
@@ -104,6 +107,15 @@
             }).join("")}
           </ul>
         </section>
+        <section class="card" aria-labelledby="mistake-tag-title">
+          <h2 class="card-title" id="mistake-tag-title">高频错因分布</h2>
+          ${causes[0].count ? `<p class="muted">占全部已标注题目的比例。每题可有多个错因。</p>
+            <div class="cause-grid">${causes.map(item => `<div>${item.label} · ${item.count} 题（${item.percent}%）
+              <progress max="100" value="${item.percent}" aria-label="${item.label}"></progress></div>`).join("")}</div>
+            <h3>防坑重点 Top 3</h3>
+            <ol>${causes.slice(0, 3).filter(item => item.count).map(item => `<li>${item.label}：${item.tip}</li>`).join("")}</ol>`
+            : '<p class="muted">在解析或错题详情勾选错因，这里会列出最值得复习的三项。</p>'}
+        </section>
         <section class="card" aria-labelledby="period-report-title">
           <div class="row space-between">
             <h2 class="card-title" id="period-report-title">学习复盘</h2>
@@ -174,7 +186,7 @@
           <p class="muted">当前浏览器含 ${s.cards} 张共同步词卡、${s.notes} 篇网页札记，及 ${s.desktopSessions} 条桌面端保留练习场次。可在「云端互通」页面随时双向合并。</p>
         </div>
       `;
-      root.querySelector("#weekly-export").onclick = () => tools.download(tools.weeklyMarkdown(days), "备考周报.md");
+      root.querySelector("#weekly-export").onclick = () => tools.download(tools.weeklyMarkdown(days, state.webRecords, taggedMistake), "备考周报.md");
       const grid = root.querySelector(".sprint-grid");
       let pressed = grid.querySelector('[aria-pressed="true"]');
       grid.onclick = event => {

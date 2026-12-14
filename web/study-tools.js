@@ -117,6 +117,11 @@
       record.ai_feedback && ("## AI 精批\n\n" + literal(record.ai_feedback))].filter(Boolean).join("\n\n") + "\n";
   }
 
+  function readingStats(body) {
+    const words = (body.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []).length;
+    return { words, minutes: Math.ceil(words / 180) };
+  }
+
   function normalizePaper(raw) {
     const fail = (field, rule) => { throw new Error(field + "：" + rule); };
     const string = (value, field, limit, optional = false) => {
@@ -148,8 +153,28 @@
     const taskRows = raw.tasks === undefined ? [] : raw.tasks;
     if (!Array.isArray(rows) || rows.length > 200) fail("questions", "请输入最多 200 道单选题。");
     if (!Array.isArray(taskRows) || taskRows.length > 50) fail("tasks", "请输入最多 50 道主观题。");
-    if (!rows.length && !taskRows.length) fail("questions", "请至少提供一道题目。");
     const paperKey = "custom-" + id;
+    // Only explicit, question-free personal texts can open directly in review mode.
+    if (raw.reading_only === true) {
+      if (rows.length || taskRows.length || passages.length !== 1 || audioUrl || transcript) {
+        fail("reading_only", "精读短文仅支持一篇正文，不可附带试题或听力。");
+      }
+      const paragraphs = text => text.split(/\r\n?|\n/).map(s => s.trim()).filter(Boolean).join("\n\n");
+      const passage = paragraphs(passages[0].text);
+      const stats = readingStats(passage);
+      if (!stats.words) fail("passages", "请粘贴英文正文。");
+      string(passage, "正文", 40000);
+      const translation = paragraphs(string(raw.translation, "参考译文", 40000, true));
+      string(translation, "参考译文", 40000, true);
+      const category = string(raw.category, "分类", 64, true);
+      if ([title, passage, translation, category].some(text => /[\0\uD800-\uDFFF]/u.test(text))) {
+        fail("reading_only", "短文中存在无效字符。");
+      }
+      return { id, paper_key: paperKey, exam, level: exam, title, section: "reading",
+        passages: [{ title: "", text: passage }], passage, questions: [], custom: true,
+        reading_only: true, translation, category, ...stats };
+    }
+    if (!rows.length && !taskRows.length) fail("questions", "请至少提供一道题目。");
     const numbers = new Set();
     const questions = rows.map((row, index) => {
       const field = "questions[" + index + "]";
@@ -240,7 +265,7 @@
       reading: "仔细阅读" })[uid.split(/:+/)[1]] || "其他客观题";
   }
 
-  function selectDrill(rows, records, study, { exam = "", types = [], order = "高频错题优先", count = 10 }) {
+  function selectDrill(rows, records, study, { exam = "", types = [], cause = "", order = "高频错题优先", count = 10 }) {
     const errors = new Map(), last = new Map();
     const track = (uid, time) => last.set(uid, Math.max(last.get(uid) || 0, activityTime(time) || 0));
     for (const row of study?.wrong_book || []) {
@@ -254,12 +279,13 @@
       } catch { /* Older sessions may contain only totals. */ }
     }
     for (const row of records.attempts) {
-      if (!row.chosen) continue;
+      if (!row.chosen && !(cause && row.is_correct === 0)) continue;
       track(row.uid, row.submitted_at);
       if (!Number(row.is_correct)) errors.set(row.uid, (errors.get(row.uid) || 0) + 1);
     }
     for (const row of records.mastery || []) track(row.uid, row.updated_at);
     return rows.filter(row => errors.has(row.uid) && row.options?.length && row.answer &&
+      (!cause || (!records.mistakeTags?.[row.uid]?.deleted && records.mistakeTags?.[row.uid]?.tags?.includes(cause))) &&
       (!exam || row.exam === exam) && (!types.length || types.includes(sectionName(row.uid))) &&
       (order !== "仅待攻克错题" || !row.resolved)).sort((a, b) =>
       (order === "久未复习优先" ? 0 : errors.get(b.uid) - errors.get(a.uid)) ||
@@ -335,7 +361,8 @@
     });
   }
 
-  function weeklyMarkdown(days) {
+  function weeklyMarkdown(days, records = {}, include) {
+    const traps = records.mistakeTags ? root.VerbaMistakeTags.top(records, include) : [];
     const week = days.slice(-7);
     const sum = field => week.reduce((n, d) => n + d[field], 0);
     const scores = week.flatMap(d => d.scores);
@@ -351,6 +378,11 @@
 - 薄弱题型 Top 3（按错题数） · ${weak.map(([name, n]) => name + " " + n + " 题").join("、") || "暂无"}
 - 写译 ${sum("drafts")} 次 · 平均自评 ${mean}
 - 新增词汇 ${sum("added")} · 掌握词汇 ${sum("mastered")}
+${traps.length ? `
+## 防坑重点 Top 3（累计标注）
+
+${traps.map(item => "- " + item.label + "（" + item.count + " 题）：" + item.tip).join("\n")}
+` : ""}
 
 ## 下周建议
 
@@ -376,6 +408,6 @@ ${weak.length ? "优先重做" + weak[0][0] + "错题，隔天再测 5 题。" :
     }).sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ row }) => row);
   }
 
-  root.VerbaStudyTools = { sectionName, selectDrill, activityDays, weeklyMarkdown, wordExport, mistakeExport, REPORT_LABELS, reportChange, periodReportMarkdown, download, mistakeRows, gradeRound, selectionSentence, normalizePaper, taskTitle, taskRubric, wordCounts, compositionExport,
+  root.VerbaStudyTools = { sectionName, selectDrill, activityDays, weeklyMarkdown, wordExport, mistakeExport, REPORT_LABELS, reportChange, periodReportMarkdown, download, mistakeRows, gradeRound, selectionSentence, readingStats, normalizePaper, taskTitle, taskRubric, wordCounts, compositionExport,
     EXAMS, countdown, checklist, readiness, activityTime, completedPractice, searchCommands };
 })(typeof window === "undefined" ? globalThis : window);

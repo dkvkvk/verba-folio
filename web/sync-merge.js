@@ -94,6 +94,7 @@
     const compositionId = (value) => typeof value === "string" && value.length > 0 && Array.from(value).length <= 300;
     const stamp = (value) => Number.isFinite(value) && value >= 0 && value <= 4102444800;
     return {
+      ...window.VerbaMistakeTags.merge([rec.mistakeTags], strict),
       examSims: list("examSims", row => id(row.id) && id(row.paper_key) &&
         ["cet4", "cet6", "kaoyan"].includes(row.exam) && stamp(row.submitted_at) && stamp(row.updated_at) &&
         [row.objective, "total" in row ? row.total : 0].every(n => Number.isFinite(n) && n >= 0 && n <= (row.exam === "kaoyan" ? 100 : 710)) &&
@@ -286,6 +287,9 @@
     if (fromCloud && core.isObject(remoteRecords) && Object.hasOwn(remoteRecords, "examSims")) {
       normalizeWebRecords({ examSims: remoteRecords.examSims }, true);
     }
+    if (fromCloud && core.isObject(remoteRecords) && Object.hasOwn(remoteRecords, "mistakeTags")) {
+      normalizeWebRecords({ mistakeTags: remoteRecords.mistakeTags }, true);
+    }
     const bWeb = normalizeWebRecords(remoteRecords);
     const progress = skills.merge(aSnap.vocab_study, bSnap.vocab_study);
     const vocabulary = mergeVocabulary(aSnap.vocabulary, bSnap.vocabulary, progress);
@@ -293,6 +297,7 @@
 
     const examSims = mergeSims([...aWeb.examSims, ...bWeb.examSims]);
     const web_records = {
+      ...window.VerbaMistakeTags.merge([aWeb.mistakeTags, bWeb.mistakeTags]),
       ...(examSims.length ? { examSims } : {}),
       videoLinks: window.VerbaVideo.merge([...aWeb.videoLinks, ...bWeb.videoLinks]),
       bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, (x) => x.uid || `${x.paper_key}::${x.q_no}`),
@@ -319,6 +324,7 @@
     compositions: (row) => JSON.stringify([row.paper_key, row.uid]),
     mastery: (row) => row.uid,
     videoLinks: (row) => row.key,
+    mistakeTags: (row) => row.uid,
     examSims: (row) => row.id,
   };
 
@@ -331,10 +337,13 @@
   function diffSyncPreview(snapshot, records, remote) {
     const merged = mergeState(snapshot, records, remote);
     const summarize = (snap, web) => Object.fromEntries(Object.entries(previewFields).filter(
-      ([field]) => field !== "examSims" || merged.web_records.examSims?.length).map(([field, key]) => {
+      ([field]) => field === "mistakeTags" ? !!merged.web_records.mistakeTags :
+        field !== "examSims" || merged.web_records.examSims?.length).map(([field, key]) => {
       const vocab = field === "vocabulary";
-      const rows = vocab ? merged.snapshot.vocabulary : merged.web_records[field];
-      const previous = new Map((vocab ? snap.vocabulary : web[field]).map((row) => [key(row), row]));
+      const list = (snapshot, records) => vocab ? snapshot.vocabulary :
+        field === "mistakeTags" ? Object.values(records[field] || {}) : records[field];
+      const rows = list(merged.snapshot, merged.web_records);
+      const previous = new Map(list(snap, web).map((row) => [key(row), row]));
       const comparable = (row) => vocab ? { ...row, tags: row.tags || [],
         stage: Number(row.stage) || 0, due: Number(row.due) || 0, updated_at: Number(row.updated_at) || 0,
         meaning: row.meaning || "", contexts: wordContexts(row.contexts).map((item) => JSON.stringify(stableRecord(item))).sort(),

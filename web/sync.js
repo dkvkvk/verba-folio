@@ -3,6 +3,7 @@
   // Existing Node checks and the desktop protocol bridge load this entry point directly.
   if (typeof module === "object" && module.exports) {
     require("./video-guides.js");
+    require("./mistake-tags.js");
     require("./sync-envelope.js");
     require("./sync-merge.js");
     require("./sync-providers.js");
@@ -10,6 +11,7 @@
   const { SYNC_FORMAT, LAN_FORMAT, ENCRYPTED_FORMAT, MAX_BACKUP_BYTES,
     encryptPayload, decryptPayload } = window.VerbaSyncEnvelope;
   const { NATIVE_TABLES, normalizeSnapshot, normalizeWebRecords, wordContexts, ...merge } = window.VerbaSyncMerge;
+  const VERSION = "4.0.0";
   const providers = window.VerbaSyncProviders;
   const skills = window.VerbaVocabStudy;
   const core = window.VerbaVocabCore;
@@ -116,14 +118,14 @@
       updated_at: Math.floor(Date.now() / 1000),
       client: "web",
       user: userLogin || "",
-      version: "4.0.0",
+      version: VERSION,
       snapshot: normalizeSnapshot(snapshot),
       web_records: records,
     };
   }
 
   window.VerbaSync = {
-    SYNC_FORMAT, LAN_FORMAT, ENCRYPTED_FORMAT, encryptPayload, decryptPayload,
+    VERSION, SYNC_FORMAT, LAN_FORMAT, ENCRYPTED_FORMAT, encryptPayload, decryptPayload,
     ...providers, ...merge, normalizeSnapshot, normalizeWebRecords, wordContexts,
     parseBackup, serializeBackupAsync, parseBackupAsync, buildPayload,
     trackChanges, markSynced, hasUnsynced, createSyncGate,

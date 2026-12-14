@@ -133,6 +133,11 @@
       .map(r => [r.paper_key+" · "+(r.type === "writing" ? "写作" : "翻译"),
         r.customPrompt || r.prompt || prompts.get(r.uid) || r.uid, ...(solutions ? [r.revisions?.at(-1)?.text || r.draft,
           dimensions.map((d,i) => d+" "+(r.rubric?.[i] ?? "—")).join(" · "), r.reflection] : ["重写 ____________________"])]));
+    if (solutions && modules.includes("wrong") && records.mistakeTags) {
+      const selected = new Set(wrong.filter(q => !q.resolved && matches(q)).map(q => q.uid));
+      const tips = root.VerbaMistakeTags.top(records, row => selected.has(row.uid) && recent(row.updated_at / 1000));
+      group("错因复盘 · 防坑重点 Top 3", tips.map(item => [item.label + " · " + item.count + " 题", item.tip]));
+    }
     return groups;
   }
   function render(groups, format) {

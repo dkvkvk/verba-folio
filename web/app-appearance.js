@@ -96,7 +96,7 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">书斋设置</h1>
-            <p class="page-sub">定制视觉预设与 4 类开源字体搭配，与桌面版一致。</p>
+            <p class="page-sub">Web v${window.VerbaSync.VERSION} · 定制视觉预设与 4 类开源字体搭配，与桌面版一致。</p>
           </div>
         </div>
 

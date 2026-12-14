@@ -89,10 +89,11 @@
         this.resetSource();
       },
 
-      activateBook(book, result) {
+      activateBook(book, result, mode) {
         this.restoreToken += 1;
         this.finishRound();
         this.library = false;
+        if (mode) this.mode = mode;
         this.source = { book, words: result.words };
         this.chapter = Math.min(core.chapterCount(result.words), scores.book(this.study, this.id).chapter || 1);
         scores.setSetting(this.study, "active_book", this.id);

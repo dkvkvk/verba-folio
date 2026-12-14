@@ -22,7 +22,7 @@
     return short ? "chips" : "single";
   }
 
-  function create({ state, fullExam, mountVideo, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
+  function create({ state, fullExam, mountVideo, mountMistakeTags, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
                     saveState, renderPage, escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons,
                     bindQuestionAI, recordAnswer, startRedo, tools, skills, study, assistant,
                     collectorSpeech, mergeSavedProgress }, writing) {
@@ -184,7 +184,8 @@
       const scrollPositions = new Map(view === lastView ? [...root.querySelectorAll(panes)]
         .map((node) => [scrollKey(node), node.scrollTop]) : []);
       lastView = view;
-      const showingWorkshop = segmented ? Boolean(subject) : (workshopOpen || !paper.questions.length);
+      const reading = paper.reading_only === true;
+      const showingWorkshop = !reading && (segmented ? Boolean(subject) : (workshopOpen || !paper.questions.length));
       const chosenFor = (q) => mock && !mock.report ? mock.answers[q.uid] : latestAnswers.get(q.uid)?.chosen;
       const completedTasks = new Set(state.webRecords.compositions
         .filter((row) => row.paper_key === paper.paper_key && row.completed_at).map((row) => row.uid));
@@ -258,10 +259,13 @@
       }
 
       function structureToggle(questions) {
-        if ((mock && !mock.report) || !reviewAllowed() || !questions.length ||
-            !questions.every(q => latestAnswers.has(q.uid))) return "";
+        if ((mock && !mock.report) || !reviewAllowed() || (!reading &&
+            (!questions.length || !questions.every(q => latestAnswers.has(q.uid))))) return "";
+        const submitted = reading || mock?.report || paper.questions.every(q => latestAnswers.has(q.uid));
         return '<label class="structure-toggle"><input type="checkbox" data-reading-structure> 句子结构' +
-          '<small> · 从句下划线，逻辑词加粗，插入语及分号用斜体</small></label>';
+          '<small> · 从句下划线，逻辑词加粗，插入语及分号用斜体</small></label>' +
+          (submitted ? '<label class="structure-toggle"><input type="checkbox" data-collocations> 熟词僻义 / 搭配 ' +
+            '<small role="status"></small></label>' : "");
       }
 
       function sectionMarkup(part) {
@@ -300,7 +304,9 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">研习案台</h1>
-            <p class="page-sub">${escapeHtml(paper.title)} · 选中文本可直收词本，做题记录可云端同步桌面端。</p>
+            <p class="page-sub">${escapeHtml(paper.title)} · ${reading ?
+              `${paper.words} 词 · 约 ${paper.minutes} 分钟${paper.category ? " · " + escapeHtml(paper.category) : ""} · 仅存本机` :
+              "选中文本可直收词本，做题记录可云端同步桌面端。"}</p>
           </div>
           <div class="row">
             ${experience.readingPicker(readingScale(), "workbench-reading-scale")}
@@ -313,7 +319,9 @@
                 )
                 .join("")}
             </select>
-            <button id="full-exam" class="btn-primary">${rootExamLabel()}</button>
+            ${reading ? '<button id="export-reader-btn" class="btn-secondary">导出短文 JSON</button>' :
+              `<button id="full-exam" class="btn-primary">${rootExamLabel()}</button>`}
+            <button id="import-reader-btn" class="btn-secondary">快速导入英文短文</button>
             <button id="import-paper-btn" class="btn-secondary">导入试卷 JSON</button>
             <button id="build-paper-btn" class="btn-secondary">制作试卷</button>
             <input id="import-paper-input" type="file" accept=".json,application/json" hidden />
@@ -335,7 +343,7 @@
           }).join("")}</nav>
           <button type="button" class="btn-quiet" data-paper-overview aria-pressed="${overview}">${overview ? "返回分题" : "展开整卷"}</button>
         </div>` : ""}
-        <div class="row workbench-mode" role="group" aria-label="研习模式" ${showingWorkshop && !mock ? "hidden" : ""}>
+        <div class="row workbench-mode" role="group" aria-label="研习模式" ${reading || (showingWorkshop && !mock) ? "hidden" : ""}>
           <button id="free-study" class="btn-secondary" aria-pressed="${!mock}">自由研习</button>
           <button id="timed-study" class="btn-secondary" aria-pressed="${Boolean(mock)}">模拟计时</button>
         </div>
@@ -353,11 +361,13 @@
           </div>
         </form>
         ${segmented ? shown.map(sectionMarkup).join("") : `<div id="workbench-listening" hidden></div>
-        <div class="workbench-grid">
+        <div class="workbench-grid${reading ? " workbench-one-column reader-study" : ""}">
           <div class="card workbench-passage-card" data-passage-scroll="legacy">
             <h2 class="card-title">原文精读</h2>
             ${structureToggle(paper.questions)}
             <div id="passage-area" class="passage-body" data-word-source data-highlight-target="passage"></div>
+            ${reading && paper.translation ? `<details class="reading-translation"><summary>参考译文</summary>
+              <div class="passage-body">${escapeHtml(paper.translation)}</div></details>` : ""}
             ${window.VerbaWebContent.imagesMarkup(paper.images, escapeHtml)}
             ${paper.transcript ? '<details><summary>听力原文</summary><div data-word-source data-highlight-target="transcript" class="passage-body"></div></details>' : ""}
           </div><div class="workbench-questions">${paper.questions.map((q) => questionMarkup(q)).join("")}</div>
@@ -447,12 +457,14 @@
         shelf.appendChild(listeningPanel.panel);
       } else listeningPanel?.pause();
 
-      document.getElementById("full-exam").onclick = () => fullExam(paper);
+      if (!reading) document.getElementById("full-exam").onclick = () => fullExam(paper);
+      else document.getElementById("export-reader-btn").onclick = () => tools.download(
+        JSON.stringify(window.VerbaPaperBuilder.paperDocument(paper), null, 2), paper.id + ".json", "application/json");
       document.getElementById("paper-picker").onchange = (event) => openPaperCommand(paperByKey(event.target.value));
 
       disposeCollector = window.VerbaWordCollector.bind(root, paper, {
         state, tools, collectorSpeech, skills, study, saveState, showToast, sync: window.VerbaSync, mergeSavedProgress,
-        openHighlight: locateHighlight,
+        openHighlight: locateHighlight, reviewAllowed,
       });
       for (const pane of root.querySelectorAll(panes)) {
         pane.scrollTop = scrollPositions.get(scrollKey(pane)) || 0;
@@ -471,8 +483,10 @@
         }
         workshopOpen = false;
         if (state.page === "workbench") renderPage();
-        showToast("已保存试卷 · " + (imported.questions.length + (imported.tasks?.length || 0)) + " 道题");
+        showToast(imported.reading_only ? "已保存精读短文" : "已保存试卷 · " + (imported.questions.length + (imported.tasks?.length || 0)) + " 道题");
       };
+      const reader = document.getElementById("import-reader-btn");
+      reader.onclick = () => window.VerbaPaperBuilder.openReader(reader, saveCustomPaper, paper.exam);
       const builder = document.getElementById("build-paper-btn");
       builder.onclick = () => window.VerbaPaperBuilder.openBuilder(builder, saveCustomPaper, paper.exam);
       input.onchange = async () => {
@@ -505,7 +519,7 @@
         renderPage();
       };
       document.getElementById("timed-study").onclick = () => {
-        if (mock && !mock.report) return;
+        if (reading || (mock && !mock.report)) return;
         mock = { key: paper.paper_key, begun: false, started: null, elapsed: 0, limit: paper.questions.length * 60000,
           answers: Object.create(null), report: null };
         renderPage();
@@ -623,7 +637,10 @@
         if (mock?.report) mountVideo(root.querySelector("#mock-report"), paper, null);
         for (const node of root.querySelectorAll(".question-box[data-uid]")) {
           const q = questions.get(node.dataset.uid);
-          if (q && latestAnswers.has(q.uid)) mountVideo(node, paper, q);
+          if (q && latestAnswers.has(q.uid)) {
+            if (chosenFor(q) !== q.answer) mountMistakeTags(node, q.uid);
+            mountVideo(node, paper, q);
+          }
         }
       }
       bindQuestionAI(root, paper.questions, paper);

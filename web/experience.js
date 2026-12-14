@@ -55,32 +55,42 @@
   function bindUpdates(worker = navigator.serviceWorker, canRefresh = () => true) {
     if (!worker) return;
     const bar = document.getElementById("update-notice");
+    const message = bar.querySelector("span");
+    const initialMessage = message.textContent;
+    const busyMessage = "请先结束作答或专注计时，确认草稿已保存，再返回首页更新。";
     let requested = false;
     worker.addEventListener("controllerchange", () => {
-      if (requested && canRefresh()) root.location.reload();
+      if (!requested) return;
       requested = false;
+      // A timer or draft may have started while the worker checked the other tabs.
+      if (canRefresh()) root.location.reload();
+      else message.textContent = busyMessage;
     });
     worker.addEventListener("message", event => {
       if (event.data === "update-other-tabs") {
         requested = false;
-        bar.querySelector("span").textContent = "其他研习标签页仍在使用。请先完成练习并关闭其他标签页。";
+        message.textContent = "其他研习标签页仍在使用。请先完成练习并关闭其他标签页。";
       }
     });
     bar.querySelector("[data-dismiss]").onclick = () => { bar.hidden = true; };
     worker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
-      const show = () => { if (worker.controller && registration.waiting) bar.hidden = false; };
+      let announced;
+      const show = () => {
+        if (!worker.controller || !registration.waiting || announced === registration.waiting) return;
+        announced = registration.waiting;
+        message.textContent = initialMessage;
+        bar.hidden = false;
+      };
       function observe() { registration.installing?.addEventListener("statechange", show); }
       show();
       observe();
       registration.addEventListener("updatefound", observe);
       bar.querySelector("[data-refresh]").onclick = () => {
-        if (!canRefresh()) {
-          bar.querySelector("span").textContent = "请先结束作答或专注计时，确认草稿已保存，再返回首页更新。";
-          return;
-        }
+        if (!canRefresh()) { message.textContent = busyMessage; return; }
+        if (requested) return;
+        if (!registration.waiting) { root.location.reload(); return; }
         requested = true;
-        if (registration.waiting) registration.waiting.postMessage("activate-when-alone");
-        else root.location.reload();
+        registration.waiting.postMessage("activate-when-alone");
       };
     }).catch((error) => console.warn("离线功能暂不可用。", error));
   }

@@ -52,7 +52,7 @@
       kind: m[1] ? "logic" : m[2] ? "clause" : "aside" }));
   }
 
-  function render(container, text, rows, edit) {
+  function render(container, text, rows, edit, overlay) {
     const document = container.ownerDocument;
     const fragment = document.createDocumentFragment();
     const merged = [];
@@ -91,6 +91,7 @@
         fragment.append(mark);
       }
     }
+    overlay?.(fragment);
     container.replaceChildren(fragment);
   }
 
@@ -157,7 +158,7 @@
       paperNote && "## 随篇札记\n\n" + quote(paperNote)].filter(Boolean).join("\n\n") + "\n";
   }
 
-  function bind(root, paper, { rows, commit, download, hideCollector, openHighlight = (row) => locate(root, row) }) {
+  function bind(root, paper, { chunks, rows, commit, download, hideCollector, openHighlight = (row) => locate(root, row) }) {
     const summary = root.querySelector("#highlight-list");
     const exportButton = root.querySelector("#export-highlights");
     const dialog = root.querySelector("#highlight-editor");
@@ -178,13 +179,13 @@
         const start = Number(source.dataset.highlightStart || 0), end = Number(source.dataset.highlightEnd ?? text.length);
         const items = all.filter((row) => row.target === target && row.start >= start && row.end <= end)
           .map((row) => ({ ...row, start: row.start - start, end: row.end - start }));
-        const signature = (source.dataset.structure || "") + JSON.stringify(items.map(({ id, start, end, text, color, updated_at }) => [id, start, end, text, color, updated_at]));
+        const signature = (overlays.has(source) ? "chunks" : "") + (source.dataset.structure || "") + JSON.stringify(items.map(({ id, start, end, text, color, updated_at }) => [id, start, end, text, color, updated_at]));
         if (rendered.get(source) === signature) continue;
         rendered.set(source, signature);
         render(source, text.slice(start, end), items, (row, trigger) => {
           const original = records().find((current) => current.id === row.id);
           if (original) edit(original, trigger);
-        });
+        }, overlays.get(source));
       }
       summary.replaceChildren(...all.map((row) => {
         const item = document.createElement("li");
@@ -239,6 +240,7 @@
     dialog.querySelector("[data-highlight-close]").onclick = () => dialog.close();
     exportButton.onclick = () => download(exportNotes(paper.title, records(), root.querySelector("#paper-note")?.value),
       "verba-reading-notes.md");
+    const overlays = chunks ? window.VerbaCollocations.bind(root, paper, chunks, redraw) : new Map();
     for (const toggle of root.querySelectorAll("[data-reading-structure]")) {
       toggle.onchange = () => {
         const card = toggle.closest(".workbench-passage-card");

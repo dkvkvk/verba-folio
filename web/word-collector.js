@@ -2,13 +2,14 @@
 (function (root) {
   "use strict";
 
-  function bind(root, paper, { state, tools, collectorSpeech, skills, study, saveState, showToast, sync, mergeSavedProgress, openHighlight }) {
+  function bind(root, paper, { state, tools, collectorSpeech, skills, study, saveState, showToast, sync, mergeSavedProgress, openHighlight, reviewAllowed }) {
     const panel = root.querySelector("#workbench-collector");
     const meaning = panel.querySelector("input");
     let current = null;
     let frame = 0;
     const hide = () => { current = null; panel.hidden = true; };
     const highlights = window.VerbaHighlights.bind(root, paper, {
+      chunks: { state, saveState, showToast, mergeSavedProgress, reviewAllowed },
       rows: () => state.webRecords.highlights,
       commit: (row) => {
         mergeSavedProgress();

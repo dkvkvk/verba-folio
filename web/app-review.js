@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  function create({ state, mountVideo, reviewAllowed = () => true, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
+  function create({ state, mountVideo, mountMistakeTags, reviewAllowed = () => true, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
                     renderPage, escapeHtml, questionAiButtons, bindQuestionAI, openHighlight, openQuestion }) {
     let mistakesTab = "mistakes";
     const phraseFilters = { color: "", paper: "", query: "" };
@@ -96,6 +96,7 @@
             renderPage();
           };
         });
+        if (chosen && !correct) mountMistakeTags(root.querySelector("section"), current.uid);
         if (chosen) mountVideo(root.querySelector("section"), paperByKey(current.paper_key), current);
         bindQuestionAI(root, [current], undefined, chosen);
         const next = () => {
@@ -143,7 +144,9 @@
         <h2 class="card-title">智能错题组卷</h2>
         <div class="row">${select("exam", "范围", ["全部", "四级", "六级", "考研"])}
           ${select("order", "策略", ["高频错题优先", "久未复习优先", "仅待攻克错题"])}
-          ${select("count", "题量", [5, 10, 15, 20])}
+          <label>错因 <select class="select-control" name="cause"><option value="">全部错因</option>
+            ${window.VerbaMistakeTags.presets.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></label>
+          ${select("count", "题量", [5, 10, 15, 20, "全部"])}
           ${select("minutes", "限时", ["不限时", "10 分钟", "20 分钟"])}</div>
         <div class="row">${["听力", "选词填空", "完形填空", "段落匹配", "阅读新题型", "仔细阅读"]
           .map(type => `<label><input type="checkbox" name="types" value="${type}"> ${type}</label>`).join("")}</div>
@@ -154,7 +157,8 @@
         const data = new FormData(event.target);
         const rows = tools.selectDrill(currentMistakes({ pending: false, kind: "wrong" }), state.webRecords, state.snapshot.study, {
           exam: ({ 四级: "cet4", 六级: "cet6", 考研: "kaoyan" })[data.get("exam")],
-          order: data.get("order"), count: Number(data.get("count")), types: data.getAll("types"),
+          cause: data.get("cause"), order: data.get("order"), types: data.getAll("types"),
+          count: data.get("count") === "全部" ? Infinity : Number(data.get("count")),
         });
         if (!rows.length) {
           body.querySelector("[role=status]").textContent = "没有符合条件的错题。请放宽筛选，或先打开对应原卷缓存题目。";
@@ -199,6 +203,7 @@
           <p class="ws-pre">${esc(row.explanation) || "原卷未提供解析"}</p></div>` : ""}
         <div class="row">${index + 1 < rows.length ? `<button class="btn-secondary" data-drill="${index + 1}">下一题</button>` : ""}
           ${result ? "" : '<button class="btn-primary" id="drill-submit">交卷</button>'}</div></section>`;
+      if (result && !detail.correct) mountMistakeTags(root.querySelector(".explain-box"), row.uid);
       if (result) mountVideo(root.querySelector(".explain-box"), paper, row);
       root.querySelector("#drill-exit").onclick = () => {
         if (!result && !confirm("放弃本次小测？本轮作答不会保存。")) return;
@@ -335,6 +340,7 @@
         result.querySelectorAll("article").forEach((node, i) => {
           const row = rows[i];
           if (!row.wrong) return;
+          mountMistakeTags(node, row.uid);
           const attempt = attempts.get(row.uid);
           const [id, part, number] = row.uid.split(/:+/);
           const key = row.paper_key || attempt?.paper_key || id;

@@ -247,7 +247,10 @@
         review();
       };
       env.mountVideo(find("[data-guide]"), paper, null);
-      ui.querySelectorAll("article").forEach((node,i) => env.mountVideo(node,paper,missing[i]));
+      ui.querySelectorAll("article").forEach((node,i) => {
+        env.mountMistakeTags(node, missing[i].uid);
+        env.mountVideo(node, paper, missing[i]);
+      });
       ui.scrollTop = 0;
     }
     if (report) { review(); return; }

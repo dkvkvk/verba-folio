@@ -203,8 +203,9 @@
 }
 .sync-pending::before { content: "●"; color: var(--danger, #a34c42); margin-inline-end: 6px; }
 .update-notice {
-  position: sticky;
-  bottom: 0;
+  position: fixed;
+  inset-inline: 0;
+  bottom: env(safe-area-inset-bottom, 0);
   z-index: 4;
   margin: 8px auto;
   width: max-content;
@@ -221,6 +222,27 @@
 }
 
 /* Reading, answers, listening and selection */
+.reader-form { display: grid; gap: 12px; min-width: 0; }
+.reader-study { max-width: 78ch; margin-inline: auto; }
+.reader-study .workbench-questions { display: none; }
+.reading-translation { margin-block-start: 1.2em; }
+.collocation-hit {
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--accent) 74%, currentColor);
+  cursor: pointer;
+}
+.collocation-hit:hover, .collocation-hit:focus-visible { color: var(--accent); }
+.chunk-card dl { margin: 0; overflow-wrap: anywhere; }
+.chunk-card dt { color: var(--muted); font-size: .86rem; }
+.chunk-card dd { margin: 2px 0 12px; }
+.mistake-tags {
+  margin: 12px 0; padding: 8px 12px; min-width: 0; border: 1px solid var(--border);
+  border-radius: 12px; font-size: .92rem;
+}
+.mistake-tags .input-control { width: 100%; margin-top: 8px; }
+.mistake-tags label { cursor: pointer; }
+.cause-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; }
+.cause-grid progress { display: block; width: 100%; height: .7rem; accent-color: var(--accent); }
+@media print { .mistake-tags, .structure-toggle, .update-notice { display: none; } }
 .workbench-grid {
   --workbench-pane-height: min(calc(100dvh - 32px), 780px);
   display: grid;
