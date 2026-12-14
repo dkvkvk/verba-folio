@@ -26,10 +26,15 @@ def word_fields(row, paper_key):
             source.get("title") or source.get("paper_key"), tags)
 
 
+def tsv_field(value):
+    text = plain(value)
+    return "'" + text if text.startswith(("=", "-", "+", "@")) else text
+
+
 def word_export(rows, format_name, paper_key=""):
     if format_name == "tsv":
         header = ("Word", "Phonetic", "Meaning", "ClozeSentence", "SourcePaper", "Tags")
-        return "\n".join("\t".join(map(plain, fields)) for fields in [header, *(word_fields(row, paper_key) for row in rows)]) + "\n"
+        return "\n".join("\t".join(map(tsv_field, fields)) for fields in [header, *(word_fields(row, paper_key) for row in rows)]) + "\n"
     sections = []
     for row in rows:
         word, phones, meaning, sentence, source, _ = map(markdown, word_fields(row, paper_key))

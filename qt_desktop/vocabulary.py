@@ -254,7 +254,7 @@ class VocabularyPage(QWidget):
         self.zen_ambient = button("专注白噪音", style="Quiet")
         self.zen_focus.hide()
         self.zen_ambient.hide()
-        panel.addLayout(toolbar(label("拾词温故", "Title"), None, self.zen_focus, self.zen_ambient, self.zen_button))
+        panel.addLayout(toolbar(label("拾词温故", "Title"), None, button("真题高频词", self.open_frequency), self.zen_focus, self.zen_ambient, self.zen_button))
         self.mode = ChoiceBox()
         for key, name in (("due", "到期复习"), ("all", "全部词卡"), ("new", "未掌握")):
             self.mode.addItem(name, key)
@@ -266,6 +266,7 @@ class VocabularyPage(QWidget):
         self.error_book_btn = button("错词集中营", self.open_error_book)
         transfer = menu_button("导入 / 导出", (("导入到生词本", self.import_words), ("导出词表", self.export_words),
                                              ("导出 Anki TSV", lambda: self.export_study_words("tsv")),
+                                             ("增强 Anki TSV", lambda: self.export_study_words("enhanced")),
                                              ("导出 Markdown 速记单", lambda: self.export_study_words("md"))))
         panel.addLayout(toolbar(self.mode, self.restart, None, self.error_book_btn,
                                  button("精选词库", self.open_directory), self.book_toggle, transfer))
@@ -1025,6 +1026,12 @@ class VocabularyPage(QWidget):
         finally:
             dialog.deleteLater()
 
+    def open_frequency(self):
+        from exam_tools import FrequencyDialog
+        dialog = FrequencyDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
+
     def activate_book(self, info, words):
         self.finish_pending()
         self.chapter_source, self.dictionary = info, words
@@ -1553,6 +1560,10 @@ class VocabularyPage(QWidget):
                 rows = [row for row in self.book.items.values() if self.from_paper(row, paper)]
         if not rows:
             QMessageBox.information(self, "导出词汇", "当前范围没有可导出的词。")
+            return
+        if format_name == "enhanced":
+            from exam_tools import anki_dialog
+            anki_dialog(self, rows)
             return
         extension = "TSV (*.tsv)" if format_name == "tsv" else "Markdown (*.md)"
         filename, _ = QFileDialog.getSaveFileName(self, "导出词汇", f"verba-folio-words.{format_name}", extension)

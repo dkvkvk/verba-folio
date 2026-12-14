@@ -62,6 +62,10 @@ jobs:
       - name: Verify native practice and study workflows
         shell: pwsh
         run: |
+          python qt_desktop/check_exam.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python qt_desktop/check_polish.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_video_guides.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_vocabulary.py

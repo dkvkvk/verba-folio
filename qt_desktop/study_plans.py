@@ -351,6 +351,9 @@ class StudyReport(QWidget):
         self.period.setAccessibleName("统计时间范围")
         self.period.currentIndexChanged.connect(lambda _: window.study_action(self.refresh))
         layout.addLayout(toolbar(label("学情析微", "Title"), None, self.period))
+        from exam_tools import ExamHistory
+        self.history = ExamHistory(window)
+        layout.addWidget(self.history)
         self.activity = ActivityCalendar(window)
         layout.addWidget(self.activity)
         prep, prep_body = box("Card", 18, 10)
@@ -597,6 +600,7 @@ class StudyReport(QWidget):
         rows = report["sections"]
         records = loaded_web_records(self.window)
         from writing_studio import stats
+        self.history.refresh(records)
         self.activity.refresh(records)
         self.writing_summary.setText(stats(records))
         native_wrong, wrong = wrong_status(self.window, records)

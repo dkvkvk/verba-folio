@@ -247,11 +247,17 @@ class Papers(QWidget):
             if not self.listening:
                 can_listen = self.window.content.audio_available(row.get("audio_path"))
                 restarting = (lambda selected=row: self.open_selected(True, selected)) if state != "not_started" else None
-                more = menu_button("更多", (("限时模考", lambda selected=row: self.open_mock(selected)),
+                more = menu_button("更多", (("全真模考", lambda selected=row: self.open_full(selected)),
+                                         ("限时模考", lambda selected=row: self.open_mock(selected)),
                                          ("听力专项", (lambda selected=row: self.open_audio(selected)) if can_listen else None),
                                          ("重新练习", restarting)), "Quiet")
                 more.setAccessibleName(f"更多操作 · {paper_title(row)}")
                 self.table.setCellWidget(index, 5, more)
+
+    @safe
+    def open_full(self, row):
+        from exam_room import open_exam
+        open_exam(self.window, row["paper_key"])
 
     @safe
     def open_mock(self, row):
@@ -1425,6 +1431,10 @@ class Window(QMainWindow):
     def maybe_show_guide(self):
         if self.cloud_closing:
             return
+        if (self.content.profile / "exam-checkpoint.json").exists() and self.api.client:
+            from exam_room import open_exam
+            self.study_action(lambda: open_exam(self))
+            return
         if not guide_pending(self.prefs):
             return
         if self.first_run:
@@ -1667,6 +1677,8 @@ class Window(QMainWindow):
 
     @safe
     def open_commands(self):
+        if getattr(self, "exam_active", False):
+            return
         parent = QApplication.activeWindow() or self
         if isinstance(parent, CommandPalette):
             return

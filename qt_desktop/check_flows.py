@@ -421,6 +421,23 @@ def main():
         assert "攻克 1 题" in drill.summary.text() and "正确答案" in drill.analysis.toPlainText()
         assert any(m["uid"] == question["uid"] and m["resolved"] for m in loaded_web_records(window)["mastery"])
         drill.close()
+        from exam_room import ExamRoom
+        room = ExamRoom(window, api.request("papers/cet4-2025-12-1"), Path(path)/"exam-checkpoint.json")
+        room.show()
+        app.processEvents()
+        assert room.editor.isVisible() and not room.play.isVisible() and room.parts.count() == 1
+        room.editor.setPlainText("Practice under pressure")
+        room.clock.advance(time.time(), True)
+        room.tick()
+        assert room.play.isVisible() and room.options.count() and not room.editor.isVisible()
+        room.choose(room.options.item(0))
+        room.clock.advance(time.time(), True)
+        room.tick()
+        assert not room.play.isVisible() and room.parts.count() >= 4
+        room.clock.advance(time.time(), True)
+        room.tick()
+        assert room.report["id"] in {r["id"] for r in loaded_web_records(window)["examSims"]}
+        assert room.report["drafts"] and len(room.graded) == 55
         window.close()
         app.processEvents()
         from PySide6.QtTest import QTest

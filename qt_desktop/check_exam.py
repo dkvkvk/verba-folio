@@ -1,0 +1,95 @@
+"""Offline acceptance of the Qt exam kit; also run real papers in check_flows."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from cloud_sync import decrypt_payload, encrypt_payload, merge_web_records
+from desktop_main import Window, create_application
+from exam_kit import ExamClock, booklet, concordance, enhanced_tsv, format_booklet, frequency, objective, total
+from exam_tools import FrequencyDialog, write_pdf
+from study_tools import word_export
+
+
+class ExamTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_application()
+
+    def test_clock(self):
+        for exam, seconds in (("cet4",1500),("cet6",1800)):
+            c = ExamClock(exam, "p", now=0)
+            self.assertTrue(c.allows("writing"))
+            self.assertFalse(c.allows("translation"))
+            self.assertFalse(c.consume(10))
+            c.advance(30,True)
+            self.assertTrue(c.consume(50))
+            resumed = ExamClock(exam,"p",dict(c.state))
+            self.assertFalse(resumed.consume(60))
+            self.assertTrue(resumed.state["resumed"])
+            resumed.advance(30+seconds)
+            self.assertTrue(resumed.allows("translation"))
+            self.assertFalse(resumed.allows("writing"))
+            resumed.advance(15000)
+            self.assertEqual(resumed.state["used"],[30,seconds,4200])
+        c = ExamClock("kaoyan","p",now=10)
+        self.assertEqual(c.remaining(10),10800)
+
+    def test_weights(self):
+        def paper(**counts):
+            return [dict(uid=s+str(i),section=s,answer="A") for s,n in counts.items() for i in range(n)]
+        rows = paper(listening=25,cloze=10,matching=10,reading1=5,reading2=5)
+        self.assertEqual(objective("cet4",rows),497)
+        self.assertEqual(objective("cet6",rows,dict(listening15="A",cloze3="A")),17.75)
+        self.assertIsNone(total(dict(exam="cet6",objective=497)))
+        self.assertEqual(total(dict(exam="cet6",objective=497,writing=[3]*5,translation=[3]*5)),710)
+        self.assertEqual(objective("kaoyan",paper(cloze=20,reading1=20,matching=5)),60)
+        for track,score in (("1",90),("2",85)):
+            self.assertEqual(total(dict(exam="kaoyan",paper_key="2026-kaoyan-"+track,objective=60,
+                                        writing=[3]*5,translation=[0]*5)),score)
+
+    def test_frequency(self):
+        entries = concordance()["cet6"]
+        self.assertEqual(len(entries),1500)
+        rows = frequency(entries,[dict(term=entries[0]["term"].upper(),stage=3)],3,2,True,2026)
+        self.assertTrue(rows and all(r["term"]!=entries[0]["term"] and r["count"]>=2 and
+                                     all(int(d[:4])>=2024 for d in r["dates"]) for r in rows))
+        with TemporaryDirectory() as tmp:
+            window = Window(Path(tmp))
+            dialog = FrequencyDialog(window.words)
+            dialog.collect()
+            self.assertIn("高频未掌握",window.book.items[dialog.rows[0]["term"]]["tags"])
+            dialog.activate()
+            self.assertEqual(len(window.words.dictionary),50)
+            window.close()
+
+    def test_print(self):
+        groups = dict(错题=[[f"<script>{i}", "中文排版 · Example & notes"] for i in range(120)])
+        self.assertNotIn("<script>",format_booklet(groups,True))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"test.pdf"
+            write_pdf(path,groups)
+            self.assertTrue(path.read_bytes().startswith(b"%PDF-"))
+            self.assertGreater(path.stat().st_size,1000)
+        wrong = [dict(last_review=50,paper_key="cet4-1",q_no=1,stem="<img>",answer="A",analysis_text="secret",choices=[("A","text")])]
+        def render(solutions):
+            return format_booklet(booklet({},wrong,[],[],"cet4",7,["wrong"],solutions,100))
+        self.assertNotIn("secret",render(False))
+        self.assertIn("secret",render(True))
+        for op in "=+-@":
+            card = dict(term="word",meaning="\t"+op+"x\ny",note=op+"x")
+            self.assertIn("'"+op+"x y",word_export([card],"tsv"))
+            fields = enhanced_tsv([card],[],{},["note"]).splitlines()[1].split("\t")
+            self.assertEqual(fields[-1],"'"+op+"x")
+
+    def test_sync(self):
+        row = dict(id="a",exam="cet4",paper_key="cet4-x",objective=90,submitted_at=1,updated_at=2)
+        a,b = dict(examSims=[row]),dict(examSims=[dict(row,total=100)])
+        self.assertEqual(merge_web_records(a,b),merge_web_records(b,a))
+        self.assertEqual(merge_web_records({},a)["examSims"],[row])
+        payload = {"format":"verba-folio-sync-1","snapshot":{"format":"cet-lan-snapshot-1","vocabulary":[],"study":None},
+                   "web_records":merge_web_records(a,b)}
+        self.assertEqual(decrypt_payload(encrypt_payload(payload,"exam-12345"),"exam-12345"),payload)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
