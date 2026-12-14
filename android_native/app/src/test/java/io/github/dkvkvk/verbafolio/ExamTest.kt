@@ -11,7 +11,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
+import android.graphics.Bitmap
+import android.graphics.Canvas
 
 internal fun fullPaper(exam: String): Paper {
     val header = PaperHeader(1,"2026-kaoyan-1",exam,"测试卷","audio")
@@ -106,7 +107,7 @@ class ExamTest {
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ExamExportTest {
-    @Test fun concordanceAndNativeDocument() {
+    @Test fun concordanceAndNativePageLayout() {
         val app = RuntimeEnvironment.getApplication()
         val assets = Assets(app)
         val source = ExamAssets(assets)
@@ -115,11 +116,23 @@ class ExamExportTest {
         val deck = source.saveDeck("高频词",entries.take(50))
         assertEquals(50,assets.dictionary(deck).size)
         val pages = listOf(ChapterPages("中文排版",List(60) { Leaf("错题 $it",listOf("答题卡 · 例句".repeat(60))) }))
-        val stream = ByteArrayOutputStream()
-        writeBooklet(stream,pages)
-        assertTrue(stream.size()>0)
-        val file = exportFile(app,"pdf") { it.write(stream.toByteArray()) }
-        assertEquals(stream.size().toLong(),file.length())
+        var completed = 0
+        val bitmap = Bitmap.createBitmap(595,842,Bitmap.Config.ARGB_8888)
+        drawBooklet(pages, { number ->
+            assertEquals(completed + 1, number)
+            bitmap.eraseColor(0)
+            Canvas(bitmap)
+        }, {
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            fun hasInk(first: Int,last: Int) = (first*595 until last*595).any { pixels[it] != 0 }
+            assertTrue(hasInk(0,65) && hasInk(68,785) && hasInk(800,840))
+            completed++
+        })
+        assertTrue(completed > 1)
+        bitmap.recycle()
+        val file = exportFile(app,"md") { it.write(bookletMarkdown(pages).encodeToByteArray()) }
+        assertTrue(file.length() > 0)
         val uri = androidx.core.content.FileProvider.getUriForFile(app,app.packageName+".fileprovider",file)
         assertEquals("content",uri.scheme)
     }

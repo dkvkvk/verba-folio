@@ -182,3 +182,56 @@ jobs:
           name: VerbaFolio-Android
           path: ${{ runner.temp }}/verba-android/
           if-no-files-found: error
+
+  # The host JVM cannot create Android's native PDF handle. Validate the generated
+  # document and its FileProvider URI inside an Android system image as well.
+  native-pdf:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_content
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android_native
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Start headless Android device and test native PDF export
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-30;default;x86_64'
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' emulator "$image"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd --name exam_pdf --package "$image" --force
+          adb start-server
+          emulator -avd exam_pdf -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 240 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done' ||
+            { tail -100 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+          tests = [t for f in reports for t in ET.parse(f).iter("testcase") if "NativeBookletTest" in t.get("classname", "")]
+          assert tests and all(not list(t) for t in tests), "Native PDF tests missing or skipped"
+          print("Verified native PDF in an Android system image")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VerbaFolio-Android-Native-PDF
+          path: android_native/app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
