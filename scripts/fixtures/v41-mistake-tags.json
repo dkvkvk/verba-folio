@@ -1,0 +1,27 @@
+{
+  "format": "verba-folio-mistake-tags-test-1",
+  "passphrase": "v4.1-test-only-回归",
+  "legacy": {"format":"verba-folio-sync-1","snapshot":{"format":"cet-lan-snapshot-1","study":null,"vocabulary":[]},"web_records":{"bookmarks":[]}},
+  "local": {
+    "paper::equal-delete": {"uid":"paper::equal-delete","tags":["location","syntax"],"note":"旧记录","updated_at":1771000000010},
+    "paper::later": {"uid":"paper::later","tags":["polysemy"],"note":"旧义","updated_at":1771000000011},
+    "paper::ordering": {"uid":"paper::ordering","tags":["distractor"],"note":"𐐀","updated_at":1771000000012},
+    "paper::preserve": {"uid":"paper::preserve","tags":["careless"],"note":"保留🙂","updated_at":1771000000013},
+    "paper::remove-keep": {"uid":"paper::remove-keep","tags":[],"note":"","updated_at":1771000000014,"deleted":true}
+  },
+  "remote": {
+    "paper::equal-delete": {"uid":"paper::equal-delete","tags":[],"note":"","updated_at":1771000000010,"deleted":true},
+    "paper::later": {"uid":"paper::later","tags":["syntax","distractor","careless"],"note":"重新定位","updated_at":1771000000029},
+    "paper::ordering": {"uid":"paper::ordering","tags":["distractor"],"note":"","updated_at":1771000000012},
+    "paper::new": {"uid":"paper::new","tags":["listening"],"note":"弱读","updated_at":1771000000014},
+    "paper::remove-keep": {"uid":"paper::remove-keep","tags":["syntax"],"note":"不能复活","updated_at":1771000000001}
+  },
+  "winners": {
+    "paper::equal-delete": "remote",
+    "paper::later": "remote",
+    "paper::ordering": "remote",
+    "paper::preserve": "local",
+    "paper::new": "remote",
+    "paper::remove-keep": "local"
+  }
+}

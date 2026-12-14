@@ -6,6 +6,7 @@ on:
     paths:
       - 'web/**'
       - 'scripts/check-*.cjs'
+      - 'scripts/fixtures/v41-mistake-tags.json'
       - '.github/workflows/web-preview.yml'
   workflow_dispatch:
 
@@ -37,7 +38,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
       - name: Run vocabulary regression tests
-        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs
+        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs
 
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
@@ -50,7 +51,9 @@ jobs:
           node scripts/check-vocab-browser.cjs
 
       - name: Check responsive themes, focus and text contrast
-        run: node scripts/check-responsive-browser.cjs
+        run: |
+          node scripts/check-responsive-browser.cjs
+          node scripts/check-reading-browser.cjs
 
       - name: Build static preview without publishing
         env:
