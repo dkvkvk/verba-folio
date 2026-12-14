@@ -17,7 +17,7 @@ on:
       - "scripts/check-reading*.cjs"
       - "scripts/check-collocations-asset.cjs"
       - "scripts/check-v41-sync.cjs"
-      - "scripts/fixtures/v41-mistake-tags.json"
+      - "scripts/fixtures/v41-mistake-tags*.json"
       - "scripts/build-web-content.py"
       - "scripts/publish-listening-tracks.py"
       - "scripts/check-listening-publish.py"

@@ -34,3 +34,9 @@ test("v4.1 mistake tags round-trip the same authenticated AES-GCM envelope", asy
   assert.deepEqual(canonical(back.web_records.mistakeTags),canonical(expected));
   await assert.rejects(VerbaSync.parseBackupAsync(json,v.passphrase+"-wrong"));
 });
+
+test("v4.1 native-compatible canonical encryption vector authenticates and preserves UTF-8 notes", async () => {
+  const fixture = require("./fixtures/v41-mistake-tags-encrypted.json");
+  const result = await VerbaSync.parseBackupAsync(JSON.stringify(fixture), v.passphrase);
+  assert.deepEqual(canonical(result.web_records.mistakeTags), canonical(v.remote));
+});

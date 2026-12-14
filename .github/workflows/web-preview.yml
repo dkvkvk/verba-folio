@@ -6,7 +6,7 @@ on:
     paths:
       - 'web/**'
       - 'scripts/check-*.cjs'
-      - 'scripts/fixtures/v41-mistake-tags.json'
+      - 'scripts/fixtures/v41-mistake-tags*.json'
       - '.github/workflows/web-preview.yml'
   workflow_dispatch:
 
