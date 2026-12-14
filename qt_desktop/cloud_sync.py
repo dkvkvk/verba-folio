@@ -746,6 +746,11 @@ def normalize_web_records(raw=None, *, strict=False):
         and row.get("exam") in ("cet4", "cet6", "kaoyan") and stamp(row.get("submitted_at")) and stamp(row.get("updated_at"))
         and all(stamp(n) and n <= (100 if row["exam"] == "kaoyan" else 710)
                 for n in (row.get("objective"), row.get("total", 0)))
+        and type(row.get("resumed", False)) is bool
+        and ("used" not in row or isinstance(row["used"], list) and len(row["used"]) <= 3
+             and all(type(n) is int and 0 <= n <= 10800 for n in row["used"]))
+        and all(k not in row or isinstance(row[k], dict) and all(identifier(uid) and isinstance(text, str)
+                for uid, text in row[k].items()) for k in ("answers", "drafts"))
         and all(k not in row or (isinstance(row[k], list) and len(row[k]) == 5
                 and all(type(n) is int and 0 <= n <= 3 for n in row[k])) for k in ("writing", "translation")),
         "bookmarks": lambda row: target(row) and stamp(row.get("updated_at", 0)),
@@ -823,8 +828,15 @@ def merge_web_records(left, right):
         if field == "examSims":
             sims = {}
             def rank(row):
-                stable = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-                return row["updated_at"], row.get("total", -1), row["objective"], stable.encode("utf-16-be", "surrogatepass")
+                def canonical(value):
+                    if isinstance(value, dict):
+                        return {k: canonical(value[k]) for k in sorted(value, key=lambda s: s.encode("utf-16-be", "surrogatepass"))}
+                    if isinstance(value, list):
+                        return [canonical(v) for v in value]
+                    return int(value) if isinstance(value, float) and value.is_integer() else value
+                stable = json.dumps(canonical(row), separators=(",", ":"), ensure_ascii=False)
+                return (row["updated_at"], row.get("total", -1), row["objective"], row["submitted_at"],
+                        stable.encode("utf-16-be", "surrogatepass"))
             for row in left[field] + right[field]:
                 key = row["id"].encode("utf-16-be", "surrogatepass")
                 if key not in sims or rank(row) > rank(sims[key]):

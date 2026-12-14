@@ -18,11 +18,12 @@
       state.webRecords.mastery = sync.mergeMastery(state.webRecords.mastery, [{ uid, resolved, updated_at }]);
     }
 
-    function recordAnswer(row, chosen, roundFinished = false) {
+    function recordAnswer(row, chosen, roundFinished = false, simulation = "") {
       state.webRecords.attempts.push({ uid: row.uid, paper_key: row.paper_key, q_no: row.q_no,
         ...(row.section_id ? { section_id: row.section_id } : {}),
         chosen, answer: row.answer, is_correct: Number(chosen === row.answer), submitted_at: Date.now() / 1000,
-        ...(roundFinished && chosen ? { round_finished: true } : {}) });
+        ...(simulation ? { sim_id:simulation } : {}),
+        ...(roundFinished && (chosen || simulation) ? { round_finished: true } : {}) });
       const explicit = state.webRecords.mastery.find((entry) => entry.uid === row.uid);
       const resolved = explicit?.resolved ?? state.snapshot.study?.wrong_book?.find((entry) => entry.uid === row.uid)?.resolved;
       if (chosen !== row.answer && resolved) {

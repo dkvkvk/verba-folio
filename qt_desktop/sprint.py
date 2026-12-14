@@ -45,7 +45,7 @@ def wrong_rows(native, records, sessions=()):
             for uid in unpack(session.get("answers_json")):
                 last[uid] = max(last[uid], stamp)
     for row in records["attempts"]:
-        if not row.get("chosen"):
+        if not row.get("chosen") and not row.get("sim_id"):
             continue
         uid = row["uid"]
         last[uid] = max(last[uid], timestamp(row.get("submitted_at")))

@@ -25,7 +25,7 @@ object Review {
         val explicit = records.rows("mastery").associateBy { it.str("uid") }
         val desktop = archive.obj("snapshot").obj("study").rows("wrong_book").associateBy { it.str("uid") }
         val mistakes = records.rows("attempts").filter {
-            it.str("chosen").isNotBlank() && if (it.containsKey("is_correct")) !it.on("is_correct")
+            (it.str("chosen").isNotBlank() || it.str("sim_id").isNotBlank()) && if (it.containsKey("is_correct")) !it.on("is_correct")
             else it.str("chosen") != it.str("answer")
         }.groupBy { it.str("uid") }
         return (mistakes.keys + desktop.keys).filter(String::isNotBlank).map { uid ->

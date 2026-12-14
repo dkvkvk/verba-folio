@@ -96,7 +96,12 @@
     return {
       examSims: list("examSims", row => id(row.id) && id(row.paper_key) &&
         ["cet4", "cet6", "kaoyan"].includes(row.exam) && stamp(row.submitted_at) && stamp(row.updated_at) &&
-        [row.objective, row.total ?? 0].every(n => Number.isFinite(n) && n >= 0 && n <= (row.exam === "kaoyan" ? 100 : 710)) &&
+        [row.objective, "total" in row ? row.total : 0].every(n => Number.isFinite(n) && n >= 0 && n <= (row.exam === "kaoyan" ? 100 : 710)) &&
+        (!("resumed" in row) || typeof row.resumed === "boolean") &&
+        (!("used" in row) || Array.isArray(row.used) && row.used.length <= 3 &&
+          row.used.every(n => Number.isInteger(n) && n >= 0 && n <= 10800)) &&
+        ["answers", "drafts"].every(k => !(k in row) || core.isObject(row[k]) &&
+          Object.entries(row[k]).every(([uid,text]) => id(uid) && typeof text === "string")) &&
         ["writing", "translation"].every(k => !(k in row) || (Array.isArray(row[k]) && row[k].length === 5 &&
           row[k].every(n => Number.isInteger(n) && n >= 0 && n <= 3)))),
       videoLinks: window.VerbaVideo.merge(rec.videoLinks === undefined ? [] : rec.videoLinks, strict),
@@ -134,7 +139,7 @@
   function mergeSims(rows) {
     const byId = new Map();
     function wins(a, b) {
-      for (const field of ["updated_at", "total", "objective"]) {
+      for (const field of ["updated_at", "total", "objective", "submitted_at"]) {
         if ((a[field] ?? -1) !== (b[field] ?? -1)) return (a[field] ?? -1) > (b[field] ?? -1);
       }
       return JSON.stringify(stableRecord(a)) > JSON.stringify(stableRecord(b));
@@ -277,6 +282,9 @@
     const remoteRecords = remotePayload.web_records;
     if (fromCloud && core.isObject(remoteRecords) && Object.hasOwn(remoteRecords, "highlights")) {
       normalizeWebRecords({ highlights: remoteRecords.highlights }, true);
+    }
+    if (fromCloud && core.isObject(remoteRecords) && Object.hasOwn(remoteRecords, "examSims")) {
+      normalizeWebRecords({ examSims: remoteRecords.examSims }, true);
     }
     const bWeb = normalizeWebRecords(remoteRecords);
     const progress = skills.merge(aSnap.vocab_study, bSnap.vocab_study);

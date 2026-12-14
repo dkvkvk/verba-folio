@@ -102,7 +102,7 @@
       if (!report) {
         const {phase, since, played, ...result} = s;
         report = {...result, objective: K.objective(paper,s.answers), submitted_at:stamp, updated_at:stamp};
-        for (const q of paper.questions) env.recordAnswer({...q,paper_key:paper.paper_key},s.answers[q.uid] || "",true);
+        for (const q of paper.questions) env.recordAnswer({...q,paper_key:paper.paper_key},s.answers[q.uid] || "",true,s.id);
         records.examSims.push(report);
       }
       try {

@@ -96,3 +96,26 @@ test("examSims deterministic LWW, legacy import and AES-GCM roundtrip", async ()
   const back = await sync.decryptPayload(encrypted,"test-exam-2026");
   assert.deepEqual(sync.parseBackup(JSON.stringify(back)).web_records.examSims,stored.web_records.examSims);
 });
+
+test("cross-platform examSims vector keeps the entire winning revision and tagged card",async () => {
+  const fixture = require("../android_native/app/src/test/resources/exam-sync-vector.json");
+  const {payload, passphrase} = fixture;
+  const wire = fixture.envelope || await sync.encryptPayload(payload,passphrase);
+  if (!fixture.envelope) console.log("EXAM_VECTOR="+JSON.stringify(wire));
+  const archive = sync.parseBackup(JSON.stringify(await sync.decryptPayload(wire,passphrase)));
+  assert.deepEqual(archive,payload);
+  const row = archive.web_records.examSims[0];
+  assert.equal(K.total(row),row.total);
+  const losing = {...row, writing:[2,3,3,2,3], translation:[3,2,2,3,2], drafts:{"cet4-2025-12-1:writing:1":"A"}};
+  const incoming = sync.buildPayload({vocabulary:[],study:null},{examSims:[losing]},"");
+  const merge = (x,y) => sync.mergeState(x.snapshot,x.web_records,y);
+  const result = merge(archive,incoming);
+  assert.deepEqual(result,merge(incoming,archive));
+  assert.deepEqual(result.web_records.examSims,[row]);
+  assert.deepEqual(result.snapshot.vocabulary[0].tags,["高频未掌握"]);
+  assert.ok(!("examSims" in sync.buildPayload({vocabulary:[],study:null},{},"").web_records));
+  for (const patch of [{used:["30"]},{writing:[4,3,3,3,3]},{total:null},{answers:[]},{drafts:{x:2}},{resumed:"false"}]) {
+    const broken = {...archive,web_records:{examSims:[{...row,...patch}]}};
+    assert.throws(()=>sync.parseBackup(JSON.stringify(broken)),/examSims/);
+  }
+});

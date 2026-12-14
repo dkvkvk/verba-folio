@@ -117,7 +117,7 @@ class LearningStore(context: Context) : java.io.Closeable {
                 put("uid", q.uid); put("paper_key", paper.header.key); put("q_no", q.number)
                 put("section_id", part.id); put("chosen", chosen); put("answer", q.answer)
                 put("is_correct", if (right) 1 else 0); put("stem", q.stem.take(200))
-                put("submitted_at", now); put("round_finished", true)
+                put("submitted_at", now); put("round_finished", true); put("sim_id", result.str("id"))
             }
             if (!right) mastery[q.uid] = buildJsonObject {
                 put("uid", q.uid); put("resolved", false)

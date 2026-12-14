@@ -265,7 +265,7 @@ class ExamRoom(QDialog):
                     choice = result["answers"].get(uid, "")
                     right = choice == q["answer"]
                     attempts.append(dict(uid=uid, paper_key=result["paper_key"], q_no=q["q_no"], chosen=choice,
-                                         answer=q["answer"], is_correct=int(right), submitted_at=now, round_finished=True))
+                                         answer=q["answer"], is_correct=int(right), sim_id=result["id"], submitted_at=now, round_finished=True))
                     if not right:
                         mastery.append(dict(uid=uid, resolved=False, updated_at=now))
                 write_json(web_records_path(self.app), merge_web_records(current, dict(examSims=[result], attempts=attempts, mastery=mastery)))

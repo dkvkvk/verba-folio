@@ -1,0 +1,68 @@
+{
+  "passphrase": "exam-test-only",
+  "payload": {
+    "format": "verba-folio-sync-1",
+    "snapshot": {
+      "format": "cet-lan-snapshot-1",
+      "study": null,
+      "vocabulary": [
+        {
+          "term": "work",
+          "meaning": "工作",
+          "tags": [
+            "高频未掌握"
+          ],
+          "stage": 1,
+          "due": 1797000000,
+          "updated_at": 1797000000,
+          "contexts": [
+            {
+              "paper_key": "cet4-2025-12-1",
+              "uid": "cet4-2025-12-1:freq:work",
+              "sentence": "The work is done."
+            }
+          ]
+        }
+      ]
+    },
+    "web_records": {
+      "examSims": [
+        {
+          "id": "sim-1",
+          "exam": "cet4",
+          "paper_key": "cet4-2025-12-1",
+          "submitted_at": 1797000000.5,
+          "updated_at": 1797000001.5,
+          "objective": 24.85,
+          "resumed": true,
+          "used": [
+            1723,
+            1500,
+            4052
+          ],
+          "answers": {
+            "cet4-2025-12-1:listening:1": "B"
+          },
+          "drafts": {
+            "cet4-2025-12-1:writing:1": "I write every day.\n记录 ✍️"
+          },
+          "writing": [
+            3,
+            2,
+            3,
+            2,
+            3
+          ],
+          "translation": [
+            2,
+            3,
+            2,
+            3,
+            2
+          ],
+          "total": 202.35
+        }
+      ]
+    }
+  }
+}

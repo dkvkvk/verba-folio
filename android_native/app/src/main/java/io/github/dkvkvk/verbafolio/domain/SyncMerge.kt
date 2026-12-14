@@ -224,6 +224,15 @@ object SyncMerge {
             row.str("exam") in setOf("cet4", "cet6", "kaoyan") &&
             number("submitted_at", 4102444800.0) && number("updated_at", 4102444800.0) &&
             number("objective", cap) && ("total" !in row || number("total", cap)) &&
+            ("resumed" !in row || (row["resumed"] as? JsonPrimitive)?.let { !it.isString && it.booleanOrNull != null } == true) &&
+            ("used" !in row || row["used"] is JsonArray && row.items("used").size <= 3 && row.items("used").all {
+                it is JsonPrimitive && !it.isString && it.intOrNull in 0..10800
+            }) &&
+            listOf("answers", "drafts").all { key ->
+                key !in row || row[key] is JsonObject && row.obj(key).all { (uid, text) ->
+                    uid.length in 1..300 && text is JsonPrimitive && text.isString
+                }
+            } &&
             listOf("writing", "translation").all { key ->
                 key !in row || (row.items(key).size == 5 && row.items(key).all {
                     it is JsonPrimitive && !it.isString && it.intOrNull in 0..3
@@ -275,7 +284,7 @@ object SyncMerge {
                     }) { previous, next ->
                         when (field) {
                             "examSims" -> tupleWinner(previous, next) { row ->
-                                listOf(row["updated_at"], row["total"], row["objective"], stable(row))
+                                listOf(row["updated_at"], row["total"], row["objective"], row["submitted_at"], stable(row))
                             }
                             "mastery" -> newer(previous, next, "updated_at", "resolved")
                             "highlights" -> newer(previous, next, "updated_at", "deleted", "target", "start", "end", "text", "color", "note")
