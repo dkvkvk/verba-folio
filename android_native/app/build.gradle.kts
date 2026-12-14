@@ -22,9 +22,9 @@ android {
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep repeated CI builds of the same version installable in order.
-        versionCode = 40000 + providers.environmentVariable("VERBA_ANDROID_BUILD_NUMBER")
+        versionCode = 40100 + providers.environmentVariable("VERBA_ANDROID_BUILD_NUMBER")
             .map { it.toInt() }.getOrElse(0)
-        versionName = "4.0.0"
+        versionName = "4.1.0"
     }
     buildTypes.getByName("release") {
         ndk.abiFilters += "arm64-v8a"

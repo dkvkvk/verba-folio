@@ -11,7 +11,7 @@
   const { SYNC_FORMAT, LAN_FORMAT, ENCRYPTED_FORMAT, MAX_BACKUP_BYTES,
     encryptPayload, decryptPayload } = window.VerbaSyncEnvelope;
   const { NATIVE_TABLES, normalizeSnapshot, normalizeWebRecords, wordContexts, ...merge } = window.VerbaSyncMerge;
-  const VERSION = "4.0.0";
+  const VERSION = "4.1.0";
   const providers = window.VerbaSyncProviders;
   const skills = window.VerbaVocabStudy;
   const core = window.VerbaVocabCore;

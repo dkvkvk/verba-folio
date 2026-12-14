@@ -1,4 +1,4 @@
-# 素笺研习 · Android 原生版 4.0.0
+# 素笺研习 · Android 原生版 4.1.0
 
 应用 ID 为 `io.github.dkvkvk.verbafolio`。支持 Android 8.0（API 26）及以上，目标 API 35。界面由 Kotlin、Jetpack Compose、Material 3 和 Material 3 Adaptive 构建。阅读划词使用 Android 原生文本选择控件。
 

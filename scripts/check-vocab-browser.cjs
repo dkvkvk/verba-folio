@@ -1461,7 +1461,7 @@ async function checkVersion32(browser, base, site, viewport, useMobile) {
       await find("#cloud-status-line").filter({ hasText: "双向互通完成" }).waitFor();
       const target = mode === "webdav" ? path + "verba-folio-sync.json" : path;
       const uploaded = site.syncFiles.get(target).data;
-      assert.equal(uploaded.version, "4.0.0");
+      assert.equal(uploaded.version, "4.1.0");
       assert.doesNotMatch(JSON.stringify(uploaded), /dav-password|gitee-secret|http-secret/);
 
       await nav("书斋设置");
