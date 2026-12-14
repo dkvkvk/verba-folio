@@ -123,6 +123,70 @@ class OfflineTest {
         }
     }
 
+    @Test fun verifiedResumeSurvivesFailedAtomicMove() = checkBlockedMove(resume = true)
+
+    @Test fun verifiedRestartSurvivesFailedAtomicMove() = checkBlockedMove(resume = false)
+
+    private fun checkBlockedMove(resume: Boolean) {
+        MockWebServer().use { server ->
+            server.start()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/file")).build())
+            }.build()
+            val assets = Assets(context, client)
+            // A non-empty directory blocks the local rename even under a privileged test user.
+            val target = File(context.cacheDir, "blocked.bin").apply { mkdirs() }
+            val sentinel = File(target, "keep").also { it.writeText("unchanged") }
+            val part = File(target.path + ".part").also { it.writeText("ab") }
+            val restart = File(target.path + ".restart")
+            val hash = Assets.sha256(File(context.cacheDir, "whole.bin").also { it.writeText("abcd") })
+            val urls = listOf("https://one.example/file", "https://two.example/file")
+            server.enqueue(if (resume) MockResponse().setResponseCode(206)
+                .addHeader("Content-Range", "bytes 2-3/4").setBody("cd") else MockResponse().setBody("abcd"))
+            server.enqueue(MockResponse().setResponseCode(503))
+            val error = assertThrows(IllegalStateException::class.java) {
+                assets.download(target, urls, 4, hash) {}
+            }
+            assertEquals(1, server.requestCount)
+            assertEquals("bytes=2-", server.takeRequest().getHeader("Range"))
+            assertEquals("unchanged", sentinel.readText())
+            assertEquals("abcd", (if (resume) part else restart).readText())
+            if (!resume) assertEquals("ab", part.readText())
+            assertEquals(4L, assets.pendingBytes(target, 4))
+            assertFalse(AssetWorker.shouldRetry(error, 0))
+
+            assertTrue(sentinel.delete())
+            assertTrue(target.delete())
+            // A new instance with no mirrors must re-verify and publish the staged bytes offline.
+            assertEquals("abcd", Assets(context).download(target, emptyList(), 4, hash) {}.readText())
+            assertFalse(part.exists())
+            assertFalse(restart.exists())
+        }
+    }
+
+    @Test fun verifiedAudioBlockedOnDiskNeedsNoNetworkRetry() {
+        val sample = File(tooling, "cet4-2025-12-set1.m4a")
+        assumeTrue(sample.isFile)
+        val assets = Assets(context)
+        val track = assets.manifest.tracks.values.single { it.filename == sample.name }
+        val target = assets.audioFile(track).apply { mkdirs() }
+        val sentinel = File(target, "keep").also { it.writeText("unchanged") }
+        val staged = sample.copyTo(File(target.path + ".restart"))
+        fun runWorker() = runBlocking {
+            TestListenableWorkerBuilder<AssetWorker>(context)
+                .setInputData(workDataOf("asset" to track.filename, "title" to "测试听力")).build().doWork()
+        }
+        val result = runWorker()
+        assertTrue(result is ListenableWorker.Result.Failure)
+        assertTrue(result.outputData.getString("message").orEmpty().contains("本机"))
+        assertEquals(track.sha256, Assets.sha256(staged))
+        assertTrue(sentinel.delete())
+        assertTrue(target.delete())
+        assertEquals(ListenableWorker.Result.success(), runWorker())
+        assertEquals(target, assets.verifiedAudio(track))
+        assertFalse(staged.exists())
+    }
+
     @Test fun recoverVerifiedReplacementAfterProcessDeathWithoutNetwork() {
         val target = File(context.cacheDir, "killed.bin")
         val part = File(target.path + ".part").also { it.writeText("ab") }

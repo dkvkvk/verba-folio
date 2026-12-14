@@ -175,7 +175,8 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     companion object {
         internal fun shouldRetry(error: Throwable, attempts: Int) =
-            attempts < 2 && !OfflineStorage.isFull(error) && (error is java.io.IOException || error.cause is java.io.IOException)
+            attempts < 2 && error !is OfflinePublishException && !OfflineStorage.isFull(error) &&
+                (error is java.io.IOException || error.cause is java.io.IOException)
 
         private val slots = Semaphore(2)
         private const val FINISHED_NOTICE = 734120

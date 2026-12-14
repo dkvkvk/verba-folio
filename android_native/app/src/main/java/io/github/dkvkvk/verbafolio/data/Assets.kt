@@ -220,18 +220,28 @@ class Assets(
     internal fun download(file: File, urls: List<String>, size: Long, hash: String, progress: (Float) -> Unit): File {
         val part = File(file.path + ".part")
         val restart = File(file.path + ".restart")
-        // A process kill can leave a completed replacement before its atomic move.
+        fun publish(verified: File): File {
+            if (verified != file) {
+                try {
+                    move(verified, file)
+                } catch (error: java.io.IOException) {
+                    throw OfflinePublishException(error)
+                }
+            }
+            part.delete()
+            restart.delete()
+            return file
+        }
+        // A process kill or a failed rename may leave a complete, recoverable download.
         for (candidate in listOf(file, part, restart)) {
             if (candidate.isFile && candidate.length() == size && sha256(candidate) == hash) {
-                if (candidate != file) move(candidate, file)
-                part.delete()
-                restart.delete()
-                return file
+                return publish(candidate)
             }
         }
         if (part.length() >= size) part.delete()
         restart.delete()
         var failure: Exception? = null
+        var verified: File? = null
         for (url in urls) {
             try {
                 Sources.https(url)
@@ -260,9 +270,8 @@ class Assets(
                 }
                 if (received.length() == size) {
                     if (sha256(received) == hash) {
-                        move(received, file)
-                        part.delete()
-                        return file
+                        verified = received
+                        break
                     }
                     received.delete()
                     failure = java.io.IOException("文件校验未通过。")
@@ -273,10 +282,11 @@ class Assets(
                 if (OfflineStorage.isFull(error)) throw error
                 failure = error
             } finally {
-                restart.delete()
+                if (verified == null) restart.delete()
             }
         }
-        throw IllegalStateException("下载未完成，可重试或选择本地素材。", failure)
+        // A local rename failure must not trigger another mirror or discard verified bytes.
+        return publish(verified ?: throw IllegalStateException("下载未完成，可重试或选择本地素材。", failure))
     }
     companion object {
         const val BANK_NAME = "cet-question-bank-v1.5.0.zip"
