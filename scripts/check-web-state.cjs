@@ -119,7 +119,9 @@ test("all checked-in static assets are listed in the offline shell", () => {
   const assets = readdirSync(web).filter((file) => /\.(html|js|css|json|svg|png|webmanifest)$/.test(file) && file !== "sw.js");
   assert.doesNotMatch(list, /video-guides\.json/);
   assert.match(worker, /url\.href === urlFor\("video-guides\.json"\)/);
-  for (const file of assets.filter(file => file !== "video-guides.json"))
+  assert.doesNotMatch(list, /exam-freq\.json/);
+  assert.match(worker, /url\.href === urlFor\("exam-freq\.json"\)/);
+  for (const file of assets.filter(file => !["video-guides.json","exam-freq.json"].includes(file)))
     assert.ok(list.includes(JSON.stringify(file)), `cache list omits ${file}`);
   assert.doesNotMatch(list, /content\//);
 });
