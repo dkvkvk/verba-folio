@@ -266,6 +266,8 @@
   }
   .workbench-passage-card[data-passage-section] { display: flex; flex-direction: column; }
   .workbench-passage-text { min-height: 4rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  /* Estimated offscreen heights shift the bottom of this independently scrolling pane. */
+  .workbench-paired .question-box { content-visibility: visible; }
   .workbench-paired .workbench-questions { max-height: var(--workbench-pane-height); overflow-y: auto; scrollbar-gutter: stable; }
 }
 @media (max-width: 959px) {
