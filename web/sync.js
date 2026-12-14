@@ -116,7 +116,7 @@
       updated_at: Math.floor(Date.now() / 1000),
       client: "web",
       user: userLogin || "",
-      version: "3.10.0",
+      version: "4.0.0",
       snapshot: normalizeSnapshot(snapshot),
       web_records: records,
     };
