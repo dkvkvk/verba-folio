@@ -2006,8 +2006,11 @@ async function checkDirectAssets(browser, base) {
       await page.locator("[data-audio-cache]").click();
       await page.locator("[data-audio-cache]").filter({ hasText: "已离线缓存" }).waitFor();
     }
-    await page.locator(".option-btn").first().click();
-    assert.match(await page.locator(".question-box").first().innerText(), /已作答/);
+    const firstQuestion = page.locator(".question-box").first();
+    await firstQuestion.locator('.option-btn[data-letter="A"]').click();
+    // Rebuilt cards use content-visibility: auto. The new DOM can have empty innerText until paint.
+    await page.waitForFunction(() => document.querySelector(".question-box")?.innerText.includes("已作答：A"));
+    assert.match(await firstQuestion.innerText(), /已作答：A \/ 答案 [A-Z]/);
     assert.deepEqual(requestedPapers, ["/content/papers/" + reading.paper_key + ".json"]);
 
     await page.locator("#paper-picker").selectOption(illustrated.paper.paper_key);
