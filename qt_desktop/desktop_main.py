@@ -91,6 +91,7 @@ class Papers(QWidget):
         self.local_archive = button("选择本地素材包", self.window.choose_archive)
         gate_body.addLayout(toolbar(self.download, self.local_archive, button("导入 ESQ", self.window.choose_esq),
                                     button("导入试卷 JSON / TXT", self.window.choose_json_paper), None))
+        gate_body.addLayout(toolbar(button("快速导入英文短文", window.choose_article), None))
         body.addWidget(self.gate)
 
         self.library, sheet = box("Flat", 0, 12)
@@ -112,6 +113,7 @@ class Papers(QWidget):
         self.hits.setWordWrap(False)
         self.passage = button("随机篇目", self.open_passage, "Primary")
         self.import_menu = menu_button("导入试卷", (("导入 ESQ 题库", window.choose_esq), ("导入试卷 JSON / TXT", window.choose_json_paper),
+                                                    ("快速导入英文短文", window.choose_article),
                                                     ("选择本地素材包", window.choose_archive)))
         filters = toolbar(self.year, self.variant, self.progress_filter, self.search, self.passage, self.import_menu)
         filters.setStretch(3, 1)
@@ -231,6 +233,8 @@ class Papers(QWidget):
             month = int(row.get("month") or 0)
             date = f"{row['year']}.{month:02d}" if month else str(row["year"])
             cached = "已缓存" if self.window.content.audio_path(row.get("audio_path")) else "未缓存"
+            if self.is_article(row):
+                date, cached, progress = "精读", "本地", "免作答"
             records.append((paper_title(row), date, cached, progress, "", ""))
         self.table.setRowCount(0)
         set_rows(self.table, records)
@@ -239,12 +243,12 @@ class Papers(QWidget):
         self.row_actions = []
         for index, row in enumerate(self.visible_rows):
             state, _ = self.state(row)
-            action = button("继续练习" if state == "in_progress" else "开始练习",
+            action = button("开始精读" if self.is_article(row) else "继续练习" if state == "in_progress" else "开始练习",
                             lambda selected=row: self.open_selected(False, selected), "Quiet")
             action.setAccessibleName(f"{action.text()} · {paper_title(row)}")
             self.row_actions.append(action)
             self.table.setCellWidget(index, 4, action)
-            if not self.listening:
+            if not self.listening and not self.is_article(row):
                 can_listen = self.window.content.audio_available(row.get("audio_path"))
                 restarting = (lambda selected=row: self.open_selected(True, selected)) if state != "not_started" else None
                 more = menu_button("更多", (("全真模考", lambda selected=row: self.open_full(selected)),
@@ -308,8 +312,15 @@ class Papers(QWidget):
                 return
         self.window.practice(response["session_id"])
 
+    @staticmethod
+    def is_article(row):
+        return (row["paper_key"].startswith("custom-") and not row.get("question_counts")
+                and (row.get("custom_bank") or "").startswith("精读短文 · "))
+
     @safe
     def open_selected(self, restart, row):
+        if self.is_article(row):
+            return self.window.open_article(row["paper_key"])
         if self.listening:
             self.open_audio(row)
             return
@@ -1449,6 +1460,8 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "素笺研习", str(error))
 
     def open_context(self, context):
+        if context.get("uid") == context.get("paper_key", "") + ":reader":
+            return self.open_article(context["paper_key"])
         if not self.require_bank():
             return
         from ui import material_for
@@ -1810,7 +1823,39 @@ class Window(QMainWindow):
         if not filename:
             return
         package = JsonPaperPackage.read(filename, level=self.exam if self.exam != "esq" else "cet6")
-        self.run_esq_job(lambda progress, stop: self.api.import_esq(package, stop), self.finish_esq)
+        self.install_custom(package)
+
+    @safe
+    def choose_article(self):
+        if self.job or self.esq_job:
+            raise ValueError("请等待当前题库任务结束。")
+        from reading_widgets import ImportArticle
+        dialog = ImportArticle(self, self.exam if self.exam != "esq" else "cet4")
+        if dialog.exec():
+            self.install_custom(JsonPaperPackage.from_data(dialog.data))
+        dialog.deleteLater()
+
+    def install_custom(self, package):
+        def done(result):
+            self.finish_esq(result)
+            if package.article_key:
+                self.open_article(package.article_key)
+        self.run_esq_job(lambda progress, stop: self.api.import_esq(package, stop), done)
+
+    @safe
+    def open_article(self, key):
+        from reading_widgets import ArticleReader
+        from study_tools import normalize_paper
+        payload = self.api.request(f"papers/{key}")
+        article = payload["sections"].get("reading1", {}).get("main", {}).get("content", {}).get("article")
+        if not article or payload["questions"]:
+            raise ValueError("本机没有这篇精读短文，请先导入原始短文 JSON。")
+        data = normalize_paper(article)
+        if data["paper_key"] != key or not data.get("reading_only"):
+            raise ValueError("短文标识不一致。")
+        dialog = ArticleReader(self, data)
+        dialog.exec()
+        dialog.deleteLater()
 
     def run_esq_job(self, work, done):
         job = self.esq_job = Job(work)

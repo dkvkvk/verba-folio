@@ -143,14 +143,20 @@ def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=
 
     groups = {}
     if "wrong" in modules:
-        rows = []
+        rows, included = [], []
         for q in wrong:
             if q.get("resolved") or not matches(q) or not recent(q["last_review"]):
                 continue
+            included.append(q.get("uid"))
             rows.append([f"{q['paper_key']} · {q['q_no']}", q.get("stem"),
                          *(f"{k}. {v}" for k, v in q["choices"]),
                          *(["答案 "+str(q.get("answer") or ""), q.get("analysis_text")] if solutions else ["我的选择 ______"])])
         groups["待攻克错题"] = rows
+        if solutions:
+            from reading_core import cause_stats
+            tips = cause_stats(records, included)[2]
+            if tips:
+                groups["防坑重点 Top 3"] = [[tip] for tip in tips]
     if "highlights" in modules:
         colors = {"green": "绿", "yellow": "黄", "blue": "蓝"}
         groups["长难句与札记"] = [[colors[h["color"]]+" · "+h["paper_key"], h["text"], h["note"] if solutions else "札记 ______"]

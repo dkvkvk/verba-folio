@@ -80,7 +80,7 @@ class WordBook:
                         if not card.get(field) and row.get(field):
                             card[field] = row[field]
 
-    def merge(self, rows, save=True, synchronize=False):
+    def merge(self, rows, save=True, synchronize=False, *, add_tags=False):
         fresh = dict(self.items)
 
         def rank(word):
@@ -118,6 +118,9 @@ class WordBook:
             new_wins = not prior or (synchronize and rank(entry) > rank(prior))
             winning, other = (entry, prior) if new_wins else (prior, entry)
             merged = dict(winning, **merge_card_mistakes(prior, entry))
+            if add_tags and prior and not synchronize:
+                merged["tags"] = normalize_tags([*prior.get("tags", []), *entry["tags"]], strict=True)
+                merged["updated_at"] = max(time.time(), prior.get("updated_at", 0) + .001)
             if synchronize and ("tags" in prior or "tags" in entry):
                 tagged = max((prior, entry), key=lambda word: (word.get("updated_at", 0), tag_rank(word.get("tags"))))
                 merged["tags"] = normalize_tags(tagged.get("tags"))
@@ -254,7 +257,10 @@ class VocabularyPage(QWidget):
         self.zen_ambient = button("专注白噪音", style="Quiet")
         self.zen_focus.hide()
         self.zen_ambient.hide()
-        panel.addLayout(toolbar(label("拾词温故", "Title"), None, button("真题高频词", self.open_frequency), self.zen_focus, self.zen_ambient, self.zen_button))
+        self.block_deck = menu_button("熟词僻义与搭配", (("闪卡速刷", lambda: self.open_blocks("quick-flash")),
+                                                    ("释义测验", lambda: self.open_blocks("meaning"))))
+        panel.addLayout(toolbar(label("拾词温故", "Title"), None, self.block_deck, button("真题高频词", self.open_frequency),
+                                self.zen_focus, self.zen_ambient, self.zen_button))
         self.mode = ChoiceBox()
         for key, name in (("due", "到期复习"), ("all", "全部词卡"), ("new", "未掌握")):
             self.mode.addItem(name, key)
@@ -1025,6 +1031,21 @@ class VocabularyPage(QWidget):
                 self.activate_book(info, words)
         finally:
             dialog.deleteLater()
+
+    def open_blocks(self, mode):
+        from reading_core import blocks, KIND_LABEL
+        from vocab_dicts import local_book_id
+        rows = [dict(term=r["expr"], meaning=r["examMeaning"], tags=[KIND_LABEL[r["kind"]]]) for r in blocks()]
+        if not rows:
+            QMessageBox.warning(self, "熟词僻义与搭配", "离线词块库缺失，请检查安装文件。")
+            return
+        book_id = local_book_id(rows)
+        words = dictionary_words(rows, book_id)
+        info = dict(id=book_id, name="熟词僻义与搭配", length=len(words), category="本地词书")
+        if (self.attempt(lambda: write_json(self.cache.path(book_id), words))
+                and self.attempt(lambda: self.study.register_local(info))):
+            self.set_mode(mode)
+            self.activate_book(info, words)
 
     def open_frequency(self):
         from exam_tools import FrequencyDialog

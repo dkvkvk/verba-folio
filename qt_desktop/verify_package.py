@@ -114,6 +114,8 @@ def verify(application, output):
     output.mkdir(parents=True, exist_ok=True)
     verify_ai_transport()
     # Check the frozen application's assets and bundled native print plugin, too.
+    from reading_core import blocks
+    assert len(blocks()) >= 400, "Missing or incomplete offline collocation deck"
     from exam_kit import concordance
     from exam_tools import write_pdf
     assert all(len(concordance()[exam]) == 1500 for exam in ("cet4", "cet6", "kaoyan"))

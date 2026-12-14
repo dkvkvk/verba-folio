@@ -380,7 +380,9 @@ def show_report(window, record, rows=None):
             body.addWidget(label(f"{q['q_no']}. {q.get('stem') or ''}", "RowTitle"))
             body.addWidget(label("\n".join(f"{k}. {v}" for k,v in q["choices"])))
             body.addWidget(label(f"所选 {choice or '未答'} · 答案 {q['answer']}\n{q.get('analysis_text') or ''}"))
-            body.addWidget(video_button(dialog, window, lambda item=q: item))
+            from reading_widgets import cause_button
+            body.addLayout(toolbar(video_button(dialog, window, lambda item=q: item),
+                                   cause_button(dialog, window, q["uid"]), None))
     body.addStretch(1)
     layout.addWidget(button("完成复盘", dialog.accept))
     dialog.exec()

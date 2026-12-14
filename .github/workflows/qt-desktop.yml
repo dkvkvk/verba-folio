@@ -9,6 +9,8 @@ on:
       - 'frontend/src/*ListeningCues.json'
       - 'web/dicts-catalog.json'
       - 'web/video-guides.json'
+      - 'web/collocations.json'
+      - 'scripts/fixtures/v41-mistake-tags*.json'
       - 'web/exam-freq.json'
       - 'android_native/app/src/test/resources/video-*.json'
       - 'web/vocab-core.js'
@@ -62,6 +64,8 @@ jobs:
       - name: Verify native practice and study workflows
         shell: pwsh
         run: |
+          python qt_desktop/check_reader.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_exam.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_polish.py
@@ -103,6 +107,7 @@ jobs:
           }
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/dicts-catalog.json).Path + ':assets')
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/exam-freq.json).Path + ':assets')
+          $opts += '--add-data', ((Resolve-Path -LiteralPath web/collocations.json).Path + ':assets')
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/video-guides.json).Path + ':assets')
           foreach ($generated in Get-ChildItem -LiteralPath $assets -File | Where-Object { $_.Extension -eq '.ttf' -or $_.Name -like 'OFL-*.txt' }) {
             $opts += '--add-data', ($generated.FullName + ':assets')

@@ -154,7 +154,21 @@ def normalize_paper(raw):
         fail("questions", "请输入最多 200 道单选题。")
     if not isinstance(task_rows, list) or len(task_rows) > 50:
         fail("tasks", "请输入最多 50 道主观题。")
-    if not rows and not task_rows:
+    metadata = {}
+    if raw.get("reading_only") is True:
+        if len(passages) != 1 or rows or task_rows or audio_url or transcript:
+            fail("reading_only", "精读短文需要一篇纯文本正文，不含题目、音频或听力原文。")
+        from reading_core import paragraphs
+        body = paragraphs(passages[0]["text"])
+        if not re.search("[a-zA-Z]", body) or len(body) > 40000 or re.search(r"[\x00\ud800-\udfff]", body):
+            fail("passages", "请粘贴不超过 40000 字符的英文短文。")
+        passages[0] = {"title": "", "text": body}
+        translation = paragraphs(string(raw.get("translation"), "translation", 40000, True))
+        category = string(raw.get("category"), "category", 64, True)
+        if len(translation) > 40000 or re.search(r"[\x00\ud800-\udfff]", title + translation + category):
+            fail("translation", "请检查短文内容及参考译文长度。")
+        metadata = dict(reading_only=True, translation=translation, category=category)
+    elif not rows and not task_rows:
         fail("questions", "请至少提供一道题目。")
     numbers, questions = set(), []
     for index, row in enumerate(rows):
@@ -218,7 +232,7 @@ def normalize_paper(raw):
         tasks.append(task)
     return {"id": paper_id, "paper_key": key, "exam": level, "level": level, "title": title, "section": "reading",
             "passages": passages, "passage": "\n\n".join("\n".join(filter(None, (part["title"], part["text"]))) for part in passages),
-            "questions": questions, **({"tasks": tasks} if tasks else {}), "audio_url": audio_url, "transcript": transcript, "custom": True}
+            "questions": questions, **({"tasks": tasks} if tasks else {}), "audio_url": audio_url, "transcript": transcript, "custom": True, **metadata}
 
 
 def parse_paper_text(text, meta):

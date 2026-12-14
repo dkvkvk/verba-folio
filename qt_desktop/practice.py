@@ -23,6 +23,7 @@ from ui import (ChoiceBox, Job, block_text, box, button, choose, join_pdf_lines,
                 progress_bar, question_options, reader, reading_scale_choice, READING_SCALES, rounded_menu,
                 scale_editing_document, set_reading_document, theme_colors, toolbar)
 from video_dialog import video_button
+from reading_widgets import BlockLayer, cause_button, structure_selections
 from vocabulary import selected_sentence
 from cloud_sync import loaded_web_records, merge_web_records, set_review_mastery, web_records_path
 from study_tools import composition_export, task_rubric, word_counts
@@ -446,6 +447,8 @@ class QuestionDetail(QDialog):
         layout.addWidget(self.content, 3)
         if video_window is not None:
             layout.addWidget(video_button(self, video_window, lambda: self.item))
+            if item.get("wrong"):
+                layout.addWidget(cause_button(self, video_window, item["uid"]))
         layout.addWidget(label("我的笔记", "Heading"))
         self.note = QTextEdit(placeholderText="记录题意、失分原因或者解题方法")
         self.note.setPlainText(item.get("note") or "")
@@ -706,8 +709,13 @@ class Practice(QDialog):
         middle_body.addLayout(toolbar(self.material_heading, None, self.structure, self.image))
         self.material = reader()
         self.material.setAccessibleName("原文与材料")
+        self.blocks = QCheckBox("熟词僻义 / 搭配")
+        self.blocks.hide()
+        self.blocks.setToolTip("点击虚线下的词块，查看释义对比和原句。")
+        self.blocks.toggled.connect(lambda _: self.apply_marks())
+        self.block_layer = BlockLayer(self.material, self.app, self.block_context)
         middle_body.addWidget(self.material, 1)
-        middle_body.addWidget(self.translation)
+        middle_body.addLayout(toolbar(self.translation, None, self.blocks))
         self.pdf_button = button("原卷 PDF", self.show_pdf)
         middle_body.addLayout(toolbar(button("标记选中文本", self.mark), button("加入单词本", self.add_word), None,
                                       self.pdf_button))
@@ -994,6 +1002,8 @@ class Practice(QDialog):
             self.options_body.addWidget(label("这道题暂无可选答案。", "Muted"))
         if self.reviewing:
             self.options_body.addWidget(video_button(self, self.app, lambda: {**self.paper, **self.current}))
+            if info.get("verdict") == "wrong":
+                self.options_body.addWidget(cause_button(self, self.app, uid))
         self.translation.setEnabled(self.reviewing)
         self.detail_button.setEnabled(not testing and (not self.listening or self.reviewing))
         if q["section"] == "listening":
@@ -1036,7 +1046,9 @@ class Practice(QDialog):
 
     def render_material(self):
         q = self.current
-        self.structure.setVisible(self.reviewing and q["section"] not in {"listening", "translation", "writing"})
+        allowed = self.reviewing and q["section"] not in {"listening", "translation", "writing"}
+        self.structure.setVisible(allowed)
+        self.blocks.setVisible(allowed)
         self.material_heading.setText("听力篇目" if q["section"] == "listening" else "原文与材料")
         set_reading_document(self.material, material_text(self.material_data, q["section"], self.reviewing and self.translation.isChecked()),
                              scale=self.reading_scale.currentData())
@@ -1551,6 +1563,8 @@ class Practice(QDialog):
             if not self.reviewing:
                 self.api.request(f"sessions/{self.sid}/reveal", "POST", data={"uid": uid})
             item = self.api.request(f"questions/{uid}", params={"session": self.sid})
+            result = ((self.session.get("result") or {}).get("detail") or {}).get(uid, {})
+            item["wrong"] = self.reviewing and result.get("verdict") == "wrong"
             QuestionDetail(self, self.api, item, assistant=self.app.show_assistant,
                            video_window=self.app if self.reviewing else None).exec()
         self.action(show)
@@ -1604,26 +1618,18 @@ class Practice(QDialog):
                 selection.format = theme
                 selections.append(selection)
         if self.reviewing and not self.structure.isHidden() and self.structure.isChecked():
-            protected = [(s.cursor.selectionStart(), s.cursor.selectionEnd()) for s in selections]
-            for start, end, kind in structure_ranges(self.material.toPlainText()):
-                if any(a < end and b > start for a, b in protected):
-                    continue
-                hint = QTextEdit.ExtraSelection()
-                cursor = self.material.textCursor()
-                cursor.setPosition(start)
-                cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
-                hint.cursor = cursor
-                style = QTextCharFormat()
-                style.setForeground(QColor(theme_colors()["ink_soft"]))
-                if kind == "logic":
-                    style.setFontWeight(600)
-                elif kind == "clause":
-                    style.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
-                else:
-                    style.setFontItalic(True)
-                hint.format = style
-                selections.append(hint)
-        self.material.setExtraSelections(selections)
+            structure_selections(self.material, selections)
+        enabled = self.reviewing and not self.blocks.isHidden() and self.blocks.isChecked()
+        source = (self.model.get("papers_by_key") or {}).get(q.get("paper_key"), self.paper)
+        exam = exam_of(source)
+        self.block_layer.paint(selections, enabled, exam if exam in ("cet4", "cet6", "kaoyan") else None)
+
+    def block_context(self):
+        q = self.current
+        key = q.get("paper_key", self.paper["paper_key"])
+        source = (self.model.get("papers_by_key") or {}).get(key, self.paper)
+        return dict(uid=q["uid"], paper_key=key, section=q["section"],
+                    title=f"{paper_title(source)} · 第 {q.get('q_no', '—')} 题")
 
     def add_word(self):
         position = self.audio.snapshot()[1] if self.current["section"] == "listening" and self.audio.asset else None

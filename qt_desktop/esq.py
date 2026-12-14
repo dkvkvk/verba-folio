@@ -333,10 +333,17 @@ class JsonPaperPackage(ESQPackage):
                                            "title": path.stem[:160], "level": level})
         else:
             data = normalize_paper(read_json_document(path, 4 * MIB))
+        return cls.from_data(data, path)
+
+    @classmethod
+    def from_data(cls, data, path=None):
         passage = data["passage"]
         if data["transcript"]:
             passage = "\n\n".join(filter(None, (passage, "听力原文", data["transcript"])))
         material = {"passage": passage, "transcript": data["transcript"], "audio_url": data["audio_url"], "audio_tracks": []}
+        if data.get("reading_only"):
+            from reading_core import article_export
+            material["article"] = article_export(data)
         rows = []
         for index, question in enumerate(data["questions"]):
             choices = [{"key": text[0], "text": text[3:]} for text in question["options"]]
@@ -353,7 +360,15 @@ class JsonPaperPackage(ESQPackage):
             rows.append((uid, kind, task["q_no"], len(rows), qtype, group, task["prompt"], "[]", None, ""))
         paper = {"key": data["paper_key"], "year": 0, "month": 0, "number": 1, "title": data["title"],
                  "units": units, "questions": rows}
-        return cls(path, "自定义试卷 · " + data["level"].upper(), "JSON", {}, [paper], ())
+        name = "自定义试卷 · " + data["level"].upper()
+        if data.get("reading_only"):
+            name = "精读短文 · " + (data.get("category") or data["level"].upper())
+        return cls(path, name, "JSON", {}, [paper], ())
+
+    @property
+    def article_key(self):
+        paper = self.papers[0]
+        return paper["key"] if not paper["questions"] and paper["units"][0][3].get("article") else None
 
     def install(self, db, media_root, stop):
         require(not stop.is_set(), "导入已取消。")

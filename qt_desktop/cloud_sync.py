@@ -673,13 +673,15 @@ def diff_sync_preview(local, remote):
                 continue
             changes[field] = compare({key(row): row for row in records.get(field, [])},
                                      {key(row): row for row in merged_web[field]})
+        if merged_web.get("mistakeTags"):
+            changes["mistakeTags"] = compare(records.get("mistakeTags", {}), merged_web["mistakeTags"])
         return changes
 
     return {"incoming": summarize(left_book, left_web), "outgoing": summarize(right_book, right_web)}
 
 
 def sync_preview_text(changes):
-    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握", "videoLinks": "视频绑定", "examSims": "全真模考"}
+    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握", "videoLinks": "视频绑定", "examSims": "全真模考", "mistakeTags": "错因标签"}
     blocks = []
     for direction, title in (("incoming", "合并到本地"), ("outgoing", "推送至远端")):
         blocks.append(title + "\n" + "\n".join(f"{name} · 新增 {changes[direction][key]['added']} · 更新 {changes[direction][key]['updated']}"
@@ -732,6 +734,7 @@ def _valid_highlight(row, identifier, stamp):
 
 
 def normalize_web_records(raw=None, *, strict=False):
+    from reading_core import merge_causes
     if strict and not isinstance(raw, dict):
         raise ValueError("web_records 应为对象。")
     raw = raw if isinstance(raw, dict) else {}
@@ -768,6 +771,10 @@ def normalize_web_records(raw=None, *, strict=False):
         "mastery": lambda row: identifier(row.get("uid")) and type(row.get("resolved")) is bool and stamp(row.get("updated_at")),
     }
     result = {}
+    if "mistakeTags" in raw:
+        tags = merge_causes(raw["mistakeTags"], strict=strict)
+        if tags:
+            result["mistakeTags"] = tags
     result["videoLinks"] = merge_links(raw.get("videoLinks", []), strict=strict)
     for field, valid in validators.items():
         rows = raw.get(field, [])
@@ -824,6 +831,9 @@ def merge_web_records(left, right):
         uid = row.get("uid") or row.get("paper_key")
         return (uid, row.get("submitted_at", 0), row["chosen"]) if field == "attempts" else uid
     result = {}
+    if "mistakeTags" in left or "mistakeTags" in right:
+        from reading_core import merge_causes
+        result["mistakeTags"] = merge_causes(left.pop("mistakeTags", {}), right.pop("mistakeTags", {}))
     for field in left:
         if field == "examSims":
             sims = {}

@@ -64,16 +64,19 @@ def wrong_rows(native, records, sessions=()):
             if mark["updated_at"] > prior or (mark["updated_at"] == prior and mark["resolved"]):
                 rows[uid]["resolved"] = mark["resolved"]
             last[uid] = max(last[uid], mark["updated_at"])
-    return [dict(row, wrong_count=errors[uid], last_review=last[uid]) for uid, row in rows.items()]
+    causes = records.get("mistakeTags", {})
+    return [dict(row, wrong_count=errors[uid], last_review=last[uid],
+                 mistake_tags=causes.get(uid, {}).get("tags", [])) for uid, row in rows.items()]
 
 
-def select_drill(rows, exam, types, order, count, load):
+def select_drill(rows, exam, types, order, count, load, cause=""):
     def rank(row):
         return (0 if order == "久未复习优先" else -row["wrong_count"], row["last_review"], row["uid"])
 
     selected = []
     for row in sorted(rows, key=rank):
         if (exam and exam_of(row) != exam or types and section_name(row["uid"]) not in types
+                or cause and cause not in row.get("mistake_tags", ())
                 or order == "仅待攻克错题" and row.get("resolved")):
             continue
         question = load(row["uid"])
@@ -176,7 +179,7 @@ def activity_days(snapshot, records, today=None):
     return list(days.values())
 
 
-def weekly_markdown(days):
+def weekly_markdown(days, reminders=()):
     week = days[-7:]
     answers = sum(d.answers for d in week)
     correct = sum(d.correct for d in week)
@@ -187,6 +190,7 @@ def weekly_markdown(days):
     weak = "、".join(f"{key} {errors[key]} 题" for key in top) or "暂无"
     mean = f"{sum(scores)/len(scores):.1f}" if scores else "—"
     advice = f"优先重做{top[0]}错题，隔天再测 5 题。" if top else "每天完成词卡目标，安排一次限时小测。"
+    tips = ("\n\n## 防坑重点 Top 3（当前待攻克错题）\n\n" + "\n".join("- " + tip for tip in reminders)) if reminders else ""
     return f"""# 备考周报 · {week[0].day} 至 {week[-1].day}
 
 - 活跃 {sum(d.level > 0 for d in week)} / 7 天 · 背词 {sum(d.words for d in week)} 次 · 专注 {sum(d.minutes for d in week)} 分钟
@@ -197,4 +201,4 @@ def weekly_markdown(days):
 
 ## 下周建议
 
-{advice}"""
+{advice}{tips}"""

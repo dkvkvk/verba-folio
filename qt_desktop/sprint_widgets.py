@@ -4,10 +4,11 @@ import time
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QGridLayout, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget)
+                               QListWidgetItem, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records
 from video_dialog import video_button
+from reading_core import CAUSES, cause_stats
 from lan import current_snapshot
 from runtime import paper_title
 from sprint import activity_days, save_drill, section_name, select_drill, weekly_markdown, wrong_rows
@@ -49,7 +50,8 @@ class DrillSetup(QDialog):
         body.addLayout(toolbar(*self.types[:3]))
         body.addLayout(toolbar(*self.types[3:]))
         self.order = picker("抽取策略", ["高频错题优先", "久未复习优先", "仅待攻克错题"])
-        self.count = picker("题量", ["5", "10", "15", "20"])
+        self.cause = picker("错因标签", ["全部错因", *(text for text, tip in CAUSES.values())])
+        self.count = picker("题量", ["5", "10", "15", "20", "全部"])
         self.limit = picker("限时", ["不限时", "10 分钟", "20 分钟"])
         self.message = label("题量不足时按可用题数开考。", "Muted")
         body.addWidget(self.message)
@@ -65,8 +67,10 @@ class DrillSetup(QDialog):
         rows = wrong_rows(native, loaded_web_records(self.window), sessions)
         exam = ("", "cet4", "cet6", "kaoyan")[self.exam.currentIndex()]
         types = {control.text() for control in self.types if control.isChecked()}
-        result = select_drill(rows, exam, types, self.order.currentText(), int(self.count.currentText()),
-                              lambda uid: load_question(self.window, uid))
+        cause = ("", *CAUSES)[self.cause.currentIndex()]
+        count = len(rows) if self.count.currentText() == "全部" else int(self.count.currentText())
+        result = select_drill(rows, exam, types, self.order.currentText(), count,
+                              lambda uid: load_question(self.window, uid), cause=cause)
         if not result:
             self.message.setText("没有符合条件的错题。请放宽筛选，或先完成一组客观题。")
             return
@@ -99,7 +103,16 @@ class DrillDialog(QDialog):
             control.setCheckable(True)
             grid.addWidget(control, i // 10, i % 10)
             self.numbers.append(control)
-        body.addLayout(grid)
+        if len(questions) <= 20:
+            body.addLayout(grid)
+        else:
+            sheet = QWidget()
+            sheet.setLayout(grid)
+            picker = QScrollArea()
+            picker.setWidgetResizable(True)
+            picker.setWidget(sheet)
+            picker.setMaximumHeight(112)
+            body.addWidget(picker)
         self.passage = QPlainTextEdit(readOnly=True)
         self.passage.hide()
         body.addWidget(self.passage, 2)
@@ -176,6 +189,7 @@ class DrillDialog(QDialog):
         self.choices.blockSignals(False)
         self.next.setEnabled(index + 1 < len(self.rows))
         if self.done_grading:
+            self.cause.setVisible(selected != row["answer"])
             self.analysis.setPlainText(f"作答 {selected or '未答'} · 正确答案 {row['answer']}\n"
                                        + (row.get("analysis_text") or "原卷未提供解析"))
 
@@ -200,8 +214,16 @@ class DrillDialog(QDialog):
         self.analysis.show()
         self.layout().insertWidget(self.layout().count() - 1,
                                    video_button(self, self.window, lambda: self.rows[self.index]))
+        self.cause = button("错因标签", self.edit_cause, "Quiet")
+        self.layout().insertWidget(self.layout().count() - 1, self.cause)
         self.submit.setText("返回错题拾遗")
         self.move(0)
+
+    def edit_cause(self):
+        from reading_widgets import CauseEditor
+        editor = CauseEditor(self, self.window, self.rows[self.index]["uid"])
+        editor.exec()
+        editor.deleteLater()
 
     def done(self, result):
         self.timer.stop()
@@ -226,9 +248,22 @@ class ActivityCalendar(QWidget):
         self.detail = label("")
         self.tiles = [button("", lambda n=i: self.detail.setText(self.days[n].detail)) for i in range(90)]
         body.addWidget(self.detail)
+        stats, panel = box("Card", 18, 8)
+        layout.addWidget(stats)
+        panel.addWidget(label("高频错因分布", "Heading"))
+        self.cause_bars = label("")
+        self.tips = label("", "Muted")
+        panel.addWidget(self.cause_bars)
+        panel.addWidget(self.tips)
 
     def refresh(self, records):
-        self.days = activity_days(current_snapshot(self.window), records)
+        snapshot = current_snapshot(self.window)
+        self.days = activity_days(snapshot, records)
+        rows = wrong_rows((snapshot.get("study") or {}).get("wrong_book", []), records)
+        total, distribution, self.reminders = cause_stats(records, [r["uid"] for r in rows if not r.get("resolved")])
+        self.cause_bars.setText((f"按 {total} 道已标注待攻克题统计 · 可多选，占比合计可超过 100%\n"
+                                 + "    /    ".join(distribution)) if total else "在错题详情标注错因，查看防坑重点。")
+        self.tips.setText("防坑重点 Top 3\n" + "\n".join(self.reminders) if total else "")
         offset = self.days[0].day.weekday()
         for i, (tile, day) in enumerate(zip(self.tiles, self.days)):
             col, row = divmod(offset + i, 7)
@@ -245,4 +280,4 @@ class ActivityCalendar(QWidget):
     def export(self):
         path, _ = QFileDialog.getSaveFileName(self, "导出备考周报", "备考周报.md", "Markdown (*.md)")
         if path:
-            Path(path).write_text(weekly_markdown(self.days), encoding="utf-8")
+            Path(path).write_text(weekly_markdown(self.days, getattr(self, "reminders", ())), encoding="utf-8")
