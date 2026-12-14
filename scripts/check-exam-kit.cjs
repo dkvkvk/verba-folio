@@ -1,0 +1,98 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+global.window = globalThis;
+for (const name of ["vocab-core","vocab-study","sync","study-tools","exam-kit"]) require("../web/"+name+".js");
+const K = ExamKit, sync = VerbaSync;
+const index = require("../web/exam-freq.json");
+
+test("strict phase isolation, one-shot audio, wall time catches up across a restart", () => {
+  for (const exam of ["cet4","cet6"]) {
+    const s = K.start({ exam },"run",10);
+    assert.equal(K.allowed(exam,s.phase,"writing"),true);
+    assert.equal(K.allowed(exam,s.phase,"translation"),false);
+    assert.equal(K.consume(s,11),false);
+    K.advance(s,110,true);
+    assert.equal(K.allowed(exam,s.phase,"writing"),false);
+    assert.equal(K.allowed(exam,s.phase,"listening"),true);
+    assert.equal(K.consume(s,111),true);
+    assert.equal(K.consume(JSON.parse(JSON.stringify(s)),112),false);
+    const limit = exam === "cet4" ? 1500 : 1800;
+    K.advance(s,110+limit);
+    assert.equal(K.allowed(exam,s.phase,"listening"),false);
+    assert.equal(K.allowed(exam,s.phase,"translation"),true);
+    assert.equal(K.advance(s,20000),true);
+    assert.deepEqual(s.used,[100,limit,4200]);
+  }
+  const s = K.start({exam:"kaoyan"},"run",0);
+  assert.equal(K.advance(s,10799),false);
+  assert.equal(K.advance(s,10800),true);
+});
+
+test("710 and 100: weighted sections and pending versus zero self-assessment", () => {
+  const build = counts => Object.entries(counts).flatMap(([section,n]) =>
+    Array.from({length:n}, (_,i)=>({section,uid:section+i,answer:"A"})));
+  const cet = {exam:"cet4",questions:build({listening:25,cloze:10,matching:10,reading1:5,reading2:5})};
+  assert.equal(K.objective(cet,{listening0:"A",listening15:"A",cloze0:"A"}),24.85);
+  assert.equal(K.objective(cet,{},true),497);
+  const all = Array(5).fill(3), zero = Array(5).fill(0);
+  assert.equal(K.total({exam:"cet6",objective:497}),undefined);
+  assert.equal(K.total({exam:"cet6",objective:497,writing:all,translation:all}),710);
+  const grad = {exam:"kaoyan",questions:build({cloze:20,reading1:20,matching:5})};
+  assert.equal(K.objective(grad,{},true),60);
+  assert.equal(K.objective(grad,{cloze5:"A",matching1:"A"}),2.5);
+  for (const [paper_key,score] of [["2024-kaoyan-1",90],["2024-kaoyan-2",85]]) {
+    const r = {exam:"kaoyan",paper_key,objective:60,writing:all};
+    assert.equal(K.total({...r,translation:zero}),score);
+    assert.equal(K.total({...r,translation:all}),100);
+  }
+});
+
+test("real concordance, per-period counts and SRS exclusion", () => {
+  for (const exam of Object.keys(K.exams)) {
+    const rows = index[exam];
+    assert.equal(rows.length,1500);
+    assert.ok(rows.every(r => r.count===Object.values(r.years).reduce((n,c)=>n+c,0) && r.example && r.meaning && r.paper_key));
+    assert.equal(K.book(rows,200).length,200);
+    assert.equal(VerbaVocabCore.dictionaryWords(K.book(rows,50)).length,50);
+  }
+  const rows = ["work","example","school"].map((term,i) => ({term,years:{"2020-12":10,"2025-06":i+1}}));
+  assert.deepEqual(K.frequency(rows,[{term:"School",stage:3}],3,2,true,2026).map(x=>[x.term,x.count]),[["example",2]]);
+});
+
+test("print and Anki escape untrusted input, no answers in test edition", () => {
+  const data = {exam:"cet4",days:7,now:100,modules:["wrong","highlights","words","writing"],cards:[],entries:[],
+    records:{attempts:[{uid:"q",submitted_at:90,is_correct:0}],
+      highlights:[{text:"<img>",paper_key:"cet4-x",note:"secret",updated_at:99,color:"green"}],
+      compositions:[{exam:"cet4",paper_key:"cet4-x",draft:"secret",selfScore:12,updated_at:95}]},
+    wrong:[{paper_key:"cet4-x",uid:"q",q_no:1,stem:"<script>",answer:"A",explanation:"secret"}]};
+  for (const format of ["html","md"]) {
+    const blind = K.render(K.sheet(data),format);
+    assert.doesNotMatch(blind,/secret|<script>|<img>|答案/);
+    assert.match(blind,/&lt;script&gt;/);
+    assert.match(K.render(K.sheet({...data,solutions:true}),format),/secret/);
+  }
+  for (const op of "=+-@") {
+    const card = {term:"word",meaning:"\t"+op+"cmd\nfoo",note:op+"cmd"};
+    const line = K.anki([card],index.cet4,{}).split("\n")[1].split("\t");
+    assert.equal(line.length,7);
+    assert.equal(line[1],"'"+op+"cmd foo");
+    assert.equal(line.at(-1),"'"+op+"cmd");
+    assert.equal(VerbaStudyTools.wordExport([card],"tsv").split("\n")[1].split("\t")[2],line[1]);
+  }
+});
+
+test("examSims deterministic LWW, legacy import and AES-GCM roundtrip", async () => {
+  const row = {id:"a",paper_key:"cet4-a",exam:"cet4",objective:25,updated_at:10,submitted_at:5};
+  const payload = x=>sync.buildPayload({vocabulary:[],study:null},{examSims:x},"");
+  const a = payload([row]), b=payload([{...row,total:90},{...row,id:"b"}]);
+  const merge = (x,y)=>sync.mergeState(x.snapshot,x.web_records,y);
+  const result = merge(a,b);
+  assert.deepEqual(result,merge(b,a));
+  assert.equal(result.web_records.examSims[0].total,90);
+  assert.deepEqual(merge(result,{...a,web_records:{}}),result);
+  assert.equal(merge(result,payload([{...row,updated_at:15}])).web_records.examSims[0].total,undefined);
+  const stored = payload(result.web_records.examSims);
+  const encrypted = await sync.encryptPayload(stored,"test-exam-2026");
+  const back = await sync.decryptPayload(encrypted,"test-exam-2026");
+  assert.deepEqual(sync.parseBackup(JSON.stringify(back)).web_records.examSims,stored.web_records.examSims);
+});

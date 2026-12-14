@@ -94,6 +94,11 @@
     const compositionId = (value) => typeof value === "string" && value.length > 0 && Array.from(value).length <= 300;
     const stamp = (value) => Number.isFinite(value) && value >= 0 && value <= 4102444800;
     return {
+      examSims: list("examSims", row => id(row.id) && id(row.paper_key) &&
+        ["cet4", "cet6", "kaoyan"].includes(row.exam) && stamp(row.submitted_at) && stamp(row.updated_at) &&
+        [row.objective, row.total ?? 0].every(n => Number.isFinite(n) && n >= 0 && n <= (row.exam === "kaoyan" ? 100 : 710)) &&
+        ["writing", "translation"].every(k => !(k in row) || (Array.isArray(row[k]) && row[k].length === 5 &&
+          row[k].every(n => Number.isInteger(n) && n >= 0 && n <= 3)))),
       videoLinks: window.VerbaVideo.merge(rec.videoLinks === undefined ? [] : rec.videoLinks, strict),
       bookmarks: list("bookmarks", (row) => (id(row.uid) || id(row.paper_key)) && stamp(row.updated_at ?? 0)),
       notes: list("notes", (row) => (id(row.uid) || id(row.paper_key)) && typeof row.note === "string" && stamp(row.updated_at ?? 0)),
@@ -123,6 +128,22 @@
       mastery: list("mastery", (row) => id(row.uid) && typeof row.resolved === "boolean" && stamp(row.updated_at))
         .map(({ uid, resolved, updated_at }) => ({ uid, resolved, updated_at })),
     };
+  }
+
+  // A submitted simulation is an indivisible snapshot. Never combine answers from different revisions.
+  function mergeSims(rows) {
+    const byId = new Map();
+    function wins(a, b) {
+      for (const field of ["updated_at", "total", "objective"]) {
+        if ((a[field] ?? -1) !== (b[field] ?? -1)) return (a[field] ?? -1) > (b[field] ?? -1);
+      }
+      return JSON.stringify(stableRecord(a)) > JSON.stringify(stableRecord(b));
+    }
+    for (const row of rows) {
+      const old = byId.get(row.id);
+      if (!old || wins(row, old)) byId.set(row.id, row);
+    }
+    return [...byId.values()].sort((a,b) => a.id < b.id ? -1 : Number(a.id > b.id));
   }
 
   function mergeMastery(left, right) {
@@ -263,6 +284,7 @@
     const study = mergeNativeStudy(aSnap.study, bSnap.study);
 
     const web_records = {
+      examSims: mergeSims([...aWeb.examSims, ...bWeb.examSims]),
       videoLinks: window.VerbaVideo.merge([...aWeb.videoLinks, ...bWeb.videoLinks]),
       bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, (x) => x.uid || `${x.paper_key}::${x.q_no}`),
       notes: mergeByKey(aWeb.notes, bWeb.notes, (x) => x.uid || x.paper_key),
@@ -288,6 +310,7 @@
     compositions: (row) => JSON.stringify([row.paper_key, row.uid]),
     mastery: (row) => row.uid,
     videoLinks: (row) => row.key,
+    examSims: (row) => row.id,
   };
 
   function stableRecord(value) {
@@ -298,7 +321,8 @@
 
   function diffSyncPreview(snapshot, records, remote) {
     const merged = mergeState(snapshot, records, remote);
-    const summarize = (snap, web) => Object.fromEntries(Object.entries(previewFields).map(([field, key]) => {
+    const summarize = (snap, web) => Object.fromEntries(Object.entries(previewFields).filter(
+      ([field]) => field !== "examSims" || merged.web_records.examSims.length).map(([field, key]) => {
       const vocab = field === "vocabulary";
       const rows = vocab ? merged.snapshot.vocabulary : merged.web_records[field];
       const previous = new Map((vocab ? snap.vocabulary : web[field]).map((row) => [key(row), row]));

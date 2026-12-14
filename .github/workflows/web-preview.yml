@@ -37,7 +37,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
       - name: Run vocabulary regression tests
-        run: node --test scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs
+        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs
 
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
@@ -65,6 +65,7 @@ jobs:
         env:
           VERBA_WEB_ROOT: web
         run: |
+          node scripts/check-exam-browser.cjs
           node scripts/check-vocab-browser.cjs --direct-assets
           node scripts/check-responsive-browser.cjs --workbench-sections
       - uses: actions/upload-artifact@v4

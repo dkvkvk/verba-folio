@@ -9,6 +9,7 @@ on:
       - 'frontend/src/*ListeningCues.json'
       - 'web/dicts-catalog.json'
       - 'web/video-guides.json'
+      - 'web/exam-freq.json'
       - 'android_native/app/src/test/resources/video-*.json'
       - 'web/vocab-core.js'
       - 'web/vocab-study.js'
@@ -97,6 +98,7 @@ jobs:
             $opts += '--add-data', ((Join-Path $assets $asset) + ':assets')
           }
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/dicts-catalog.json).Path + ':assets')
+          $opts += '--add-data', ((Resolve-Path -LiteralPath web/exam-freq.json).Path + ':assets')
           $opts += '--add-data', ((Resolve-Path -LiteralPath web/video-guides.json).Path + ':assets')
           foreach ($generated in Get-ChildItem -LiteralPath $assets -File | Where-Object { $_.Extension -eq '.ttf' -or $_.Name -like 'OFL-*.txt' }) {
             $opts += '--add-data', ($generated.FullName + ':assets')

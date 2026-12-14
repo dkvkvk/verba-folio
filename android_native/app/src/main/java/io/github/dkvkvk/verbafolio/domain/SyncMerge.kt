@@ -11,7 +11,7 @@ object SyncMerge {
     const val SNAPSHOT = "cet-lan-snapshot-1"
     private const val ARCHIVE = "archived"
     private const val MAX_COUNT = 1_000_000_000L
-    private val recordFields = listOf("attempts", "bookmarks", "notes", "mastery", "compositions", "highlights", "videoLinks")
+    private val recordFields = listOf("attempts", "bookmarks", "notes", "mastery", "compositions", "highlights", "videoLinks", "examSims")
     private val nativeFields = listOf("wrong_book", "favorites", "notes", "text_marks", "manual_fixes")
     val empty: JsonObject = buildJsonObject {
         put("format", FORMAT)
@@ -208,11 +208,35 @@ object SyncMerge {
         }.filter { it.str("term").isNotBlank() })
     }
 
+    private fun stable(item: JsonElement): JsonElement = when (item) {
+        is JsonObject -> JsonObject(item.toSortedMap().mapValues { stable(it.value) })
+        is JsonArray -> JsonArray(item.map(::stable))
+        else -> item
+    }
+
+    private fun validSim(row: JsonObject): Boolean {
+        fun number(key: String, max: Double): Boolean {
+            val value = row[key] as? JsonPrimitive ?: return false
+            return !value.isString && value.doubleOrNull?.let { it in 0.0..max } == true
+        }
+        val cap = if (row.str("exam") == "kaoyan") 100.0 else 710.0
+        return listOf("id", "paper_key").all { (row[it] as? JsonPrimitive)?.isString == true && row.str(it).length in 1..300 } &&
+            row.str("exam") in setOf("cet4", "cet6", "kaoyan") &&
+            number("submitted_at", 4102444800.0) && number("updated_at", 4102444800.0) &&
+            number("objective", cap) && ("total" !in row || number("total", cap)) &&
+            listOf("writing", "translation").all { key ->
+                key !in row || (row.items(key).size == 5 && row.items(key).all {
+                    it is JsonPrimitive && !it.isString && it.intOrNull in 0..3
+                })
+            }
+    }
+
     fun validate(payload: JsonObject) {
         val format = payload.str("format")
         require(format == FORMAT || format == SNAPSHOT) { "档案格式不受支持。" }
         val snapshot = if (format == FORMAT) payload["snapshot"] as? JsonObject else payload
         require(snapshot != null && snapshot.str("format") == SNAPSHOT && snapshot["vocabulary"] is JsonArray) { "学习快照格式无效。" }
+        require(payload.obj("web_records").rows("examSims").all(::validSim)) { "模考成绩格式无效。" }
         require(recordFields.all { payload.obj("web_records")[it].let { value ->
             value == null || value is JsonArray && value.all { row -> row is JsonObject }
         } }) { "作答或标注记录格式无效。" }
@@ -241,6 +265,7 @@ object SyncMerge {
                     }
                     val rows = mergeRows(x.rows(field), y.rows(field), { row ->
                         when (field) {
+                            "examSims" -> row.str("id")
                             "attempts" -> id(row["uid"], row["submitted_at"], row["chosen"])
                             "compositions" -> id(row["paper_key"], row["uid"])
                             "highlights" -> id(row["paper_key"], row["id"])
@@ -249,6 +274,9 @@ object SyncMerge {
                         }
                     }) { previous, next ->
                         when (field) {
+                            "examSims" -> tupleWinner(previous, next) { row ->
+                                listOf(row["updated_at"], row["total"], row["objective"], stable(row))
+                            }
                             "mastery" -> newer(previous, next, "updated_at", "resolved")
                             "highlights" -> newer(previous, next, "updated_at", "deleted", "target", "start", "end", "text", "color", "note")
                             "compositions" -> {
@@ -263,6 +291,7 @@ object SyncMerge {
                         }
                     }
                     put(field, JsonArray(when (field) {
+                        "examSims" -> rows.sortedBy { it.str("id") }
                         "mastery" -> rows.sortedBy { it.str("uid") }
                         "highlights" -> rows.sortedWith(compareBy({ it.str("paper_key") }, { it.str("id") }))
                         "compositions" -> rows.sortedWith(compareBy({ it.str("paper_key") }, { it.str("uid") }))

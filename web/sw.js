@@ -5,7 +5,7 @@ const scope = self.registration.scope;
 const cachePrefix = "verba-folio-shell:" + scope + ":";
 const cacheName = cachePrefix + SHELL_REVISION;
 const shellFiles = [
-  "index.html", "styles-tokens.css", "styles-base.css", "styles.css", "styles-responsive.css",
+  "index.html", "exam-kit.js", "exam-tools.js", "exam-room.js", "styles-tokens.css", "styles-base.css", "styles.css", "styles-responsive.css",
   "app-icon-32.png", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png",
   "sample-papers.js", "paper.schema.json", "vocab-core.js", "study-tools.js", "paper-builder.js", "vocab-study.js", "dicts-store.js", "dicts-catalog.json",
   "writing.js", "writing-guide.json", "writing-tasks.json", "assets-config.js", "cache-lru.js", "web-content.js", "date-field.js", "listening-manifest.json",
@@ -56,6 +56,17 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.headers.has("Range")) return;
   const url = new URL(request.url);
+  if (url.href === urlFor("exam-freq.json")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName).catch(() => null);
+      const saved = await cache?.match(request).catch(() => null);
+      if (saved) return saved;
+      const response = await fetch(request);
+      if (response.status === 200) await cache?.put(request, response.clone()).catch(() => {});
+      return response;
+    })());
+    return;
+  }
   if (url.href === urlFor("video-guides.json")) {
     // Optional data, requested only by an opened explanation. Never block shell installation.
     event.respondWith((async () => {

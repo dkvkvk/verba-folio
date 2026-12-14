@@ -667,7 +667,10 @@ def diff_sync_preview(local, remote):
         for field, key in (("highlights", lambda row: (row["paper_key"], row["id"])),
                            ("compositions", lambda row: (row["paper_key"], row["uid"])),
                            ("mastery", lambda row: row["uid"]),
+                           ("examSims", lambda row: row["id"]),
                            ("videoLinks", lambda row: row["key"])):
+            if field == "examSims" and not merged_web[field]:
+                continue
             changes[field] = compare({key(row): row for row in records[field]},
                                      {key(row): row for row in merged_web[field]})
         return changes
@@ -676,11 +679,11 @@ def diff_sync_preview(local, remote):
 
 
 def sync_preview_text(changes):
-    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握", "videoLinks": "视频绑定"}
+    names = {"vocabulary": "词卡", "highlights": "标注", "compositions": "写译草稿", "mastery": "错题掌握", "videoLinks": "视频绑定", "examSims": "全真模考"}
     blocks = []
     for direction, title in (("incoming", "合并到本地"), ("outgoing", "推送至远端")):
         blocks.append(title + "\n" + "\n".join(f"{name} · 新增 {changes[direction][key]['added']} · 更新 {changes[direction][key]['updated']}"
-                                             for key, name in names.items()))
+                                             for key, name in names.items() if key in changes[direction]))
     return "\n\n".join(blocks)
 
 
@@ -739,6 +742,12 @@ def normalize_web_records(raw=None, *, strict=False):
     def target(row):
         return identifier(row.get("uid")) or identifier(row.get("paper_key"))
     validators = {
+        "examSims": lambda row: identifier(row.get("id")) and identifier(row.get("paper_key"))
+        and row.get("exam") in ("cet4", "cet6", "kaoyan") and stamp(row.get("submitted_at")) and stamp(row.get("updated_at"))
+        and all(stamp(n) and n <= (100 if row["exam"] == "kaoyan" else 710)
+                for n in (row.get("objective"), row.get("total", 0)))
+        and all(k not in row or (isinstance(row[k], list) and len(row[k]) == 5
+                and all(type(n) is int and 0 <= n <= 3 for n in row[k])) for k in ("writing", "translation")),
         "bookmarks": lambda row: target(row) and stamp(row.get("updated_at", 0)),
         "notes": lambda row: target(row) and isinstance(row.get("note"), str) and stamp(row.get("updated_at", 0)),
         "attempts": lambda row: identifier(row.get("uid")) and isinstance(row.get("chosen"), str)
@@ -811,6 +820,17 @@ def merge_web_records(left, right):
         return (uid, row.get("submitted_at", 0), row["chosen"]) if field == "attempts" else uid
     result = {}
     for field in left:
+        if field == "examSims":
+            sims = {}
+            def rank(row):
+                stable = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                return row["updated_at"], row.get("total", -1), row["objective"], stable.encode("utf-16-be", "surrogatepass")
+            for row in left[field] + right[field]:
+                key = row["id"].encode("utf-16-be", "surrogatepass")
+                if key not in sims or rank(row) > rank(sims[key]):
+                    sims[key] = row
+            result[field] = [sims[k] for k in sorted(sims)]
+            continue
         if field == "videoLinks":
             result[field] = merge_links(left[field] + right[field])
             continue

@@ -1,0 +1,69 @@
+// Exercise the actual built catalog, clipboard-free TSV and print flow in Chromium.
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const {createServer} = require("node:http");
+const {chromium} = require("playwright");
+
+(async () => {
+  const base = path.resolve("web");
+  const types = {".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css"};
+  const server = createServer(async (req,res) => {
+    try {
+      const file = path.resolve(base,new URL(req.url,"http://localhost").pathname.slice(1) || "index.html");
+      if (!file.startsWith(base+path.sep)) throw Error();
+      const data = await fs.readFile(file);
+      res.writeHead(200,{"Content-Type":types[path.extname(file)] || "application/octet-stream"}).end(data);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise(ok => server.listen(0,"127.0.0.1",ok));
+  const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHROMIUM_CHANNEL});
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on("pageerror",e => { console.error(e); errors.push(e.message); });
+    page.on("dialog",d => d.accept());
+    await page.route("https://**",r=>r.abort());
+    await page.goto("http://127.0.0.1:"+server.address().port+"/?page=workbench");
+    const click = sel => page.locator(sel).first().click();
+    await page.waitForSelector('#paper-picker option[value="cet4-2026-06-1"]',{state:"attached"});
+    await page.selectOption("#paper-picker","cet4-2026-06-1");
+    await click("#full-exam");
+    await page.fill(".exam-dialog textarea","A persistent draft");
+    assert.equal(await page.locator(".exam-dialog :is(.video-guide,fieldset,audio,[data-reading-structure])").count(),0);
+    await page.reload();
+    await page.waitForSelector(".exam-dialog textarea");
+    assert.equal(await page.inputValue(".exam-dialog textarea"),"A persistent draft");
+    await click(".exam-dialog [data-next]");
+    await page.waitForSelector(".exam-dialog [data-play]");
+    assert.equal(await page.locator(".exam-dialog fieldset").count(),25);
+    await click('.exam-dialog input[type="radio"]');
+    await click(".exam-dialog [data-next]");
+    assert.equal(await page.locator(".exam-dialog [data-play]").count(),0);
+    await click(".exam-dialog [data-next]");
+    await page.waitForSelector(".exam-dialog .video-guide");
+    assert.match(await page.innerText(".exam-dialog"),/中途续考/);
+    await click("[data-assess] summary");
+    await click("[data-score]");
+    assert.match(await page.innerText(".exam-dialog"),/总分估算/);
+    await click(".exam-dialog [data-close]");
+    await click(".nav-item[data-page=analytics]");
+    await page.waitForSelector("[data-chart] svg circle",{state:"attached"});
+    await page.evaluate(()=> { window.print=()=>{}; });
+    await click("main [data-print]");
+    await page.waitForSelector("#exam-print article",{state:"attached"});
+    await page.emulateMedia({media:"print"});
+    assert.equal(await page.isVisible("#sidebar"),false);
+    assert.ok((await page.pdf()).length>1000);
+    await page.emulateMedia({media:"screen"});
+    await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
+    await click(".nav-item[data-page=vocab]");
+    await click("#exam-frequency");
+    await page.waitForSelector(".exam-dialog [data-entries] article");
+    await click(".exam-dialog [data-add]");
+    await click(".exam-dialog [data-book]");
+    await page.waitForSelector("#vocab-chapter-info");
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); server.close(); }
+})().catch(e=>{console.error(e); process.exitCode=1;});

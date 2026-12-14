@@ -855,6 +855,14 @@
     };
   }
 
-  root.VerbaListening = { listeningKey, inputMeter, createListeningPanel, diffTranscript, transcriptSentences, sourcePattern,
+  async function examRecording(paper) {
+    if (!paper.listening_file || !root.caches) return null;
+    const manifest = await loadManifest();
+    const track = manifest.tracks?.[paper.listening_file.replaceAll("\\", "/")];
+    if (!track) return null;
+    const saved = await (await audioStorage()).match(cacheKey(track));
+    return saved?.blob();
+  }
+  root.VerbaListening = { examRecording, listeningKey, inputMeter, createListeningPanel, diffTranscript, transcriptSentences, sourcePattern,
     buildCandidates, preferCandidate, createFailover, sourceMarkup, bindSource };
 })(typeof window === "undefined" ? globalThis : window);

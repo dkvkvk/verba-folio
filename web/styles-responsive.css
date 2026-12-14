@@ -131,3 +131,53 @@
   .period-report-actions, #period-report-export { display: none !important; }
   .period-report-grid > div { break-inside: avoid; }
 }
+
+/* Full mock and print booklet */
+.exam-dialog {
+  width: min(1100px, 97vw);
+  max-height: 95dvh;
+  margin: auto;
+  padding: clamp(14px,3vw,32px);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.exam-dialog::backdrop { background: rgba(22,30,37,.65); }
+body[data-in-exam] .app-shell { visibility:hidden }
+body[data-in-exam] .exam-dialog { height:95dvh; }
+body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
+.exam-dialog :is(input,select,img) { max-width:100% }
+.exam-dialog input[type=number] { width:7em }
+.exam-dialog .row, .exam-dialog article { margin-block:12px; flex-wrap:wrap }
+.exam-dialog :is(.exam-material,.exam-text,.exam-prompt) { white-space:pre-line; font:1.1rem/1.85 var(--font-reading); }
+.exam-bar { position:sticky; top:0; z-index:1; padding:4px 0; background:var(--surface); border-bottom:1px solid var(--border) }
+.exam-bar [aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+.exam-bar [data-warning] { color:var(--warn); }
+.exam-columns { display:flex; gap:24px; }
+.exam-columns > * { flex:1; min-width:0; }
+.exam-items fieldset { min-width:0; border:none; border-bottom:1px solid var(--border); margin:14px 0; padding:12px 0; }
+.exam-items legend { font-weight:600; }
+.exam-items label { display:block; padding:8px; }
+.exam-items label:has(input:checked) { background:var(--accent-soft); }
+.exam-prompt textarea { width:100%; min-height:35vh; resize:vertical; font:inherit; margin:14px 0; }
+.exam-history { max-height:210px; overflow:auto; display:grid; }
+@media(min-width:800px) {
+  .exam-material, .exam-material + .exam-items { max-height:60dvh; overflow:auto; padding-right:10px; }
+}
+@media(max-width:799px) {
+  .exam-columns { display:block; }
+  .exam-bar { position:static; }
+}
+#exam-print { display:none }
+@media print {
+  body:has(#exam-print) > :not(#exam-print), body[data-in-exam] > * { display:none !important; }
+  #exam-print { display:block; color:#181f1d; font:11pt/1.55 var(--font-reading); overflow-wrap:anywhere; }
+  #exam-print h1 { font-size:23pt; border-bottom:2pt solid; }
+  #exam-print h2 { break-after:avoid; font-size:16pt; }
+  #exam-print article { break-inside:avoid; border-top:1px solid #999; padding:10pt 0; }
+  #exam-print p { margin:3pt 0; white-space:pre-line; }
+}

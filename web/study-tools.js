@@ -18,7 +18,7 @@
 
   function wordExport(rows, format, paperKey = "") {
     if (format === "tsv") return [FIELDS, ...rows.map((row) => wordFields(row, paperKey))]
-      .map((fields) => fields.map(plain).join("\t")).join("\n") + "\n";
+      .map((fields) => fields.map(v => plain(v).replace(/^[=+@-]/, c => "\'" + c)).join("\t")).join("\n") + "\n";
     return "# 素笺研习 · 词汇速记单\n\n" + rows.map((row) => {
       const [word, phonetic, meaning, sentence, source] = wordFields(row, paperKey).map(markdown);
       return ["## " + word, phonetic, meaning, sentence && "> " + sentence, source && "来源：" + source,

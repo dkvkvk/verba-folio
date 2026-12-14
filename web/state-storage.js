@@ -3,6 +3,7 @@
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   const recordKeys = {
     bookmarks: (row) => row.uid || `${row.paper_key}::${row.q_no}`,
+    examSims: row => row.id,
     notes: (row) => row.uid || row.paper_key,
     attempts: (row) => JSON.stringify([row.uid, row.submitted_at || "", row.chosen || ""]),
     mastery: (row) => row.uid,

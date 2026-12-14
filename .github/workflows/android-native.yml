@@ -16,6 +16,7 @@ on:
       - 'web/dicts-catalog.json'
       - 'web/writing-*.json'
       - 'web/video-guides.json'
+      - 'web/exam-freq.json'
       - 'web/listening-manifest.json'
       - 'frontend/src/cet4ListeningCues.json'
       - 'frontend/src/cet6ListeningCues.json'

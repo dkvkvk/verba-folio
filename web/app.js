@@ -29,6 +29,7 @@
       },
       webRecords: {
         videoLinks: [],
+        examSims: [],
         bookmarks: [],
         notes: [],
         attempts: [],
@@ -81,7 +82,7 @@
     state, allPapers, tools, assistant, experience, escapeHtml, showToast, saveState,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
   });
-  const reviewAllowed = () => !workbenchPage.mockPending() && !drillPending();
+  const reviewAllowed = () => !window.ExamRoom.active() && !workbenchPage.mockPending() && !drillPending();
   function mountVideo(parent, paper, question) {
     window.VerbaVideoPanel.mount(parent, paper, question, {
       state, saveState, permitted: reviewAllowed,
@@ -103,6 +104,8 @@
   });
   const syncController = window.VerbaSyncPage.createController(state, { saveState, applyAppearance, updateSyncBadge });
   const vocabularyPage = new window.VerbaVocabPage.VocabularyPage({
+    exam: () => state.exam,
+    anki: rows => window.ExamTools.anki(rows, state),
     snapshot: () => state.snapshot,
     escape: escapeHtml,
     save: saveState,
@@ -119,7 +122,25 @@
     },
   });
 
+  async function fullExam(paper, report) {
+    if (!reviewAllowed()) { showToast("请先结束当前练习。"); return; }
+    const pending = window.ExamRoom.read();
+    const key = pending?.paper_key || report?.paper_key || paper?.paper_key;
+    try {
+      if (paperLibrary.get(key)?.online) await paperLibrary.loadPaper(key);
+      const source = allPapers().find(p=>p.paper_key===key && !p.online);
+      if (!source) throw new Error();
+      window.ExamRoom.open(source, {
+        state, showToast, saveState, recordAnswer, mountVideo,
+        refresh: () => renderPage(), suspend: () => workbenchPage.leave(),
+      }, pending ? null : report);
+    } catch (err) {
+      console.warn("Exam source unavailable", err);
+      showToast("请先缓存原卷 "+key+" 再继续。");
+    }
+  }
   const workbenchPage = window.VerbaWorkbenchPage.create({
+    fullExam,
     mountVideo, reviewAllowed,
     state, allPapers, allPapersForExam, paperByKey, readingScale, experience, saveState, scheduleSave, flushSave,
     renderPage: () => renderPage(),
@@ -136,7 +157,11 @@
       renderers: {
         today: renderToday, vocab: (root) => vocabularyPage.render(root),
         studio: (root) => window.Writing.render(root, { state, saveState: saveInMemoryOnFailure, scheduleSave, mergeSavedProgress, openAssistant, escapeHtml, showToast }),
-        workbench: renderWorkbench, mistakes: renderMistakes, analytics: renderAnalytics,
+        workbench: renderWorkbench, mistakes: renderMistakes, analytics: root => {
+          renderAnalytics(root);
+          window.ExamRoom.chart(root,{state,reopen: row=>fullExam(null,row)});
+          window.ExamTools.booklet(root,state,currentMistakes);
+        },
         assistant: renderAssistant, settings: renderSettings,
         sync: (root) => window.VerbaSyncPage.render(root,
           { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController,
@@ -850,7 +875,7 @@
     });
     const requestedPage = requestedRoute(window.location);
     navigate(state.page);
-    loadPaperCatalog();
+    loadPaperCatalog().then(() => { if (window.ExamRoom.read()) fullExam(); });
     if (window.VerbaGuide) {
       if (!hadStoredState && !requestedPage) {
         openWelcomeGuide();

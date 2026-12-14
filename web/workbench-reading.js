@@ -22,7 +22,7 @@
     return short ? "chips" : "single";
   }
 
-  function create({ state, mountVideo, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
+  function create({ state, fullExam, mountVideo, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
                     saveState, renderPage, escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons,
                     bindQuestionAI, recordAnswer, startRedo, tools, skills, study, assistant,
                     collectorSpeech, mergeSavedProgress }, writing) {
@@ -159,6 +159,8 @@
         else document.getElementById("mock-remaining").textContent = "剩余 " + elapsedLabel(remaining);
       }, 250);
     }
+
+    function rootExamLabel() { return window.ExamRoom.read() ? "继续全真模考" : "全真模考"; }
 
     function renderWorkbench(root) {
       disposeCollector?.();
@@ -311,6 +313,7 @@
                 )
                 .join("")}
             </select>
+            <button id="full-exam" class="btn-primary">${rootExamLabel()}</button>
             <button id="import-paper-btn" class="btn-secondary">导入试卷 JSON</button>
             <button id="build-paper-btn" class="btn-secondary">制作试卷</button>
             <input id="import-paper-input" type="file" accept=".json,application/json" hidden />
@@ -444,6 +447,7 @@
         shelf.appendChild(listeningPanel.panel);
       } else listeningPanel?.pause();
 
+      document.getElementById("full-exam").onclick = () => fullExam(paper);
       document.getElementById("paper-picker").onchange = (event) => openPaperCommand(paperByKey(event.target.value));
 
       disposeCollector = window.VerbaWordCollector.bind(root, paper, {

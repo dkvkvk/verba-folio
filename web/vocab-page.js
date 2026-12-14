@@ -374,6 +374,7 @@
               <p class="page-sub" id="vocab-personal-count">待复习 ${this.due().length} 词 · 生词本 ${this.snapshot.vocabulary.length} 词</p>
             </div>
             <div class="row">
+              <button class="btn-secondary" id="exam-frequency">真题高频词</button>
               <button class="btn-quiet" id="vocab-errorbook-open">错词集中营</button>
               ${this.source ? "" : `<button class="btn-quiet" id="vocab-library-open">${this.library ? "返回练习" : "生词本管理"}</button>`}
               <button class="btn-secondary" id="vocab-directory-open">精选词库</button>
@@ -422,6 +423,7 @@
           <dialog id="vocab-wordlist" aria-labelledby="vocab-wordlist-title" class="vocab-directory vocab-sheet"></dialog>
           <dialog id="vocab-errorbook" aria-labelledby="vocab-errorbook-title" class="vocab-directory vocab-sheet"></dialog>
         </div>`;
+      this.el("exam-frequency").onclick = () => window.ExamTools.frequency(this,this.api.exam());
       this.el("vocab-directory-open").onclick = () => this.openDirectory();
       this.el("vocab-errorbook-open").onclick = () => this.openErrorBook();
       const clearTag = this.el("vocab-clear-tag");

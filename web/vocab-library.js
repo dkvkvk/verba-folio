@@ -152,7 +152,7 @@
 
       exportMenu(id) {
         return `<select class="select-control vocab-export-format" id="${id}" aria-label="导出词汇格式">
-          <option value="">导出词汇</option><option value="tsv">Anki TSV</option><option value="md">Markdown 速记单</option>
+          <option value="">导出词汇</option><option value="tsv">Anki TSV</option><option value="enhanced">增强 Anki TSV</option><option value="md">Markdown 速记单</option>
           </select>`;
       },
 
@@ -163,6 +163,7 @@
           if (!format) return;
           const chosen = rows().map((row) => scores.projectWord(this.study, row));
           if (!chosen.length) { this.api.toast("当前筛选没有可导出的词。"); return; }
+          if (format === "enhanced") { this.api.anki(chosen); return; }
           window.VerbaStudyTools.download(window.VerbaStudyTools.wordExport(chosen, format, paper()),
             "verba-folio-words." + format);
         };
