@@ -155,7 +155,7 @@ const types = {".html":"text/html", ".js":"text/javascript", ".css":"text/css", 
     await click("#collocations-deck");
     await page.selectOption('dialog [aria-label="卡组范围"]',"polysemy");
     await click("dialog [data-mode=meaning]");
-    await page.waitForSelector("[data-quick-grade]");
+    await page.waitForFunction(() => document.querySelectorAll("[data-quick-grade]").length === 4);
     assert.equal(await page.locator("[data-quick-grade]").count(),4);
     await click("[data-quick-grade]");
     assert.equal(requests,1);
