@@ -1,0 +1,38 @@
+name: Verify exam frequency index
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/build-exam-freq.py'
+      - '.github/workflows/exam-freq.yml'
+permissions:
+  contents: read
+jobs:
+  concordance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare local input bank and pinned dictionaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download cet-content-v1.5.0 --pattern cet-question-bank-v1.5.0.zip --dir "$RUNNER_TEMP"
+          python scripts/build-web-content.py "$RUNNER_TEMP/cet-question-bank-v1.5.0.zip" --include-dicts
+      - name: Build offline and check reproducibility
+        run: |
+          python scripts/build-exam-freq.py
+          gzip -c web/exam-freq.json | wc -c
+          if git ls-files --error-unmatch web/exam-freq.json >/dev/null 2>&1; then
+            git diff --exit-code --stat -- web/exam-freq.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-frequency
+          path: web/exam-freq.json
+          if-no-files-found: error
