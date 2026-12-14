@@ -146,6 +146,10 @@ internal fun WordsPage(model: FolioModel) {
                     TextButton({ sheet = "词书" }) { Text("换词书") }
                 }
             }
+            if (!review) Row {
+                TextButton({ sheet = "考频" }) { Text("真题高频词") }
+                TextButton({ sheet = "导出" }) { Text("Anki TSV") }
+            }
             if (loading != null) {
                 val fraction by model.bookProgress.collectAsStateWithLifecycle()
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,6 +201,8 @@ internal fun WordsPage(model: FolioModel) {
             Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 18.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (sheet) {
+                    "考频" -> ExamFrequency(model,saved) { sheet = "" }
+                    "导出" -> ExamExportPanel(model,archive,anki = true)
                     "词书" -> BookChooser(model) { model.loadBook(it); sheet = "" }
                     "词本" -> WordNotebook(model, saved) { sheet = "" }
                     "章节" -> {
@@ -354,6 +360,10 @@ private fun BookChooser(model: FolioModel, select: (Book?) -> Unit) {
     LazyColumn {
         item { ListItem(headlineContent = { Text("核心词表") }, trailingContent = { Text("内置") },
             modifier = Modifier.clickable { select(null) }) }
+        items(model.localDecks.value, key = Book::id) { book ->
+            ListItem(headlineContent = { Text(book.name) }, trailingContent = { Text("本地") },
+                modifier = Modifier.clickable { select(book) })
+        }
         items(model.assets.books, key = Book::id) { book ->
             val local = all.any { it.id == "book:" + book.id && it.ready }
             ListItem(headlineContent = { Text(book.name) },

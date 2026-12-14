@@ -1,0 +1,102 @@
+package io.github.dkvkvk.verbafolio.domain
+
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import kotlin.math.roundToInt
+
+internal val examDimensions = listOf("审题切题", "结构连贯", "词汇丰富", "句式多样", "语法准确")
+internal fun examName(key: String) = when (key) { "cet4" -> "四级"; "cet6" -> "六级"; else -> "考研" }
+internal fun examStages(exam: String) = if (exam == "kaoyan") listOf("整卷" to 10800) else
+    listOf("写作" to 1800, "听力" to if (exam == "cet4") 1500 else 1800, "阅读与翻译" to 4200)
+
+internal fun Paper.examReady(): Boolean {
+    val sizes = parts.groupBy { it.type }.mapValues { (_, parts) -> parts.sumOf { it.items.size } }
+    if ("writing" !in sizes || "translation" !in sizes) return false
+    return if (header.exam == "kaoyan") "reading1" in sizes else
+        sizes["listening"] == 25 && sizes["matching"] == 10 && sizes["cloze"] == 10 &&
+            sizes.getOrDefault("reading1", 0) + sizes.getOrDefault("reading2", 0) == 10
+}
+
+/** Wall-clock deadlines survive process death. An automatic transition never gifts time to the next section. */
+@Serializable
+internal data class ExamCheckpoint(
+    val key: String, val exam: String, val since: Long = System.currentTimeMillis(),
+    val id: String = UUID.randomUUID().toString(), val played: Boolean = false, val resumed: Boolean = false,
+    val used: List<Int> = emptyList(), val answers: Map<String, String> = emptyMap(),
+    val drafts: Map<String, String> = emptyMap(),
+) {
+    val phase get() = used.size
+    val done get() = phase >= examStages(exam).size
+    fun allows(type: String) = !done && (exam == "kaoyan" || phase == when (type) {
+        "writing" -> 0
+        "listening" -> 1
+        else -> 2
+    })
+    fun remaining(now: Long): Long {
+        val duration = examStages(exam).getOrNull(phase)?.second ?: return 0
+        return (duration * 1000L - (now - since).coerceAtLeast(0)).coerceAtLeast(0)
+    }
+    fun advance(now: Long, early: Boolean = false): ExamCheckpoint {
+        if (done || !early && remaining(now) > 0) return this
+        val elapsed = examStages(exam)[phase].second * 1000L - remaining(now)
+        return copy(since = since + elapsed, used = used + (elapsed / 1000.0).roundToInt()).advance(now)
+    }
+    fun consume(now: Long) = if (played || exam == "kaoyan" || !allows("listening") || remaining(now) <= 0) null
+        else copy(played = true)
+
+    fun result(paper: Paper, now: Double) = buildJsonObject {
+        put("id", id); put("paper_key", key); put("exam", exam); put("resumed", resumed)
+        put("used", JsonArray(used.map { JsonPrimitive(it) }))
+        put("answers", JsonObject(answers.mapValues { JsonPrimitive(it.value) }))
+        put("drafts", JsonObject(drafts.mapValues { JsonPrimitive(it.value) }))
+        put("submitted_at", now); put("updated_at", now); put("objective", objective(paper, answers))
+    }
+}
+
+internal fun objective(paper: Paper, answers: Map<String, String>? = null): Double {
+    var audio = 0
+    var cents = 0
+    for (part in paper.parts) for (q in part.items) {
+        if (q.options.isEmpty()) continue
+        if (part.type == "listening") audio++
+        if (answers != null && (q.answer.isNullOrBlank() || answers[q.uid] != q.answer)) continue
+        cents += when {
+            paper.header.exam == "kaoyan" -> if (part.type == "cloze") 50 else 200
+            part.type == "cloze" -> 355
+            part.type == "matching" || part.type == "listening" && audio <= 15 -> 710
+            else -> 1420
+        }
+    }
+    return cents / 100.0
+}
+
+internal fun estimatedTotal(row: JsonObject): Double? {
+    val grad = row.str("exam") == "kaoyan"
+    val translation = if (!grad) 10650 else if (row.str("paper_key").endsWith("-2")) 1500 else 1000
+    val writing = if (grad) 4000 - translation else 10650
+    fun points(field: String): Int? {
+        val scores = row.items(field).mapNotNull { (it as? JsonPrimitive)?.intOrNull?.takeIf { n -> n in 0..3 } }
+        return scores.takeIf { it.size == 5 }?.sum()
+    }
+    val weighted = (points("writing") ?: return null) * writing + (points("translation") ?: return null) * translation
+    return ((row.num("objective")*100).roundToInt() + (weighted+7)/15)/100.0
+}
+
+@Serializable
+internal data class ExamTerm(val term: String, val meaning: String, val usphone: String, val ukphone: String,
+    val years: Map<String,Int>, val count: Int, val paper_key: String, val year: String, val example: String)
+
+internal fun JsonObject.knownTerm() = num("stage") >= 3 || str("mastered") == "true" || str("cleared") == "true"
+
+internal fun frequency(entries: List<ExamTerm>, cards: List<JsonObject>, years: Int, minimum: Int, unknown: Boolean,
+    year: Int = LocalDate.now().year): List<ExamTerm> {
+    val known = cards.filter { it.knownTerm() }.mapTo(mutableSetOf()) { Practice.wordKey(it.str("term")) }
+    return entries.mapNotNull { row ->
+        if (unknown && row.term in known) return@mapNotNull null
+        val hits = if (years == 0) row.years else row.years.filterKeys { it.take(4).toInt() in year-years+1..year }
+        val total = hits.values.sum()
+        if (total >= minimum.coerceAtLeast(1)) row.copy(count = total, years = hits) else null
+    }.sortedWith(compareByDescending<ExamTerm> { it.count }.thenBy { it.term })
+}

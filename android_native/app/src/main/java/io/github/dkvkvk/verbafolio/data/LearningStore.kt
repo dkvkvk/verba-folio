@@ -103,6 +103,60 @@ class LearningStore(context: Context) : java.io.Closeable {
         saveExercise(paper.header.key, choices, prior + newlyGraded)
     }
 
+    internal suspend fun submitExam(paper: Paper, result: JsonObject) = mutate { payload ->
+        val records = payload.obj("web_records")
+        if (records.rows("examSims").any { it["id"] == result["id"] }) return@mutate payload
+        val now = result.num("submitted_at")
+        val attempts = records.rows("attempts").toMutableList()
+        val mastery = records.rows("mastery").associateBy { it.str("uid") }.toMutableMap()
+        for (part in paper.parts) for (q in part.items) {
+            if (q.options.isEmpty()) continue
+            val chosen = result.obj("answers").str(q.uid)
+            val right = chosen == q.answer
+            attempts += buildJsonObject {
+                put("uid", q.uid); put("paper_key", paper.header.key); put("q_no", q.number)
+                put("section_id", part.id); put("chosen", chosen); put("answer", q.answer)
+                put("is_correct", if (right) 1 else 0); put("stem", q.stem.take(200))
+                put("submitted_at", now); put("round_finished", true)
+            }
+            if (!right) mastery[q.uid] = buildJsonObject {
+                put("uid", q.uid); put("resolved", false)
+                put("updated_at", maxOf(now, (mastery[q.uid]?.num("updated_at") ?: 0.0) + .001))
+            }
+        }
+        val next = JsonObject(records + mapOf("attempts" to JsonArray(attempts),
+            "mastery" to JsonArray(mastery.values.toList()), "examSims" to JsonArray(records.rows("examSims") + result)))
+        JsonObject(payload + ("web_records" to next))
+    }
+
+    internal suspend fun assessExam(row: JsonObject) = append("examSims", row, "id")
+
+    internal suspend fun collectTerms(entries: List<ExamTerm>) = mutate { payload ->
+        val snapshot = payload.obj("snapshot")
+        val cards = snapshot.rows("vocabulary").associateBy { Practice.wordKey(it.str("term")) }.toMutableMap()
+        val now = stamp()
+        for (entry in entries) {
+            val old = cards[entry.term] ?: buildJsonObject {
+                put("term", entry.term); put("stage", 0); put("added_at", now); put("due", 0); put("reviewed_at", 0)
+            }
+            val context = buildJsonObject {
+                put("uid", entry.paper_key + ":freq:" + entry.term); put("paper_key", entry.paper_key)
+                put("title", entry.year + " · 真题高频词"); put("sentence", entry.example)
+            }
+            cards[entry.term] = buildJsonObject {
+                old.forEach(::put)
+                put("meaning", old.str("meaning").ifBlank { entry.meaning })
+                put("usphone", old.str("usphone").ifBlank { entry.usphone })
+                put("ukphone", old.str("ukphone").ifBlank { entry.ukphone })
+                val tag = JsonPrimitive(if (old.knownTerm()) "真题高频" else "高频未掌握")
+                put("tags", JsonArray((old.items("tags") + tag).distinct().take(12)))
+                put("contexts", JsonArray((listOf(context) + old.rows("contexts")).distinct().take(12)))
+                put("updated_at", maxOf(now, old.num("updated_at") + .001))
+            }
+        }
+        withSnapshot(payload, JsonObject(snapshot + ("vocabulary" to JsonArray(cards.values.toList()))))
+    }
+
     internal suspend fun drill(rows: List<DrillItem>, answers: Map<String, String>) = mutate { payload ->
         val records = payload.obj("web_records")
         val mastery = records.rows("mastery").associateBy { it.str("uid") }.toMutableMap()

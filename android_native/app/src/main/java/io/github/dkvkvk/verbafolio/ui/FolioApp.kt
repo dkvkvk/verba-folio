@@ -78,12 +78,14 @@ fun FolioApp(model: FolioModel) {
     val paper by model.paper.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
     val drill by model.drill.collectAsStateWithLifecycle()
-    val immersive = (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
+    val hall by model.hall.view.collectAsStateWithLifecycle()
+    val immersive = hall != null || (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
     val body: @Composable () -> Unit = {
-        if (offline) OfflinePage(model) else savedPages.SaveableStateProvider(page.name) { when (page) {
+        val session = hall
+        if (session != null) ExamRoom(model,session) else if (offline) OfflinePage(model) else savedPages.SaveableStateProvider(page.name) { when (page) {
             Destination.Today -> Dashboard(model, expanded)
             Destination.Workbench -> Workbench(model, expanded)
             Destination.Words -> WordsPage(model)

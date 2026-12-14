@@ -100,6 +100,44 @@ class PhoneTest {
         compose.onNodeWithText("记录自评").performScrollTo().performClick()
         compose.onNodeWithText("历史趋势",substring=true).assertExists()
     }
+    @Test fun immersiveExamLocksAndReleasesReview() {
+        compose.runOnIdle { model.hall.begin(fullPaper("cet4"), ExamCheckpoint("test","cet4"), null) }
+        compose.onNodeWithTag("exam-draft").performTextReplacement("my draft")
+        compose.onNodeWithText("复习").assertDoesNotExist()
+        compose.onNodeWithText("review-only").assertDoesNotExist()
+        fun advance() {
+            compose.onNodeWithTag("exam-next").performClick()
+            compose.onNodeWithText("确认").performClick()
+        }
+        advance()
+        compose.onNodeWithTag("exam-draft").assertDoesNotExist()
+        compose.onNodeWithText("secret-transcript").assertDoesNotExist()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onAllNodesWithText("A. option-one")[0].performClick()
+        advance()
+        compose.onNodeWithText("未找到缓存").assertDoesNotExist()
+        advance()
+        compose.waitUntil(10000) { model.hall.view.value?.report != null }
+        compose.onNodeWithText("全真模考成绩单").assertIsDisplayed()
+        compose.onNodeWithText("写译待自评").assertExists()
+        compose.onNodeWithText("写译五维自评").performClick()
+        compose.onNodeWithText("写作 · 0 / 15").assertExists()
+        compose.runOnIdle { model.hall.leave() }
+    }
+
+    @Test fun frequencyAndBookletControls() {
+        compose.onNodeWithText("背词").performClick()
+        compose.onNodeWithText("真题高频词").performScrollTo().performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("generate-deck").fetchSemanticsNodes()
+            .any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
+        compose.onNodeWithTag("generate-deck").performScrollTo().performClick()
+        compose.waitUntil(10000) { model.bookWords.value.size == 50 }
+        compose.onNodeWithText("复习").performClick()
+        compose.onNodeWithText("考前速记册导出").performClick()
+        compose.onNodeWithText("带解析复盘版").performScrollTo().performClick()
+        compose.onNodeWithText("分享 PDF").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun widgetRendersAndOpensToday() {
         val context = compose.activity
         val views = io.github.dkvkvk.verbafolio.data.VerbaStatusWidgetProvider.views(context,

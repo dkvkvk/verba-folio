@@ -18,6 +18,16 @@ import kotlinx.serialization.json.JsonObject
 internal fun Catalog(model: FolioModel) {
     var studio by rememberSaveable { mutableStateOf(false) }
     if (studio) { WritingStudio(model) { studio = false }; return }
+    var candidate by remember { mutableStateOf<PaperHeader?>(null) }
+    candidate?.let { selected ->
+        AlertDialog(onDismissRequest = { candidate = null }, title = { Text("全真模考 · " + selected.title) },
+            text = {
+                Text(examStages(selected.exam).joinToString(" · ") { (name,t) -> name + " " + t/60 + " 分钟" } +
+                    (if (selected.exam != "kaoyan") "。听力仅限一次，请先缓存本卷与录音。" else "。请先缓存原卷，早年卷仅统计收录题目。") +
+                    "切至后台仍计时，到时自动交卷。")
+            }, confirmButton = { TextButton({ candidate = null; model.hall.open(selected.key) }) { Text("开始模考") } },
+            dismissButton = { TextButton({ candidate = null; model.offline.value = true }) { Text("离线管理") } })
+    }
     val papers by model.papers.collectAsStateWithLifecycle()
     val exam by model.exam.collectAsStateWithLifecycle()
     val library = model.library
@@ -94,7 +104,10 @@ internal fun Catalog(model: FolioModel) {
                         val state = progress[header.key]
                         OutlinedCard(onClick = { model.open(header) }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(header.title, style = MaterialTheme.typography.titleMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(header.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    TextButton({ candidate = header }) { Text("全真模考") }
+                                }
                                 val info = listOfNotNull(
                                     when {
                                         state?.complete == true -> "已完成"

@@ -71,6 +71,13 @@ internal fun ReviewPage(model: FolioModel) {
                     TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
                 }
             }
+            Row {
+                for (name in listOf("模考成绩曲线","考前速记册导出")) {
+                    TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
+                }
+            }
+            if (panel == "模考成绩曲线") ScoreHistory(model,archive.obj("web_records"))
+            if (panel == "考前速记册导出") ExamExportPanel(model,archive)
             if (panel == "智能错题组卷") DrillSetup(model)
             if (panel == "90 天研习热力图") ActivityCalendar(archive)
         }

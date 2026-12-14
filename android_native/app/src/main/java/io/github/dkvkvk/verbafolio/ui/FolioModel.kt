@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import kotlinx.serialization.encodeToString
 import java.io.ByteArrayOutputStream
 
 data class Progress(val count: Int, val complete: Boolean)
@@ -107,8 +108,34 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     private var libraryLoad: Job? = null
     private val pendingDrafts = mutableMapOf<String, Job>()
 
+    internal val hall = ExamController(this, store, viewModelScope)
+    internal val examAssets = ExamAssets(assets)
+    internal val localDecks = MutableStateFlow(runCatching {
+        Json.decodeFromString<List<Book>>(prefs.getString("exam-decks", "[]") ?: "[]")
+    }.getOrDefault(emptyList()))
+
+    internal fun buildDeck(exam: String, rows: List<ExamTerm>) {
+        run {
+            val deck = withContext(Dispatchers.IO) {
+                examAssets.saveDeck(examName(exam)+" · 真题高频 "+rows.size,rows)
+            }
+            localDecks.value = listOf(deck) + localDecks.value.filterNot { it.id == deck.id }
+            prefs.edit { putString("exam-decks",Json.encodeToString(localDecks.value)) }
+            loadBook(deck)
+            startWords("卡片")
+        }
+    }
+
+    internal fun collectDeck(rows: List<ExamTerm>) {
+        run {
+            store.collectTerms(rows)
+            messages.tryEmit("已收入 "+rows.size+" 个高频词，保留原有学习进度。")
+        }
+    }
+
     init {
         refreshList()
+        hall.restore()
         viewModelScope.launch(Dispatchers.Default) {
             combine(archive, exam, countdown, goal) { payload, _, _, _ -> payload }.collect {
                 VerbaStatusWidgetProvider.refresh(app, it)
@@ -116,7 +143,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         }
         val savedBook = prefs.getString("book-id", "")
         viewModelScope.launch { val core = withContext(Dispatchers.IO) { assets.coreWords }; if (bookWords.value.isEmpty()) bookWords.value = core }
-        assets.books.find { it.id == savedBook && assets.dictionaryFile(it).isFile }?.let { loadBook(it) }
+        (assets.books + localDecks.value).find { it.id == savedBook && assets.dictionaryFile(it).isFile }?.let { loadBook(it) }
         viewModelScope.launch(Dispatchers.IO) {
             // Clean orphaned takes after process death without touching a concurrent short recording.
             java.io.File(app.cacheDir, "shadowing").listFiles()?.filter {
@@ -152,6 +179,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     // Room and WorkManager flows must finish cancellation before their databases close.
     internal val lifetime = viewModelScope.coroutineContext.job
     override fun onCleared() {
+        hall.close()
         player.close()
         lifetime.invokeOnCompletion { store.close() }
         super.onCleared()
