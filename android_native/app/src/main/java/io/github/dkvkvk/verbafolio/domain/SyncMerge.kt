@@ -246,6 +246,10 @@ object SyncMerge {
         val snapshot = if (format == FORMAT) payload["snapshot"] as? JsonObject else payload
         require(snapshot != null && snapshot.str("format") == SNAPSHOT && snapshot["vocabulary"] is JsonArray) { "学习快照格式无效。" }
         require(payload.obj("web_records").rows("examSims").all(::validSim)) { "模考成绩格式无效。" }
+        val tags = payload.obj("web_records")["mistakeTags"]
+        require(tags == null || tags is JsonObject && tags.keys.all { MistakeTags.read(tags, it) != null }) {
+            "错因标签格式无效，未更改学习档案。"
+        }
         require(recordFields.all { payload.obj("web_records")[it].let { value ->
             value == null || value is JsonArray && value.all { row -> row is JsonObject }
         } }) { "作答或标注记录格式无效。" }
@@ -267,6 +271,8 @@ object SyncMerge {
                 if (study.values.any { (it as JsonObject).isNotEmpty() }) put("vocab_study", study)
             }
             putJsonObject("web_records") {
+                val tags = MistakeTags.merge(x.obj("mistakeTags"), y.obj("mistakeTags"))
+                if (tags.isNotEmpty()) put("mistakeTags", tags)
                 for (field in recordFields) {
                     if (field == "videoLinks") {
                         put(field, VideoGuides.merge(x.rows(field) + y.rows(field)))

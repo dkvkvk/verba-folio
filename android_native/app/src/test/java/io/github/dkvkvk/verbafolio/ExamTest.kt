@@ -133,7 +133,19 @@ class ExamExportTest {
         bitmap.recycle()
         val file = exportFile(app,"md") { it.write(bookletMarkdown(pages).encodeToByteArray()) }
         assertTrue(file.length() > 0)
-        val uri = androidx.core.content.FileProvider.getUriForFile(app,app.packageName+".fileprovider",file)
-        assertEquals("content",uri.scheme)
+        // Robolectric uses the host filesystem. AndroidX compares canonical children against
+        // root + "/" even on Windows. Adapt just that separator, retaining the real canonical
+        // parent and actual filename. NativeBookletTest checks read-back on Android.
+        fun share(candidate: java.io.File): android.net.Uri {
+            val canonical = candidate.canonicalFile
+            val androidPath = if (java.io.File.separatorChar == '/') canonical else object : java.io.File(canonical.path) {
+                override fun getCanonicalPath() = checkNotNull(canonical.parent) + "/" + canonical.name
+            }
+            return androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".fileprovider", androidPath)
+        }
+        val uri = share(file)
+        assertEquals("content", uri.scheme)
+        assertEquals(listOf("exam_exports", file.name), uri.pathSegments)
+        assertThrows(IllegalArgumentException::class.java) { share(java.io.File(app.cacheDir, file.name)) }
     }
 }

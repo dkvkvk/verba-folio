@@ -102,6 +102,11 @@ internal fun WordsPage(model: FolioModel) {
         }
     }
     BackHandler(review && sheet.isEmpty()) { resume() }
+    if (sheet == "词块") AlertDialog(onDismissRequest = { sheet = "" },
+        title = { Text("熟词僻义与搭配") },
+        text = { Text("从常见义到考场义，按章节离线练习。") },
+        confirmButton = { TextButton({ sheet = ""; model.studyChunks("卡片") }) { Text("闪卡速刷") } },
+        dismissButton = { TextButton({ sheet = ""; model.studyChunks("释义") }) { Text("释义测验") } })
     val chapterWords = remember(words, safeChapter) { words.drop((safeChapter - 1) * Vocabulary.CHAPTER).take(Vocabulary.CHAPTER) }
     // Hold the queue stable after a rating removes the current word from the live due list.
     val queue by produceState<List<Word>?>(null, mode, round, id) {
@@ -146,7 +151,8 @@ internal fun WordsPage(model: FolioModel) {
                     TextButton({ sheet = "词书" }) { Text("换词书") }
                 }
             }
-            if (!review) Row {
+            if (!review) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextButton({ sheet = "词块" }) { Text("熟词僻义与搭配") }
                 TextButton({ sheet = "考频" }) { Text("真题高频词") }
                 TextButton({ sheet = "导出" }) { Text("Anki TSV") }
             }
@@ -195,7 +201,7 @@ internal fun WordsPage(model: FolioModel) {
             }
         }
     }
-    if (sheet.isNotBlank()) {
+    if (sheet.isNotBlank() && sheet != "词块") {
         ModalBottomSheet(onDismissRequest = { sheet = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 18.dp).padding(bottom = 20.dp),
@@ -249,6 +255,10 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
     val spelling = mode == "拼写" || mode == "听写"
     val diff = remember(typed) { if (spelling) Listening.spelling(word.term, typed) else null }
     val context = entry?.rows("contexts")?.firstOrNull()
+    val chunk = remember(word, words) {
+        if (model.book.value == CHUNK_BOOK && mode != DUE && mode != WRONG)
+            model.chunks.entries.firstOrNull { it.expr == word.term } else null
+    }
     val prompt = word.meaning.ifBlank { "可在个人词本补充释义" }
     fun rate(ok: Boolean) {
         if (result != null || busy) return
@@ -270,7 +280,10 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$number / $count", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (!spelling || result != null) {
-                if (entry == null) TextButton({ model.collect(word.term) }) { Text("收入词本") }
+                if (entry == null) TextButton({
+                    if (chunk == null) model.collect(word.term)
+                    else model.collect(chunk.expr, definition = chunk.definition, tag = chunk.label)
+                }) { Text("收入词本") }
                 else Text("已收录", style = MaterialTheme.typography.labelSmall)
             }
             TextButton({ speak(word.term) }) { Text("听发音") }
@@ -327,6 +340,11 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                     }
                 }
             }
+        }
+        if (chunk != null && (result != null || revealed)) {
+            Text("常见义：" + chunk.common)
+            Text("考场义：" + chunk.meaning, color = MaterialTheme.colorScheme.primary)
+            Text(chunk.example)
         }
         if (result != null) {
             Text(if (result == true) "已掌握，本轮记录已更新" else "已加入错词，10 分钟后再复习",

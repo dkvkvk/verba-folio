@@ -9,7 +9,7 @@ data class Question(val uid: String, val number: Int, val section: String, val g
 data class Passage(val text: String, val offset: Int, val images: List<String> = emptyList())
 data class Part(val id: String, val type: String, val title: String, val items: List<Question>,
     val passages: List<Passage> = emptyList())
-data class Paper(val header: PaperHeader, val parts: List<Part>, val transcript: String)
+data class Paper(val header: PaperHeader, val parts: List<Part>, val transcript: String, val reading: Reading? = null)
 data class Word(val term: String, val meaning: String, val us: String = "", val uk: String = "")
 
 object Practice {

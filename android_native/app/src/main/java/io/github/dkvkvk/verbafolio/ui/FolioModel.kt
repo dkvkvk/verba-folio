@@ -16,6 +16,7 @@ import kotlinx.serialization.json.*
 import kotlinx.serialization.encodeToString
 import java.io.ByteArrayOutputStream
 
+internal const val CHUNK_BOOK = "exam-collocations"
 data class Progress(val count: Int, val complete: Boolean)
 
 enum class Destination(val label: String) { Today("今日"), Workbench("真题"), Words("背词"), Review("复习"), Settings("我的") }
@@ -59,6 +60,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val loading = MutableStateFlow(false)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val repository = PaperRepository(app, assets)
+    internal val readings = ReadingLibrary(java.io.File(app.filesDir, "personal-readings"))
     val paperProgress = combine(store.exercises, archive) { exercises, payload ->
         val records = payload.obj("web_records")
         val tasks = records.rows("compositions").filter { it.num("completed_at") > 0 }.groupBy { it.str("paper_key") }
@@ -110,6 +112,17 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
 
     internal val hall = ExamController(this, store, viewModelScope)
     internal val examAssets = ExamAssets(assets)
+    internal val chunks by lazy { Collocations.parse(assets.asset("collocations.json")) }
+    internal fun studyChunks(mode: String) {
+        cancelBook()
+        libraryLoad = run {
+            val words = withContext(Dispatchers.Default) { chunks.entries.map { Word(it.expr, it.meaning) } }
+            bookWords.value = words
+            bookTitle.value = "熟词僻义与搭配"
+            book.value = CHUNK_BOOK
+            startWords(mode)
+        }
+    }
     internal val localDecks = MutableStateFlow(runCatching {
         Json.decodeFromString<List<Book>>(prefs.getString("exam-decks", "[]") ?: "[]")
     }.getOrDefault(emptyList()))
@@ -287,8 +300,59 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         else run { withContext(Dispatchers.IO) { repository.header(key) }?.let { open(it) } }
     }
 
+    internal fun openReading(article: Reading, offset: Int? = null) {
+        if (page.value != Destination.Workbench) returnTo = page.value
+        currentLoad?.cancel()
+        opening.value = null
+        failedPaper.value = null
+        player.close()
+        draftChoices.value = emptyMap()
+        graded.value = emptySet()
+        redoUid.value = ""
+        focusedUid = ""
+        part.value = "reading"
+        markTarget.value = offset
+        paper.value = article.paper()
+        page.value = Destination.Workbench
+        resolveAudio()
+    }
+
+    internal fun importReading(article: Reading? = null, uri: Uri? = null) {
+        run {
+            val item = withContext(Dispatchers.IO) {
+                val item = article ?: kotlin.run {
+                    val buffer = ByteArrayOutputStream()
+                    (resolver.openInputStream(requireNotNull(uri)) ?: error("无法读取短文。")).use {
+                        it.copyBounded(buffer, ReadingLibrary.LIMIT.toLong())
+                    }
+                    Reading.parse(Crypto.parse(buffer.toByteArray(), ReadingLibrary.LIMIT))
+                }
+                readings.save(item)
+                item
+            }
+            openReading(item)
+        }
+    }
+
+    internal fun exportReading(article: Reading, uri: Uri) {
+        run {
+            withContext(Dispatchers.IO) {
+                (resolver.openOutputStream(uri, "wt") ?: error("无法写入短文。")).use {
+                    it.write(Crypto.bytes(article.wire(), ReadingLibrary.LIMIT))
+                }
+            }
+            messages.tryEmit("短文 JSON 已保存。")
+        }
+    }
+
     fun openWrong(row: JsonObject, redo: Boolean = false, highlight: Boolean = false) = run {
         val key = row.str("paper_key").ifBlank { row.str("uid").substringBefore(':') }
+        if (key.startsWith("custom-")) {
+            val article = withContext(Dispatchers.IO) { readings.load(key) }
+            if (article == null) messages.tryEmit("请先在真题文库导入对应短文。")
+            else openReading(article, if (highlight) row.num("start").toInt() else null)
+            return@run
+        }
         val found = withContext(Dispatchers.IO) { repository.header(key) }
         if (found == null) messages.tryEmit("找不到对应的真题。")
         else open(found, if (row.str("target") == "transcript") "@transcript" else row.str("uid"), redo, if (highlight) row.num("start").toInt() else null)
@@ -416,7 +480,10 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
             ?: personal ?: Word(term.trim(), "")
     }
 
-    fun collect(term: String, sentence: String = "") {
+    internal fun toggleCause(uid: String, id: String) { run { store.toggleCause(uid, id) } }
+    internal fun mistakeNote(uid: String, note: String) { run { store.mistakeNote(uid, note) } }
+
+    fun collect(term: String, sentence: String = "", definition: String = "", tag: String? = null) {
         val clean = term.trim().replace(Regex("\\s+"), " ")
         if (clean.isEmpty() || clean.length > 160 || clean.none { it.isLetter() }) {
             messages.tryEmit("请选择 160 字以内的词或短语。")
@@ -431,7 +498,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
             if (section?.type == "listening") put("audio_pos", player.state.value.position / 1000.0)
         } else null
         run {
-            store.collect(lookup(clean), source)
+            store.collect(if (definition.isBlank()) lookup(clean) else Word(clean, definition), source, tag)
             messages.tryEmit("已收入个人词本。")
         }
     }
@@ -478,7 +545,11 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         val id = if (due) Vocabulary.PERSONAL else book.value
         reviewing.value = true
         run {
-            try { store.review(word, known, id, strokes, diff, due, mode == "错词") }
+            try {
+                val chunk = if (id == CHUNK_BOOK) chunks.entries.firstOrNull { it.expr == word.term } else null
+                val card = if (chunk == null) word else word.copy(meaning = chunk.definition)
+                store.review(card, known, id, strokes, diff, due, mode == "错词", chunk?.label)
+            }
             finally { reviewing.value = false }
         }
     }

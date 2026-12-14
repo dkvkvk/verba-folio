@@ -16,6 +16,8 @@ import kotlinx.serialization.json.JsonObject
 
 @Composable
 internal fun Catalog(model: FolioModel) {
+    var reading by rememberSaveable { mutableStateOf(false) }
+    if (reading) { PersonalReading(model) { reading = false }; return }
     var studio by rememberSaveable { mutableStateOf(false) }
     if (studio) { WritingStudio(model) { studio = false }; return }
     var candidate by remember { mutableStateOf<PaperHeader?>(null) }
@@ -65,6 +67,7 @@ internal fun Catalog(model: FolioModel) {
                 Text(if (job?.active == true) job.message else "离线管理")
             }
         }
+        TextButton({ reading = true }) { Text("快速导入英文短文") }
         ExamPicker(exam, model::selectExam)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf("全部", "进行中", "未开始", "已完成", "已离线")) { value ->

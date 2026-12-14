@@ -20,6 +20,24 @@ class StoreTest {
     private val store get() = db.value
     @org.junit.After fun close() { if (db.isInitialized()) store.close() }
 
+    @Test fun optionalTagsAndChunkContextPersistInRoom() = runBlocking {
+        val uid = "test:reading:1"
+        store.mistakeTag(uid, listOf("careless", "location", "syntax", "listening", "location"), " " + "🙂".repeat(121))
+        val original = store.snapshot()
+        val before = checkNotNull(MistakeTags.read(original.obj("web_records").obj("mistakeTags"), uid))
+        assertEquals(listOf("location", "syntax", "careless"), before.tags)
+        assertEquals("🙂".repeat(120), before.note)
+        store.mistakeTag(uid, emptyList(), "deleted")
+        store.merge(original)
+        val deleted = checkNotNull(MistakeTags.read(store.snapshot().obj("web_records").obj("mistakeTags"), uid))
+        assertTrue(deleted.deleted && deleted.note.isEmpty() && deleted.time > before.time)
+        val context = buildJsonObject { put("sentence", "Please address this.") }
+        store.collect(Word("address", "处理"), context, "熟词僻义")
+        val card = store.snapshot().obj("snapshot").rows("vocabulary").single { it.str("term") == "address" }
+        assertEquals(context, card.rows("contexts").first())
+        assertTrue(JsonPrimitive("熟词僻义") in card.items("tags"))
+    }
+
     @Test fun studioArchiveAndOfflineChecks() = runBlocking {
         val crypto = io.github.dkvkvk.verbafolio.data.Crypto
         val vector = crypto.parse(javaClass.getResourceAsStream("/writing-vector.json")!!.use { it.readBytes() })

@@ -60,7 +60,10 @@ import kotlinx.serialization.json.*
 internal fun Workbench(model: FolioModel, expanded: Boolean) {
     val paper by model.paper.collectAsStateWithLifecycle()
     val current = paper
-    if (current == null) Catalog(model) else key(current.header.key) { PracticeDesk(model, current, expanded) }
+    if (current == null) Catalog(model) else key(current.header.key) {
+        if (current.reading != null) ReadingDesk(model, current, current.reading)
+        else PracticeDesk(model, current, expanded)
+    }
 }
 
 @Composable
@@ -296,6 +299,7 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
             val chosen = if (redo) retried else choices[question.uid]
             Text("你的答案 ${chosen.orEmpty().ifBlank { "未答" }}  ·  正确答案 ${question.answer}", color = MaterialTheme.colorScheme.primary)
             if (question.explanation.isNotBlank()) Text(question.explanation)
+            if (chosen != question.answer && !chosen.isNullOrBlank()) MistakePanel(model, question.uid)
             VideoGuide(model, VideoTarget(header.key, header.title, part.id, part.title, question.uid, question.number.toString()))
             if (redo) Button(model::closePaper) { Text("返回复习") }
         } else if (question.type == "blank") Text("共享词库 · 再点已选词可取消", style = MaterialTheme.typography.labelMedium)
@@ -369,7 +373,8 @@ private fun ChoiceGrid(options: List<Option>, type: String, content: @Composable
 }
 
 @Composable
-private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, number: Int, graded: Boolean, pick: (Int) -> Unit) {
+internal fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, number: Int, graded: Boolean,
+                         translation: String = "", pick: (Int) -> Unit) {
     val paper by model.paper.collectAsStateWithLifecycle()
     val key = "scroll-" + paper?.header?.key + "-" + part.id
     val scroll = rememberScrollState(model.prefs.getInt(key, 0))
@@ -379,11 +384,21 @@ private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, 
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val drill by model.drill.collectAsStateWithLifecycle()
-        val eligible = graded && drill?.submitted != false && part.type != "listening"
+        val exam by model.hall.view.collectAsStateWithLifecycle()
+        val eligible = graded && drill?.submitted != false && exam == null && part.type != "listening"
         var structure by remember(key, eligible) { mutableStateOf(false) }
+        var chunks by remember(key, eligible) { mutableStateOf(false) }
         if (eligible) {
-            FilterChip(structure, { structure = !structure }, { Text("精读 · 句子结构") },
-                modifier = Modifier.testTag("reading-structure"))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    FilterChip(structure, { structure = !structure }, { Text("精读 · 句子结构") },
+                        modifier = Modifier.testTag("reading-structure"))
+                }
+                item {
+                    FilterChip(chunks, { chunks = !chunks }, { Text("熟词僻义 / 搭配") },
+                        modifier = Modifier.testTag("reading-chunks"))
+                }
+            }
             if (structure) Text("下划线：从句词　加粗：逻辑词　斜体：插入语或分号", style = MaterialTheme.typography.bodySmall)
         }
         part.passages.forEach { passage ->
@@ -394,7 +409,8 @@ private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, 
             }
             val destination = target?.minus(passage.offset) ?: blank
             val scope = rememberCoroutineScope()
-            PassageText(passage, marks, model, if (part.type == "cloze") number else null, pick, destination, structure = structure && eligible) { top ->
+            PassageText(passage, marks, model, if (part.type == "cloze") number else null, pick, destination,
+                structure = structure && eligible, showChunks = chunks && eligible, exam = paper?.header?.exam.orEmpty()) { top ->
                 if (explicit) model.markTarget.value = null
                 scope.launch {
                     val height = scroll.viewportSize
@@ -405,6 +421,11 @@ private fun PassagePane(part: Part, marks: List<JsonObject>, model: FolioModel, 
             }
             passage.images.forEach { PaperImage(model, it) }
         }
+        if (translation.isNotBlank()) {
+            var visible by rememberSaveable(key) { mutableStateOf(false) }
+            TextButton({ visible = !visible }) { Text(if (visible) "收起译文" else "查看参考译文") }
+            if (visible) Text(translation)
+        }
     }
 }
 
@@ -413,7 +434,7 @@ private val numberedBlank = Regex("""_+\s*\((\d{1,3})\)\s*_+""")
 @Composable
 internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: FolioModel,
                          number: Int?, pick: (Int) -> Unit, destination: Int?, target: String = "passage",
-                         structure: Boolean = false, locate: (Int) -> Unit) {
+                         structure: Boolean = false, showChunks: Boolean = false, exam: String = "", locate: (Int) -> Unit) {
     val currentPick = rememberUpdatedState(pick)
     val currentLocate = rememberUpdatedState(locate)
     val accent = MaterialTheme.colorScheme.primary.toArgb()
@@ -428,7 +449,14 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
     val handleSelection = rememberUpdatedState<(IntRange) -> Unit>({ selection = it })
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val hints = remember(passage, structure) { if (structure) SentenceStructure.ranges(passage.text).toList() else emptyList() }
-    val formatted = remember(passage, marks, target, number, accent, secondary, hints) {
+    val hits by produceState(emptyList<ChunkHit>(), passage, showChunks, exam) {
+        value = if (!showChunks) emptyList() else withContext(Dispatchers.Default) { model.chunks.matches(passage.text, exam) }
+    }
+    val activeHits = if (showChunks) hits else emptyList()
+    val currentHits = rememberUpdatedState(activeHits)
+    var selectedHit by remember(passage, showChunks) { mutableStateOf<ChunkHit?>(null) }
+    val selectHit = rememberUpdatedState<(ChunkHit) -> Unit>({ selectedHit = it })
+    val formatted = remember(passage, marks, target, number, accent, secondary, hints, activeHits) {
         SpannableString(passage.text).apply {
             blanks.forEach { (range, n) ->
                 setSpan(UnderlineSpan(), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -442,6 +470,10 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
                     val shade = when (row.str("color")) { "blue" -> 0x557EA9EA; "green" -> 0x5586BE8B; else -> 0x66EABE59 }
                     setSpan(BackgroundColorSpan(shade), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
+            }
+            activeHits.forEach { hit ->
+                setSpan(UnderlineSpan(), hit.range.first, hit.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(accent), hit.range.first, hit.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             // Apply only to unmarked text; preserve offsets and the learner's own three colours.
             hints.forEach { (range, kind) ->
@@ -470,7 +502,8 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
                 if (event.actionMasked == MotionEvent.ACTION_UP && event.eventTime - event.downTime < 240 && !hasSelection()) {
                     val at = (view as TextView).getOffsetForPosition(event.x, event.y)
                     blanks.firstOrNull { at in it.first }?.let { view.performClick(); currentPick.value(it.second) }
-                    currentMarks.value.firstOrNull { mark ->
+                    val hit = currentHits.value.firstOrNull { at in it.range }
+                    if (hit != null) selectHit.value(hit) else currentMarks.value.firstOrNull { mark ->
                         at + passage.offset in mark.num("start").toInt() until mark.num("end").toInt()
                     }?.let { edited = it }
                 }
@@ -506,6 +539,25 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
             }
         }
     })
+    if (showChunks) selectedHit?.let { hit ->
+        val chunk = hit.entry
+        val sentence = hit.sentence(passage.text)
+        AlertDialog(onDismissRequest = { selectedHit = null },
+            title = { Text(chunk.expr + " · " + chunk.label) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("常见义：" + chunk.common)
+                    Text("考场高频义：" + chunk.meaning, color = MaterialTheme.colorScheme.primary)
+                    Text("例句：" + chunk.example)
+                    Text("原句：" + sentence)
+                }
+            },
+            confirmButton = { TextButton({
+                model.collect(chunk.expr, sentence, chunk.definition, chunk.label)
+                selectedHit = null
+            }) { Text("带原句收入词本") } },
+            dismissButton = { TextButton({ selectedHit = null }) { Text("关闭") } })
+    }
     edited?.let { row ->
         var note by remember(row) { mutableStateOf(row.str("note")) }
         AlertDialog(onDismissRequest = { edited = null }, title = { Text("编辑摘抄") }, text = {
@@ -534,8 +586,7 @@ internal fun PassageText(passage: Passage, marks: List<JsonObject>, model: Folio
                     Text(definition?.ifBlank { "本地暂无释义，收入词本后可补充。" } ?: "查找本地词书…")
                     Row {
                         if (quote.length <= 160) TextButton({ speak(quote.trim()) }) { Text("发音") }
-                        TextButton({ model.collect(quote.trim(), passage.text.substring((range.first - 90).coerceAtLeast(0),
-                            (range.last + 91).coerceAtMost(passage.text.length))); selection = null },
+                        TextButton({ model.collect(quote.trim(), sentenceAround(passage.text, range)); selection = null },
                             enabled = quote.length <= 160) { Text("收入词本") }
                     }
                     OutlinedTextField(note, { note = it.take(4000) }, label = { Text("批注") })

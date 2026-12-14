@@ -90,7 +90,7 @@ internal fun activityDays(archive: JsonObject, today: LocalDate = LocalDate.now(
     return days.values.toList()
 }
 
-internal fun weeklyMarkdown(days: List<ActivityDay>): String {
+internal fun weeklyMarkdown(days: List<ActivityDay>, causes: List<CauseCount> = emptyList()): String {
     val week = days.takeLast(7)
     val answers = week.sumOf { it.answers }
     val correct = week.sumOf { it.correct }
@@ -112,7 +112,8 @@ internal fun weeklyMarkdown(days: List<ActivityDay>): String {
         ## 下周建议
 
         ${if (focus != null) "优先重做${focus}错题，隔天再测 5 题。" else "每天完成词卡目标，安排一次限时小测。"}
-    """.trimIndent()
+    """.trimIndent() + if (causes.isEmpty()) "" else causes.take(3)
+        .joinToString("\n", "\n\n## 错因防坑 Top 3 · 累计已标注错题\n\n") { "- " + it.reminder }
 }
 
 internal data class WidgetStatus(val words: Int, val goal: Int, val streak: Int, val target: String, val finished: Boolean) {
@@ -136,7 +137,7 @@ internal fun widgetStatus(archive: JsonObject, goal: Int, target: String, today:
 internal data class DrillItem(val source: RevisionItem, val question: Question, val title: String, val context: String, val sectionId: String = question.section)
 
 internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, strategy: String, count: Int,
-    examOf: (String) -> String?, load: (String) -> Paper?): List<DrillItem> {
+    examOf: (String) -> String?, cause: String = "", load: (String) -> Paper?): List<DrillItem> {
     val last = mutableMapOf<String, Long>()
     fun track(uid: String, time: String) { last.merge(uid, localTime(time), ::maxOf) }
     val records = archive.obj("web_records")
@@ -149,7 +150,9 @@ internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, 
         answers?.keys?.forEach { track(it, row.str("submitted_at")) }
     }
     val cache = mutableMapOf<String, Paper?>()
+    val tagged = records.obj("mistakeTags")
     return Review.mistakes(archive).asSequence().filter {
+        (cause.isEmpty() || MistakeTags.read(tagged, it.uid)?.tags?.contains(cause) == true) &&
         (exam.isEmpty() || examOf(it.key) == exam) && (types.isEmpty() || sectionName(it.uid) in types) &&
             (strategy != "仅待攻克错题" || !it.mastered)
     }.sortedWith(compareBy<RevisionItem> { if (strategy == "久未复习优先") 0 else -it.errors }

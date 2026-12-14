@@ -71,8 +71,8 @@ internal fun ReviewPage(model: FolioModel) {
                     TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
                 }
             }
-            Row {
-                for (name in listOf("模考成绩曲线","考前速记册导出")) {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                for (name in listOf("模考成绩曲线", "考前速记册导出", "高频错因分布")) {
                     TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
                 }
             }
@@ -80,6 +80,10 @@ internal fun ReviewPage(model: FolioModel) {
             if (panel == "考前速记册导出") ExamExportPanel(model,archive)
             if (panel == "智能错题组卷") DrillSetup(model)
             if (panel == "90 天研习热力图") ActivityCalendar(archive)
+            if (panel == "高频错因分布") {
+                val counts = remember(archive, mistakes) { MistakeTags.counts(archive, mistakes) }
+                MistakeStats(counts)
+            }
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,6 +148,7 @@ internal fun ReviewPage(model: FolioModel) {
                         }
                         TextButton({ model.openWrong(row) }) { Text("打开原题") }
                     }
+                    if (type == "错题") MistakePanel(model, item.uid)
                 }
             }
         }

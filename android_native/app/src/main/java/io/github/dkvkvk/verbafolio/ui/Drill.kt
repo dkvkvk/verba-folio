@@ -46,6 +46,7 @@ private fun Choices(options: List<String>, selected: Set<String>, choose: (Strin
 internal fun DrillSetup(model: FolioModel) {
     var exam by remember { mutableStateOf("全部") }
     var types by remember { mutableStateOf(setOf<String>()) }
+    var cause by remember { mutableStateOf("全部错因") }
     var strategy by remember { mutableStateOf("高频错题优先") }
     var count by remember { mutableStateOf("10 题") }
     var time by remember { mutableStateOf("不限时") }
@@ -62,7 +63,8 @@ internal fun DrillSetup(model: FolioModel) {
                 else -> types + it
             } }
         Choices(listOf("高频错题优先", "久未复习优先", "仅待攻克错题"), setOf(strategy)) { strategy = it }
-        Choices(listOf("5 题", "10 题", "15 题", "20 题"), setOf(count)) { count = it }
+        Choices(listOf("全部错因") + MistakeTags.causes.map(Cause::label), setOf(cause)) { cause = it }
+        Choices(listOf("5 题", "10 题", "15 题", "20 题", "全部符合"), setOf(count)) { count = it }
         Choices(listOf("不限时", "10 分钟", "20 分钟"), setOf(time)) { time = it }
         if (message.isNotBlank()) Text(message)
         Button({
@@ -71,11 +73,12 @@ internal fun DrillSetup(model: FolioModel) {
             val filter = exams.getValue(exam)
             val selected = types
             val order = strategy
-            val size = count.substringBefore(" ").toInt()
+            val size = count.substringBefore(" ").toIntOrNull() ?: Int.MAX_VALUE
+            val tag = MistakeTags.causes.find { it.label == cause }?.id.orEmpty()
             val minutes = time.substringBefore(" ").toIntOrNull() ?: 0
             scope.launch {
                 val rows = withContext(Dispatchers.IO) {
-                    selectDrill(source, filter, selected, order, size, { model.repository.header(it)?.exam }) {
+                    selectDrill(source, filter, selected, order, size, { model.repository.header(it)?.exam }, tag) {
                         ensureActive()
                         runCatching { model.repository.open(it, localOnly = true) }.getOrNull()
                     }
@@ -141,6 +144,7 @@ internal fun DrillScreen(model: FolioModel, round: DrillRound) {
                 }
                 if (round.submitted) {
                     Text("作答 ${round.answers[q.uid] ?: "未答"} · 正确答案 ${q.answer}\n${q.explanation.ifBlank { "原卷未提供解析" }}")
+                    if (round.answers[q.uid] != q.answer) MistakePanel(model, q.uid)
                     VideoGuide(model, VideoTarget(row.source.key, row.title, row.sectionId,
                         row.source.label, q.uid, q.number.toString()))
                 }
@@ -178,7 +182,7 @@ internal fun ActivityCalendar(archive: JsonObject) {
         }
         Text(selected.detail)
         Button({
-            val intent = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_TEXT, weeklyMarkdown(days))
+            val intent = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_TEXT, weeklyMarkdown(days, MistakeTags.counts(archive)))
             context.startActivity(Intent.createChooser(intent, "分享备考周报"))
         }) { Text("分享备考周报") }
     }

@@ -2,6 +2,7 @@ package io.github.dkvkvk.verbafolio
 
 import android.graphics.Bitmap
 import androidx.core.view.drawToBitmap
+import androidx.core.view.allViews
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -105,6 +106,8 @@ class PhoneTest {
         compose.onNodeWithTag("exam-draft").performTextReplacement("my draft")
         compose.onNodeWithText("复习").assertDoesNotExist()
         compose.onNodeWithText("review-only").assertDoesNotExist()
+        compose.onNodeWithTag("reading-chunks").assertDoesNotExist()
+        compose.onNodeWithText("错因标签", substring = true).assertDoesNotExist()
         fun advance() {
             compose.onNodeWithTag("exam-next").performClick()
             compose.onNodeWithText("确认").performClick()
@@ -123,6 +126,43 @@ class PhoneTest {
         compose.onNodeWithText("写译五维自评").performClick()
         compose.onNodeWithText("写作 · 0 / 15").assertExists()
         compose.runOnIdle { model.hall.leave() }
+    }
+
+    @Test fun importAndReadPersonalArticleWithChunks() {
+        compose.onNodeWithText("真题").performClick()
+        compose.onNodeWithText("快速导入英文短文").performClick()
+        compose.onNodeWithTag("reading-title").performTextInput("Today")
+        compose.onNodeWithTag("reading-body").performTextInput("Address the problem.\n\nAnother line.")
+        compose.onNodeWithText("保存并精读").performScrollTo().performClick()
+        compose.waitUntil(10000) { model.paper.value?.reading != null }
+        compose.onNodeWithText("交卷").assertDoesNotExist()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithTag("reading-structure").assertExists()
+        compose.onNodeWithTag("reading-chunks").performClick()
+        compose.waitUntil(15000) {
+            val view = compose.activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>()
+                .firstOrNull { it.text.startsWith("Address the problem.") }
+            val text = view?.text as? android.text.Spanned
+            text?.getSpans(0, 7, android.text.style.UnderlineSpan::class.java)?.isNotEmpty() == true
+        }
+        compose.onNodeWithTag("passage").performTouchInput { click(Offset(22f, 22f)) }
+        compose.onNodeWithText("带原句收入词本").performClick()
+        compose.waitUntil(10000) {
+            model.archive.value.obj("snapshot").rows("vocabulary").any {
+                it.str("term") == "address" && it.rows("contexts").firstOrNull()?.str("sentence") == "Address the problem."
+            }
+        }
+        compose.onNodeWithText("返回").performClick()
+        compose.onNodeWithText("背词").performClick()
+        compose.onNodeWithText("熟词僻义与搭配").performClick()
+        compose.onNodeWithText("释义测验").performClick()
+        compose.waitUntil(15000) { model.book.value == CHUNK_BOOK && model.bookWords.value.size >= 400 }
+        compose.onNodeWithText("释义").assertIsSelected()
+        compose.onNodeWithText(model.bookWords.value.first().meaning).performScrollTo().performClick()
+        compose.waitUntil(10000) { !model.reviewing.value }
+        val entry = model.archive.value.obj("snapshot").rows("vocabulary").first { it.str("term") == "address" }
+        Assert.assertEquals("熟词僻义", entry.items("tags").first().toString().trim('"'))
+        Assert.assertEquals("Address the problem.", entry.rows("contexts").first().str("sentence"))
     }
 
     @Test fun frequencyAndBookletControls() {
@@ -197,6 +237,8 @@ class PhoneTest {
         compose.onNodeWithTag("option-1-A").performClick()
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithTag("reading-structure").assertDoesNotExist()
+        compose.onNodeWithTag("reading-chunks").assertDoesNotExist()
+        compose.onNodeWithTag("causes:" + question.uid).assertDoesNotExist()
         compose.onNodeWithText("交卷").performClick()
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("确认提交").performClick()
@@ -204,6 +246,13 @@ class PhoneTest {
         compose.onNodeWithTag("video-guide:").assertExists()
         compose.onNodeWithText("1 ×").performClick()
         compose.onNodeWithTag("reading-structure").performScrollTo().performClick()
+        compose.onNodeWithTag("reading-chunks").assertExists()
+        compose.onNodeWithTag("causes:" + question.uid).performScrollTo().performClick()
+        compose.onNodeWithText("定位偏差").performScrollTo().performClick()
+        compose.waitUntil(10000) {
+            val rows = model.archive.value.obj("web_records").obj("mistakeTags")
+            MistakeTags.read(rows, question.uid)?.tags == listOf("location")
+        }
         compose.onNodeWithTag("video-guide:" + question.uid).performScrollTo().performClick()
         compose.onNodeWithText("去 B 站搜索").assertExists()
         compose.onNodeWithTag("video-input").performScrollTo().performTextInput("BV0000000009")

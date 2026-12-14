@@ -147,6 +147,7 @@ private fun Report(model: FolioModel, row: JsonObject, paper: Paper?) {
                     if (q.options.isEmpty()) Text(row.obj("drafts").str(q.uid).ifBlank { "未作答" })
                     else {
                         q.options.forEach { Text(it.key+". "+it.label) }
+                        MistakePanel(model, q.uid)
                         Text("所选 " + row.obj("answers").str(q.uid).ifBlank { "未答" } + " · 答案 " + q.answer)
                     }
                     Text(q.explanation)

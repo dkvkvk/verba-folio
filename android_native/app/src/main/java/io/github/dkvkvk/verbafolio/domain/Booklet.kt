@@ -43,6 +43,9 @@ internal fun booklet(archive: JsonObject, entries: List<ExamTerm>, exam: String,
             }
         }
         group("待攻克错题", cards)
+        if (solutions) group("错因防坑 Top 3", MistakeTags.counts(archive, wrong).take(3).map {
+            Leaf(it.cause.label + " · " + it.count + " 题", listOf(it.cause.tip))
+        })
     }
     if ("highlights" in modules) {
         val colors = mapOf("yellow" to "黄", "green" to "绿", "blue" to "蓝")

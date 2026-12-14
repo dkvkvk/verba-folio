@@ -206,6 +206,35 @@ class LearningStore(context: Context) : java.io.Closeable {
         append("highlights", JsonObject(row + mapOf("note" to JsonPrimitive(note.take(4000)), "color" to JsonPrimitive(color),
             "deleted" to JsonPrimitive(deleted), "updated_at" to JsonPrimitive(stamp()))), "id")
 
+    internal suspend fun mistakeTag(uid: String, ids: Collection<String>, note: String) =
+        updateTag(uid) { ids to note }
+
+    // Read-modify-write inside the Room transaction; rapid taps must not lose earlier selections.
+    internal suspend fun toggleCause(uid: String, id: String) = updateTag(uid) { prior ->
+        val ids = prior?.tags.orEmpty()
+        val updated = when {
+            id in ids -> ids - id
+            ids.size < 3 -> ids + id
+            else -> ids
+        }
+        updated to prior?.note.orEmpty()
+    }
+
+    internal suspend fun mistakeNote(uid: String, note: String) =
+        updateTag(uid) { it?.tags.orEmpty() to note }
+
+    private suspend fun updateTag(uid: String, edit: (MistakeTag?) -> Pair<Collection<String>, String>) = mutate { payload ->
+        val records = payload.obj("web_records")
+        val rows = records.obj("mistakeTags")
+        val previous = MistakeTags.read(rows, uid)
+        val (ids, note) = edit(previous)
+        val time = maxOf(System.currentTimeMillis(), (previous?.time ?: 0L) + 1)
+        val next = MistakeTags.make(uid, ids, note, time)
+        require(MistakeTags.read(JsonObject(mapOf(uid to next.wire())), uid) != null) { "错因或备注格式无效。" }
+        val updated = JsonObject(rows + (uid to next.wire()))
+        JsonObject(payload + ("web_records" to JsonObject(records + ("mistakeTags" to updated))))
+    }
+
     internal suspend fun videoLink(key: String, value: VideoClip?) = mutate { payload ->
         val records = payload.obj("web_records")
         val links = VideoGuides.edit(records.rows("videoLinks"), key, value, stamp())
@@ -236,7 +265,7 @@ class LearningStore(context: Context) : java.io.Closeable {
             put("start", start); put("end", end); put("text", quote); put("color", color); put("note", note.take(4000))
             put("deleted", false); put("updated_at", stamp())
         })
-    suspend fun collect(word: Word, source: JsonObject? = null) = mutate { payload ->
+    suspend fun collect(word: Word, source: JsonObject? = null, tag: String? = null) = mutate { payload ->
         val snapshot = payload.obj("snapshot")
         val rows = snapshot.rows("vocabulary")
         val existing = rows.firstOrNull { Practice.wordKey(it.str("term")) == Practice.wordKey(word.term) }
@@ -247,13 +276,14 @@ class LearningStore(context: Context) : java.io.Closeable {
             put("term", word.term); put("meaning", word.meaning.ifBlank { base.str("meaning") })
             if (word.us.isNotBlank()) put("usphone", word.us)
             if (word.uk.isNotBlank()) put("ukphone", word.uk)
-            put("updated_at", stamp()); put("tags", JsonArray(base.items("tags")))
+            put("updated_at", maxOf(stamp(), base.num("updated_at") + .001))
+            put("tags", JsonArray((listOfNotNull(tag?.let(::JsonPrimitive)) + base.items("tags")).distinct().take(12)))
             if (source != null) put("contexts", JsonArray((listOf(source) + base.rows("contexts")).distinct().take(12)))
         }
         withSnapshot(payload, JsonObject(snapshot + ("vocabulary" to JsonArray(rows.filter { it !== existing } + next))))
     }
     suspend fun review(word: Word, known: Boolean, book: String, keystrokes: Int, diff: Difference?, dueReview: Boolean,
-                       drill: Boolean = false) = mutate { payload ->
+                       drill: Boolean = false, tag: String? = null) = mutate { payload ->
         val snapshot = payload.obj("snapshot")
         val rows = snapshot.rows("vocabulary")
         val existing = rows.firstOrNull { Practice.wordKey(it.str("term")) == Practice.wordKey(word.term) }
@@ -267,7 +297,8 @@ class LearningStore(context: Context) : java.io.Closeable {
             if (existing == null) put("added_at", now)
             if (schedule.stage >= 3 && (existing?.num("stage") ?: 0.0) < 3) put("mastered_at", now)
             put("stage", schedule.stage); put("due", schedule.due); put("reviewed_at", now); put("updated_at", stamp())
-            put("tags", JsonArray(existing?.items("tags").orEmpty()))
+            val tags = existing?.items("tags").orEmpty()
+            put("tags", JsonArray(if (tag == null) tags else (listOf(JsonPrimitive(tag)) + tags).distinct().take(12)))
         }
         val study = snapshot.obj("vocab_study")
         val day = LocalDate.now().toString()
