@@ -40,8 +40,9 @@ def dictionary(folder):
     words = {}
     for path in sorted(folder.glob("*.json")):
         for row in json.loads(path.read_text(encoding="utf-8-sig")):
-            term = row["name"].strip().lower()
-            meaning = "；".join(row["trans"])[:56]
+            term = (row.get("name") or "").strip().lower()
+            translations = row.get("trans") or []
+            meaning = "；".join(t for t in translations if isinstance(t, str))[:56] if isinstance(translations, list) else ""
             if TOKEN.fullmatch(term) and meaning:
                 words.setdefault(term, (meaning, row.get("usphone") or "", row.get("ukphone") or ""))
     return words
