@@ -54,6 +54,7 @@ jobs:
         run: |
           node scripts/check-responsive-browser.cjs
           node scripts/check-reading-browser.cjs
+          node scripts/check-sw-update-browser.cjs
 
       - name: Build static preview without publishing
         env:

@@ -15,6 +15,7 @@ on:
       - "scripts/check-exam*.cjs"
       - "scripts/check-writing.cjs"
       - "scripts/check-reading*.cjs"
+      - "scripts/check-sw-update-browser.cjs"
       - "scripts/check-collocations-asset.cjs"
       - "scripts/check-v41-sync.cjs"
       - "scripts/fixtures/v41-mistake-tags*.json"
@@ -78,6 +79,7 @@ jobs:
         run: |
           node scripts/check-responsive-browser.cjs
           node scripts/check-reading-browser.cjs
+          node scripts/check-sw-update-browser.cjs
 
       - name: Prepare static site assets
         env:
