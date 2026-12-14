@@ -113,6 +113,14 @@ def verify(application, output):
         assert expected_font in loaded_fonts, f"Missing bundled font: {expected_font} (loaded={sorted(loaded_fonts)})"
     output.mkdir(parents=True, exist_ok=True)
     verify_ai_transport()
+    # Check the frozen application's assets and bundled native print plugin, too.
+    from exam_kit import concordance
+    from exam_tools import write_pdf
+    assert all(len(concordance()[exam]) == 1500 for exam in ("cet4", "cet6", "kaoyan"))
+    with tempfile.TemporaryDirectory(prefix="cet-print-check-") as print_dir:
+        pdf = Path(print_dir) / "review.pdf"
+        write_pdf(pdf, {"长难句与札记": [["绿 · 复盘", "A study note."]]})
+        assert pdf.stat().st_size > 1000 and pdf.read_bytes().startswith(b"%PDF-")
     with tempfile.TemporaryDirectory(prefix="cet-installed-check-") as temporary:
         window = Window(Path(temporary))
         window.resize(1280, 808)

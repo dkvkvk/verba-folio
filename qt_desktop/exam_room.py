@@ -46,6 +46,9 @@ def open_exam(window, key=None):
     finally:
         window.exam_active = False
         room.deleteLater()
+    if room.interrupted:
+        window.close()
+        return
     if room.report:
         show_report(window, room.report, room.graded)
     window.go(window.current)
@@ -59,6 +62,7 @@ class ExamRoom(QDialog):
         self.clock = ExamClock(exam_of(self.paper), self.paper["paper_key"], saved)
         self.state = self.clock.state
         self.report = self.graded = None
+        self.interrupted = False
         self.player = self.output = None
         self.setWindowTitle("全真模考 · " + paper_title(self.paper))
         self.resize(1120, 760)
@@ -206,7 +210,10 @@ class ExamRoom(QDialog):
         self.update_response("drafts", self.editor.toPlainText())
 
     def listen(self):
-        source = self.app.content.audio_path(self.paper.get("audio_path"))
+        tracks = [name for material in self.data["sections"].get("listening", {}).values()
+                  for name in (material.get("content") or {}).get("audio_tracks", [])]
+        sources = [self.paper.get("audio_path"), *tracks]
+        source = next((path for name in sources if (path := self.app.content.audio_path(name))), None)
         if not source:
             source, _ = QFileDialog.getOpenFileName(self, "选择本卷听力录音", "", "音频 (*.mp3 *.m4a *.wav *.ogg)")
         if not source or not self.clock.consume(time.time()):
@@ -226,6 +233,9 @@ class ExamRoom(QDialog):
         self.player.play()
 
     def early(self):
+        if self.clock.done:
+            self.submit()
+            return
         phase = self.phase
         if choose(self, "确认交卷？" if phase == len(self.clock.plan)-1 else "确认结束本阶段？进入下一阶段后无法返回。", "全真模考"):
             if phase == self.phase and not self.clock.done:
@@ -237,6 +247,8 @@ class ExamRoom(QDialog):
         self.clock.advance(now)
         if self.clock.done:
             self.timer.stop()
+            self.panel.setEnabled(False)
+            self.play.setEnabled(False)
             if self.player:
                 self.player.stop()
             self.persist()
@@ -269,17 +281,19 @@ class ExamRoom(QDialog):
                     if not right:
                         mastery.append(dict(uid=uid, resolved=False, updated_at=now))
                 write_json(web_records_path(self.app), merge_web_records(current, dict(examSims=[result], attempts=attempts, mastery=mastery)))
-            self.graded, self.report = rows, existing or result
             self.path.unlink(missing_ok=True)
+            self.graded, self.report = rows, existing or result
             self.accept()
         except (RuntimeError, OSError, ValueError) as error:
-            QMessageBox.warning(self, "交卷未完成", f"断点已保留，请重新进入全真模考。\n{error}")
-            super().reject()
+            self.next.setText("重试交卷")
+            QMessageBox.warning(self, "交卷未完成", f"请检查磁盘和题库后重试。\n{error}")
 
     def reject(self):
-        if self.clock.done or not choose(self, "确认中断？计时继续，听力播放机会不会重置。", "全真模考"):
+        # Closing only this modal would expose the answer key through the normal study workspace.
+        if self.report or not choose(self, "保存断点并退出应用？重新打开将自动续考。计时继续，听力机会不会重置。", "全真模考"):
             return
-        if not self.clock.done and self.persist():
+        if not self.report and self.persist():
+            self.interrupted = True
             self.timer.stop()
             if self.player:
                 self.player.stop()
@@ -307,7 +321,7 @@ def show_report(window, record, rows=None):
     timing = "　".join(f"{title} {minutes(sec)} / {minutes(limit)}" for (title, limit), sec in
                        zip(stages(record["exam"]), record.get("used", [])))
     layout.addWidget(label(record["paper_key"] + (" · 中途续考" if record.get("resumed") else "") +
-                           "　实用 / 参考　" + timing, "Muted"))
+                           "　实际用时 / 参考用时　" + timing, "Muted"))
     scroll, body = scroll_body()
     layout.addWidget(scroll)
     body.addWidget(label("按题型权重估算，非官方等值分。早年缺题卷仅统计已收录题目。", "Muted"))

@@ -1296,6 +1296,8 @@ def set_reading_document(editor, text, dark=None, *, scale="normal"):
 def question_options(question, material):
     options = question.get("options") or []
     content = material.get("content") or {}
+    if not options and content.get("shared_options"):
+        options = content["shared_options"]
     if not options and question.get("qtype") == "blank":
         options = content.get("word_bank") or []
     if not options and question.get("qtype") == "match":

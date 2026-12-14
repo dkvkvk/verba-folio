@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QListWidget, QMe
 from cloud_sync import loaded_web_records, normalize_web_records
 from exam_kit import EXAMS, booklet, concordance, enhanced_tsv, format_booklet, frequency
 from exam_room import show_report
-from runtime import read_json, write_json
+from runtime import exam_of, read_json, write_json
 from sprint import wrong_rows
 from sprint_widgets import load_question
 from ui import ChoiceBox, button, label, toolbar
@@ -195,7 +195,7 @@ class BookletDialog(QDialog):
         if "wrong" in modules and self.app.api.client:
             native = self.app.api.request("review/wrong")["wrong"]
             for row in wrong_rows(native, records):
-                if not row.get("resolved") and row.get("exam_type") == exam:
+                if not row.get("resolved") and exam_of(row) == exam:
                     q = load_question(self.app, row["uid"])
                     if q:
                         questions.append(dict(q, last_review=row["last_review"]))
