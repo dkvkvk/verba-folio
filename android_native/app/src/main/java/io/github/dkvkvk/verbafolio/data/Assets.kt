@@ -43,6 +43,7 @@ data class Book(val id: String, val name: String, val length: Int, val url: Stri
 }
 
 object Sources {
+    const val MAX_TRACK_BYTES = 32L * 1024 * 1024
     const val PAGES = "https://dkvkvk.github.io/verba-folio/"
     const val RELEASE = "https://github.com/dkvkvk/verba-folio/releases/download/cet-content-v1.5.0/"
     val mirrors = listOf("https://gh-proxy.com/", "https://ghfast.top/")
@@ -54,7 +55,7 @@ object Sources {
         return uri
     }
     fun audio(track: Track, defaultBase: String = "", preference: String = ""): List<String> {
-        require(filename.matches(track.filename) && track.bytes in 1L..32L * 1024 * 1024 && track.duration > 0)
+        require(filename.matches(track.filename) && track.bytes in 1L..MAX_TRACK_BYTES && track.duration > 0)
         val upstream = https(track.url)
         require(upstream.host.equals("github.com", true) && upstream.path.endsWith("/" + track.filename) && upstream.query == null)
         val roots = listOf(preference, defaultBase).mapNotNull { raw ->
@@ -133,12 +134,33 @@ class Assets(
         return file
     }
     val bankFile get() = File(cache, BANK_NAME)
-    fun bankPartial() = maxOf(bankFile.length(), pendingBytes(bankFile, BANK_SIZE)).coerceAtMost(BANK_SIZE)
-    internal fun pendingBytes(file: File, expected: Long): Long {
-        // A complete, not-yet-promoted restart can be verified without an Internet connection.
-        if (File(file.path + ".restart").length() == expected) return expected
-        return File(file.path + ".part").length().coerceAtMost(expected)
+    private fun savedSize(file: File) = if (file.isFile) file.length() else 0L
+
+    private fun stagedResource(id: String, label: String, file: File, expected: Long): Resource {
+        val final = savedSize(file)
+        val part = savedSize(File(file.path + ".part"))
+        val restart = savedSize(File(file.path + ".restart"))
+        val complete = expected > 0 && final == expected
+        val pending = when {
+            complete && id == BANK -> expected
+            expected > 0 && restart == expected -> expected
+            part in 1L..expected -> part
+            else -> 0L
+        }
+        return Resource(id, label, expected, if (id != BANK && complete) final else 0L,
+            pending, final + part + restart)
     }
+
+    internal fun bankResource(installed: Long = 0L): Resource {
+        val stored = stagedResource(BANK, "全部真题与题图", bankFile, BANK_SIZE)
+        return stored.copy(installed = installed, occupied = installed + stored.occupied)
+    }
+
+    internal fun audioResource(track: Track, label: String) =
+        stagedResource(track.filename, label, audioFile(track), track.bytes)
+
+    fun bankPartial() = bankResource().partial
+    internal fun pendingBytes(file: File, expected: Long) = stagedResource("", "", file, expected).partial
     fun dictionaryFile(book: Book) = File(cache, "dict-" + book.id + ".json")
     fun voices() = cache.listFiles().orEmpty().filter { it.name.startsWith("word-") && it.extension == "mp3" }
 

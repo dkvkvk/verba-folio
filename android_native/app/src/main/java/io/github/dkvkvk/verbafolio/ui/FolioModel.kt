@@ -304,7 +304,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
 
     fun cacheAudio() {
         val selected = track.value ?: return
-        library.download(listOf(Resource(selected.filename, paper.value?.header?.title ?: "听力", selected.bytes)))
+        run { library.download(setOf(selected.filename)) }
     }
 
     private fun saveExercise(current: Paper) {

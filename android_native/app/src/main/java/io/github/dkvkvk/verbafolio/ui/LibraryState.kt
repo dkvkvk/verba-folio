@@ -16,6 +16,8 @@ class LibraryState(
 ) {
     private val queue = OfflineQueue(context)
     private val resolver = context.contentResolver
+    private val directory = context.filesDir
+    val freeBytes = MutableStateFlow<Long?>(null)
     val transfers = queue.transfers.stateIn(scope, SharingStarted.Eagerly, emptyMap())
     val resources = MutableStateFlow<List<Resource>>(emptyList())
     val available = MutableStateFlow<Set<String>>(emptySet())
@@ -30,32 +32,37 @@ class LibraryState(
         }
     }
 
+    // Both previews and enqueue checks use the same pinned catalog and fresh file lengths on IO.
+    private fun inventory(ids: Set<String>? = null): List<Resource> = buildList {
+        if (ids == null || BANK in ids) {
+            val bank = papers.bank
+            add(assets.bankResource(if (bank.ready) bank.size() else 0L))
+        }
+        assets.books.forEach {
+            val id = "book:" + it.id
+            if (ids == null || id in ids) add(Resource(id, it.name, it.bytes, assets.dictionaryFile(it).length()))
+        }
+        val tracks = assets.manifest.tracks
+        val titles = papers.catalog.filter { it.audio != null }.groupBy { tracks[it.audio]?.filename }
+        tracks.values.filter { ids == null || it.filename in ids }.distinctBy { it.filename }
+            .sortedWith(compareByDescending<Track> { it.filename.drop(5).take(7) }.thenBy { it.filename }).forEach {
+                val related = titles[it.filename].orEmpty()
+                val name = related.firstOrNull()?.title ?: "听力录音"
+                val label = if (related.size > 1) name + " 等 " + related.size + " 套共用" else name
+                add(assets.audioResource(it, label))
+            }
+    }
+
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = scope.launch {
-            val snapshot = withContext(Dispatchers.IO) {
-                val bank = papers.bank
-                val entries = buildList {
-                    add(Resource(BANK, "全部真题与题图", Assets.BANK_SIZE, if (bank.ready) bank.size() else 0, assets.bankPartial()))
-                    assets.books.forEach {
-                        add(Resource("book:" + it.id, it.name, it.bytes, assets.dictionaryFile(it).length()))
-                    }
-                    val tracks = assets.manifest.tracks
-                    val titles = papers.catalog.filter { it.audio != null }.groupBy { tracks[it.audio]?.filename }
-                    tracks.values.distinctBy { it.filename }.sortedWith(compareByDescending<Track> {
-                        it.filename.substring(5, 12)
-                    }.thenBy { it.filename }).forEach {
-                        val related = titles[it.filename].orEmpty()
-                        val name = related.firstOrNull()?.title ?: "听力录音"
-                        val label = if (related.size > 1) name + " 等 " + related.size + " 套共用" else name
-                        val partial = assets.pendingBytes(assets.audioFile(it), it.bytes)
-                        add(Resource(it.filename, label, it.bytes, assets.cachedAudio(it)?.length() ?: 0, partial))
-                    }
-                }
+            val (snapshot, usable) = withContext(Dispatchers.IO) {
+                val entries = inventory()
                 val available = papers.cachedKeys()
                 val sizes = papers.size() to assets.voices().sumOf(File::length)
-                Triple(entries, available, sizes)
+                Triple(entries, available, sizes) to OfflineStorage.availableBytes(directory)
             }
+            freeBytes.value = usable
             resources.value = snapshot.first
             available.value = snapshot.second
             singlesSize.value = snapshot.third.first
@@ -63,14 +70,29 @@ class LibraryState(
         }
     }
 
-    fun download(items: List<Resource>, wifi: Boolean = false) {
-        items.filterNot(Resource::ready).filterNot { transfers.value[it.id]?.active == true }
-            .distinctBy(Resource::id).forEach { queue.enqueue(it, wifi) }
+    suspend fun download(ids: Set<String>, wifi: Boolean = false): Boolean = enqueue(ids, wifi)
+
+    private suspend fun enqueue(ids: Set<String>, wifi: Boolean, uri: Uri? = null): Boolean {
+        val (rows, usable) = withContext(Dispatchers.IO) { inventory(ids) to OfflineStorage.availableBytes(directory) }
+        freeBytes.value = usable
+        val updated = rows.associateBy(Resource::id)
+        resources.update { old -> old.map { updated[it.id] ?: it } }
+        val pending = rows.filterNot { it.ready || transfers.value[it.id]?.active == true }
+        if (pending.isEmpty()) return false
+        val missing = pending.offlinePlan(localBank = uri != null).shortage(usable)
+        if (missing > 0) {
+            notify("空间不足，还差约 " + sizeLabel(missing) + "。请减少选择或清理后重试，已存进度保留。")
+            return false
+        }
+        if (uri != null) runCatching {
+            resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        pending.forEach { queue.enqueue(it, wifi, uri) }
+        return true
     }
 
     fun import(uri: Uri) {
-        runCatching { resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        queue.enqueue(Resource(BANK, "全部真题与题图", Assets.BANK_SIZE), false, uri)
+        scope.launch { enqueue(setOf(BANK), false, uri) }
     }
 
     fun pause(id: String) = queue.pause(id)

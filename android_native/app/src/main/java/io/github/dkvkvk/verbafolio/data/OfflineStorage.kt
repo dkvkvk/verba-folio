@@ -15,19 +15,24 @@ internal class OfflinePublishException(cause: java.io.IOException) :
 internal object OfflineStorage {
     private const val MiB = 1024L * 1024
 
+    // Unknown statistics must not masquerade as a full disk. Writes still handle ENOSPC/EDQUOT.
+    fun availableBytes(directory: File): Long? = runCatching {
+        val stats = StatFs(directory.path)
+        stats.availableBytes.takeIf { stats.totalBytes > 0 && it in 0..stats.totalBytes }
+    }.getOrNull() ?: runCatching {
+        Files.getFileStore(directory.toPath()).usableSpace.takeIf { it >= 0 }
+    }.getOrNull()
+
     fun requireSpace(context: Context, directory: File, bytes: Long) {
         if (bytes <= 0) return
-        val stats = StatFs(directory.path)
-        // Providers without block statistics may still expose a Java file store.
-        val available = if (stats.totalBytes > 0) stats.availableBytes else
-            runCatching { Files.getFileStore(directory.toPath()).usableSpace }.getOrNull() ?: return
+        val available = availableBytes(directory) ?: return
         if (available >= bytes) return
         // This potentially expensive query is only made on the low-space path, on an IO worker.
         val reclaimable = runCatching {
             val storage = context.getSystemService(StorageManager::class.java)
             storage.getAllocatableBytes(storage.getUuidForPath(directory)) >= bytes
         }.getOrDefault(false)
-        val missing = (bytes - available + MiB - 1) / MiB
+        val missing = 1 + (bytes - available - 1) / MiB
         val action = if (reclaimable) "可先清理系统缓存再重试。" else "请清理后重试。"
         throw OfflineSpaceException("存储空间不足，还需约 $missing MiB。$action")
     }

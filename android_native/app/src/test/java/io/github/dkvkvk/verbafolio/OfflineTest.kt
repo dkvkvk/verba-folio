@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -37,6 +38,99 @@ class OfflineTest {
         assertEquals(12, assets.books.size)
         assertEquals(57350, assets.books.sumOf { it.length })
         assertTrue(repo.cachedKeys().isEmpty())
+    }
+
+    @Test fun previewDistinguishesUnknownSizesFromOfflineInstallAndSkipsDuplicateRows() {
+        val audio = Resource("a.m4a", "听力", 5_000, partial = 2_000)
+        val done = Resource("done.m4a", "已安装", 7_000, installed = 7_000)
+        val ready = Resource("ready.m4a", "待校验", 4_000, partial = 4_000)
+        val plan = listOf(audio, done, ready, audio).offlinePlan()
+        assertEquals(3_000L, plan.download)
+        assertEquals(3_000L, plan.space)
+        assertEquals(1L, plan.shortage(2_999L))
+        assertEquals(0L, plan.shortage(3_000L))
+        assertEquals(0L, plan.shortage(null))
+        assertEquals(0L, listOf(ready).offlinePlan().shortage(0))
+        assertEquals(0L, plan.shortage(-1L))
+        for (bytes in listOf(0L, -1L, Long.MAX_VALUE)) {
+            val unknown = Resource("unknown.m4a", "未知", bytes)
+            assertNull(unknown.remaining)
+            val mixed = listOf(unknown, audio).offlinePlan()
+            assertNull(mixed.download)
+            assertNull(mixed.space)
+            assertEquals(0L, mixed.shortage(3_000))
+            assertEquals(1L, mixed.shortage(2_999))
+        }
+        assertEquals(5_000L, audio.copy(partial = 6_000).remaining)
+        assertEquals(5_000L, audio.copy(partial = -1).remaining)
+        val book = Resource("book:test", "估算", 9_000)
+        assertEquals(9_000L, listOf(book).offlinePlan().space)
+        assertEquals(0L, listOf(book).offlinePlan().shortage(1))
+    }
+
+    @Test fun bankPreviewCountsStoredFilesButOnlyReusesCompleteOrResumableBytes() {
+        val assets = Assets(context)
+        val output = assets.bankFile
+        val part = File(output.path + ".part")
+        val restart = File(output.path + ".restart")
+        fun length(file: File, size: Long) = java.io.RandomAccessFile(file, "rw").use { it.setLength(size) }
+        val reserve = BankArchive.MIN_SPACE
+        val bytes = Assets.BANK_SIZE
+        val checkpoint = 1024L
+        length(output, 512) // Truncated final names are not used as Range offsets.
+        assertEquals(bytes, assets.bankResource().remaining)
+        output.delete()
+        length(part, checkpoint)
+        length(restart, 512)
+        val paused = assets.bankResource()
+        assertEquals(checkpoint + 512, paused.occupied)
+        assertEquals(bytes - checkpoint, paused.remaining)
+        assertEquals(bytes - checkpoint + reserve, listOf(paused).offlinePlan().space)
+        assertEquals(reserve, listOf(paused).offlinePlan(localBank = true).space)
+        length(restart, bytes)
+        val complete = assets.bankResource()
+        assertEquals(bytes + checkpoint, complete.occupied)
+        assertEquals(0L, complete.remaining)
+        assertEquals(reserve - checkpoint, listOf(complete).offlinePlan().space)
+        assertEquals(0L, listOf(complete).offlinePlan().shortage(reserve - checkpoint))
+        assertEquals(reserve, listOf(complete).offlinePlan(localBank = true).space)
+        length(part, bytes + 1)
+        length(restart, bytes + 1)
+        assertEquals(bytes, assets.bankResource().remaining)
+    }
+
+    @Test fun lowSpaceAllowsExactRangeButProtectsCheckpointWhenRangeIsIgnored() {
+        MockWebServer().use { server ->
+            server.start()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/data")).build())
+            }.build()
+            val assets = Assets(context, client)
+            val dir = File(context.cacheDir, "limited").apply { mkdirs() }
+            val file = File(dir, "test.bin")
+            val part = File(file.path + ".part")
+            val block = ShadowStatFs.BLOCK_SIZE
+            val bytes = ByteArray(2 * block) { (it % 97).toByte() }
+            val hash = Assets.sha256(File(dir, "original.bin").also { it.writeBytes(bytes) })
+            val prefix = bytes.copyOf(block)
+            part.writeBytes(prefix)
+            val urls = listOf("https://example.org/file")
+            try {
+                ShadowStatFs.registerStats(dir, 20, 0, 0)
+                assertThrows(OfflineSpaceException::class.java) { assets.download(file, urls, bytes.size.toLong(), hash) {} }
+                assertEquals(0, server.requestCount)
+                ShadowStatFs.registerStats(dir, 20, 1, 1)
+                server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes)))
+                assertThrows(OfflineSpaceException::class.java) { assets.download(file, urls, bytes.size.toLong(), hash) {} }
+                assertArrayEquals(prefix, part.readBytes())
+                assertFalse(File(file.path + ".restart").exists())
+                server.enqueue(MockResponse().setResponseCode(206)
+                    .addHeader("Content-Range", "bytes $block-${bytes.lastIndex}/${bytes.size}")
+                    .setBody(okio.Buffer().write(bytes, block, block)))
+                assertArrayEquals(bytes, assets.download(file, urls, bytes.size.toLong(), hash) {}.readBytes())
+                repeat(2) { assertEquals("bytes=$block-", server.takeRequest().getHeader("Range")) }
+            } finally { ShadowStatFs.unregisterStats(dir) }
+        }
     }
 
     @Test fun rejectTraversalAndDuplicatePaths() {
@@ -372,6 +466,7 @@ class OfflineTest {
         val assets = Assets(context)
         assets.books.forEach { book ->
             File(folder, book.id + ".json").copyTo(assets.dictionaryFile(book), true)
+            assertEquals(book.bytes, assets.dictionaryFile(book).length())
             assertEquals(book.length, assets.dictionary(book).size)
         }
     }

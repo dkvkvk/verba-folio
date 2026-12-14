@@ -20,6 +20,7 @@ import io.github.dkvkvk.verbafolio.data.ListeningService
 import android.content.ComponentName
 import android.content.Intent
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlinx.serialization.json.Json
@@ -218,6 +219,45 @@ class PhoneTest {
     @Test fun phoneStudio() = studio(false)
     @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-mdpi")
     fun tabletStudio() = studio(true)
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h740dp-port-xhdpi")
+    fun lowSpaceRecheckedBeforeEnqueueKeepsSelectionAndCheckpoint() {
+        val directory = compose.activity.application.filesDir
+        val bankPart = File(model.assets.bankFile.path + ".part").also { it.writeBytes(ByteArray(2048)) }
+        val blocks = 1024 * 1024 / ShadowStatFs.BLOCK_SIZE
+        try {
+            ShadowStatFs.registerStats(directory, 4096 * blocks, 2048 * blocks, 2048 * blocks)
+            compose.onNodeWithText("真题").performClick()
+            compose.onNodeWithText("离线管理").performClick()
+            compose.waitUntil(15000) { model.library.freeBytes.value == 2048L * 1024 * 1024 }
+            compose.onNodeWithText("本机可用 2.0 GiB").assertIsDisplayed()
+            compose.onNodeWithText("共需空间 178.4 MiB", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("听力").performClick()
+            compose.onNodeWithText("全选").performClick()
+            val count = model.library.resources.value.count { it.id.endsWith(".m4a") && !it.ready }
+            val action = "下载 $count 项"
+            compose.onNodeWithText(action).assertIsDisplayed()
+            // Capacity changed after the preview. Re-read it on tap before requesting permissions or work.
+            ShadowStatFs.registerStats(directory, 4096 * blocks, blocks, blocks)
+            compose.onNodeWithText(action).performClick()
+            compose.waitUntil(15000) { model.library.freeBytes.value == 1024L * 1024 }
+            compose.onNodeWithText("本机可用 1.0 MiB").assertIsDisplayed()
+            compose.onNodeWithText("取消选择").assertIsDisplayed()
+            compose.onNodeWithText(action).assertExists()
+            compose.onNodeWithText("空间不足，还差约", substring = true).assertExists()
+            capture("offline-space-warning")
+            Assert.assertFalse(model.prefs.getBoolean("asked-transfer-notifications", false))
+            Assert.assertTrue(model.library.transfers.value.isEmpty())
+            Assert.assertEquals(2048L, bankPart.length())
+            ShadowStatFs.registerStats(directory, 4096 * blocks, 2048 * blocks, 2048 * blocks)
+            compose.onNodeWithText("刷新空间").performClick()
+            compose.waitUntil(15000) { model.library.freeBytes.value == 2048L * 1024 * 1024 }
+            compose.onNodeWithText("本机可用 2.0 GiB").assertIsDisplayed()
+            compose.onNodeWithText(action).assertExists()
+        } finally {
+            ShadowStatFs.unregisterStats(directory)
+        }
+    }
 
     @Test fun browseAndManageWithoutTheBank() {
         capture("today")

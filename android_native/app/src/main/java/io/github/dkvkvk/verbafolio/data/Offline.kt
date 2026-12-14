@@ -29,10 +29,47 @@ data class Transfer(val state: WorkInfo.State, val percent: Int, val message: St
     val active get() = !state.isFinished
 }
 
-data class Resource(val id: String, val title: String, val bytes: Long, val installed: Long = 0, val partial: Long = 0) {
+data class Resource(
+    val id: String, val title: String, val bytes: Long, val installed: Long = 0, val partial: Long = 0,
+    val occupied: Long = installed + partial
+) {
     val ready get() = installed > 0
-    val remaining get() = if (ready) 0L else (bytes - partial).coerceAtLeast(0)
-    val occupied get() = installed + partial
+
+    // A missing or invalid size is not a completed download. Only exact candidates can install offline.
+    val remaining: Long? get() = when {
+        ready -> 0L
+        id == BANK && bytes != Assets.BANK_SIZE -> null
+        bytes !in 1L..Sources.MAX_TRACK_BYTES -> null
+        else -> bytes - (partial.takeIf { it in 0L..bytes } ?: 0L)
+    }
+}
+
+internal data class OfflinePlan(val download: Long?, val space: Long?, private val minimum: Long) {
+    fun shortage(available: Long?): Long = available?.takeIf { it >= 0 }?.let { (minimum - it).coerceAtLeast(0) } ?: 0
+}
+
+internal fun List<Resource>.offlinePlan(localBank: Boolean = false): OfflinePlan {
+    var unknown = false
+    var download = 0L
+    var space = 0L
+    var minimum = 0L
+    for (item in distinctBy(Resource::id)) {
+        if (item.ready) continue
+        val bank = item.id == BANK
+        val remaining = if (bank && localBank) 0L else item.remaining
+        if (remaining == null) unknown = true
+        val transfer = remaining ?: 0L
+        download += transfer
+        // A successful promotion removes the previous checkpoint before the archive is unpacked.
+        // A local document import does not release any staged download until installation succeeds.
+        val released = if (bank && !localBank && remaining == 0L)
+            (item.occupied - item.bytes).coerceAtLeast(0) else 0L
+        val reserve = if (bank) (BankArchive.MIN_SPACE - released).coerceAtLeast(0) else 0L
+        space += transfer + reserve
+        // Dictionary sizes are estimates for the pinned JSON, not guaranteed response lengths.
+        if (!item.id.startsWith("book:")) minimum += transfer + reserve
+    }
+    return OfflinePlan(download.takeUnless { unknown }, space.takeUnless { unknown }, minimum)
 }
 
 class OfflineQueue(context: Context) {
@@ -123,9 +160,8 @@ class AssetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                     key == BANK -> {
                         val bank = PaperBank(applicationContext)
                         if (!bank.ready) {
-                            val remaining = if (local == null) Assets.BANK_SIZE - assets.bankPartial() else 0L
-                            val required = BankArchive.MIN_SPACE + remaining
-                            OfflineStorage.requireSpace(applicationContext, applicationContext.filesDir, required)
+                            val plan = listOf(assets.bankResource()).offlinePlan(localBank = local != null)
+                            OfflineStorage.requireSpace(applicationContext, applicationContext.filesDir, checkNotNull(plan.space))
                             val input = if (local == null) assets.bankArchive(progress).inputStream()
                                 else applicationContext.contentResolver.openInputStream(local) ?: error("请重新选择题库文件。")
                             bank.install(input) { update(it) }
