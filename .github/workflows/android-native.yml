@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - 'android_native/**'
+      - 'web/collocations.json'
+      - 'scripts/fixtures/v41-mistake-tags*.json'
       - '.github/workflows/android-native.yml'
       - 'qt_desktop/assets/words.tsv'
       - 'web/dicts-catalog.json'
@@ -23,6 +25,8 @@ on:
   pull_request:
     paths:
       - 'android_native/**'
+      - 'web/collocations.json'
+      - 'scripts/fixtures/v41-mistake-tags*.json'
       - '.github/workflows/android-native.yml'
 
 permissions:
