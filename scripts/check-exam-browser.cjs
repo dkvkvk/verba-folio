@@ -16,6 +16,23 @@ function silentWav() {
 
 (async () => {
   const base = path.resolve("web");
+  require("../web/exam-kit.js");
+  const folder = path.join(base,"content","papers");
+  const papers = (await fs.readdir(folder)).filter(p=>p.endsWith(".json"));
+  assert.equal(papers.length,168);
+  const complete = {cet4:0,cet6:0,kaoyan:0};
+  for (const file of papers) {
+    const p = JSON.parse(await fs.readFile(path.join(folder,file),"utf8"));
+    if (!ExamKit.complete(p)) continue;
+    const max = ExamKit.objective(p,{},true);
+    assert.ok(p.exam==="kaoyan" ? max<=60 && max>0 : max===497, p.paper_key+" "+max);
+    for (const [i] of ExamKit.stages(p.exam).entries()) {
+      assert.ok(p.sections.some(q=>ExamKit.allowed(p.exam,i,q.type)), p.paper_key);
+    }
+    complete[p.exam]++;
+  }
+  console.log("Complete exam material:",complete);
+  assert.ok(complete.cet4>=40 && complete.cet6>=40 && complete.kaoyan>=35);
   const types = {".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css"};
   const server = createServer(async (req,res) => {
     try {
@@ -28,12 +45,13 @@ function silentWav() {
   await new Promise(ok => server.listen(0,"127.0.0.1",ok));
   const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHROMIUM_CHANNEL});
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on("pageerror",e => { console.error(e); errors.push(e.message); });
     page.on("dialog",d => d.accept());
-    await page.route("https://**",r=>r.abort());
+    await context.route("https://**",r=>r.abort());
     await page.goto("http://127.0.0.1:"+server.address().port+"/?page=workbench");
     const click = sel => page.locator(sel).first().click();
     await page.waitForSelector('#paper-picker option[value="cet4-2026-06-1"]',{state:"attached"});
@@ -91,6 +109,15 @@ function silentWav() {
     await page.goto("http://127.0.0.1:"+server.address().port+"/?page=vocab");
     await page.waitForSelector("#vocab-chapter-info");
     assert.match(await page.innerText(".vocab-chapter"),/真题高频 50/);
+    await click("#vocab-personal");
+    await click("#vocab-library-open");
+    await page.selectOption("#vocab-library-formats","enhanced");
+    const file = page.waitForEvent("download");
+    await click(".exam-dialog [data-save]");
+    const tsv = await fs.readFile(await (await file).path(),"utf8");
+    assert.match(tsv,/example\tfrequency\tnote/);
+    assert.match(tsv,/高频未掌握/);
+    assert.match(tsv,/考频_\d+/);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); server.close(); }
 })().catch(e=>{console.error(e); process.exitCode=1;});
