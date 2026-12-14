@@ -42,7 +42,10 @@ def dictionary(folder):
         for row in json.loads(path.read_text(encoding="utf-8-sig")):
             term = (row.get("name") or "").strip().lower()
             translations = row.get("trans") or []
-            meaning = "；".join(t for t in translations if isinstance(t, str))[:56] if isinstance(translations, list) else ""
+            gloss = "；".join(t for t in translations if isinstance(t, str)) if isinstance(translations, list) else ""
+            meaning = re.sub(r"\s+", " ", gloss).strip()
+            if len(meaning) > 48:
+                meaning = meaning[:24] + re.split(r"[；;]", meaning[24:48])[0] + "…"
             if TOKEN.fullmatch(term) and meaning:
                 words.setdefault(term, (meaning, row.get("usphone") or "", row.get("ukphone") or ""))
     return words
@@ -62,8 +65,14 @@ def corpus(paper):
 
 
 def excerpt(sentence, pos):
-    start = max(0, pos - 64)
+    if len(sentence) <= 155:
+        return sentence
+    start = max(0, min(pos - 64, len(sentence) - 155))
+    if start:
+        start = sentence.rfind(" ", 0, start) + 1
     end = start + 155
+    if end < len(sentence):
+        end = max(pos + 1, sentence.rfind(" ", start, end))
     return ("…" if start else "") + sentence[start:end] + ("…" if end < len(sentence) else "")
 
 
