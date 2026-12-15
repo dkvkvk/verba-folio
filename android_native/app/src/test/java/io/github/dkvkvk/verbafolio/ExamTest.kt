@@ -29,6 +29,18 @@ internal fun fullPaper(exam: String): Paper {
 }
 
 class ExamTest {
+    @Test fun frequencyContextLocatesQuestionOrPassage() {
+        val p = fullPaper("cet4")
+        val paper = p.copy(parts = p.parts.map {
+            if (it.type == "reading2") it.copy(passages = listOf(Passage("A line\n from the original.", 0))) else it
+        })
+        assertEquals("reading2:1", paper.sourceUid("…line from the…"))
+        assertEquals("listening:1", paper.sourceUid("secret-transcript"))
+        assertEquals("translation:1", paper.sourceUid("prompt-translation"))
+        assertEquals("", paper.sourceUid("not in this paper"))
+        assertEquals("", paper.sourceUid(""))
+    }
+
     @Test fun deadlinesAndOnceOnlyAudio() {
         for (exam in listOf("cet4","cet6")) {
             val start = ExamCheckpoint("test",exam,0)

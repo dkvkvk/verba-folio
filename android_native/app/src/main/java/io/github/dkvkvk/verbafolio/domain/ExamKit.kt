@@ -11,6 +11,21 @@ internal fun examName(key: String) = when (key) { "cet4" -> "四级"; "cet6" -> 
 internal fun examStages(exam: String) = if (exam == "kaoyan") listOf("整卷" to 10800) else
     listOf("写作" to 1800, "听力" to if (exam == "cet4") 1500 else 1800, "阅读与翻译" to 4200)
 
+/** Resolve the original section on demand. Frequency ids in synced cards aren't question ids. */
+internal fun Paper.sourceUid(sentence: String): String {
+    val whitespace = Regex("\\s+")
+    val text = sentence.trim().trim('…').trim().replace(whitespace, " ")
+    if (text.isBlank()) return ""
+    fun matches(value: String) = value.replace(whitespace, " ").contains(text)
+    for (part in parts) for (question in part.items) {
+        if (matches(question.stem) || question.options.any { matches(it.label) }) return question.uid
+    }
+    val source = parts.find { part ->
+        part.passages.any { matches(it.text) } || (part.type == "listening" && matches(transcript))
+    }
+    return source?.items?.firstOrNull()?.uid.orEmpty()
+}
+
 internal fun Paper.examReady(): Boolean {
     val sizes = parts.groupBy { it.type }.mapValues { (_, parts) -> parts.sumOf { it.items.size } }
     if ("writing" !in sizes || "translation" !in sizes) return false

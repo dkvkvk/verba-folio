@@ -235,7 +235,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         returnTo = Destination.Workbench
     }
 
-    fun open(header: PaperHeader, uid: String = "", redo: Boolean = false, offset: Int? = null) {
+    fun open(header: PaperHeader, uid: String = "", redo: Boolean = false, offset: Int? = null, sentence: String = "") {
         currentLoad?.cancel()
         player.close()
         if (page.value != Destination.Workbench) returnTo = page.value
@@ -248,10 +248,13 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
             try {
                 val loaded = withContext(Dispatchers.IO) { repository.open(header.key) }
                 val exercise = saveLock.withLock { store.exercise(header.key) }
+                val target = if (uid.startsWith(header.key + ":freq:")) loaded.sourceUid(sentence).also {
+                    if (it.isBlank()) messages.tryEmit("已打开原卷，当前题库未能定位这句摘录。")
+                } else uid
                 val requested = loaded.parts.find { section ->
                     if (offset != null && uid == "@transcript") section.type == "listening"
                     else if (offset != null) section.passages.any { offset in it.offset until it.offset + it.text.length }
-                    else section.items.any { it.uid == uid }
+                    else section.items.any { it.uid == target }
                 }
                 val saved = prefs.getString("part-" + header.key, "")
                 val active = requested ?: loaded.parts.find { it.id == saved } ?: loaded.parts.first()
@@ -260,8 +263,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                     .associate { it.str("uid") to it.str("chosen") }
                 graded.value = exercise?.graded().orEmpty()
                 focusedUid = ""
-                targetQuestion.value = uid
-                redoUid.value = if (redo) uid else ""
+                targetQuestion.value = target
+                redoUid.value = if (redo) target else ""
                 markTarget.value = offset
                 part.value = active.id
                 paper.value = loaded
@@ -355,7 +358,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         }
         val found = withContext(Dispatchers.IO) { repository.header(key) }
         if (found == null) messages.tryEmit("找不到对应的真题。")
-        else open(found, if (row.str("target") == "transcript") "@transcript" else row.str("uid"), redo, if (highlight) row.num("start").toInt() else null)
+        else open(found, if (row.str("target") == "transcript") "@transcript" else row.str("uid"),
+            redo, if (highlight) row.num("start").toInt() else null, row.str("sentence"))
     }
 
     fun choosePart(id: String) {

@@ -78,6 +78,19 @@
       return count >= Math.max(1, minimum) ? [{ ...r, dates, count }] : [];
     }).sort((a,b) => b.count - a.count || (a.term < b.term ? -1 : 1));
   }
+  // Frequency cards use a synthetic context id, also in older backups. Resolve it only when opened.
+  function sourceUid(paper, sentence) {
+    const normalized = text => String(text || "").replace(/\s+/g, " ").trim();
+    const needle = normalized(sentence).replace(/^…|…$/g, "").trim();
+    if (!needle) return "";
+    const contains = text => normalized(text).includes(needle);
+    const items = [...(paper.questions || []), ...(paper.tasks || [])];
+    const exact = items.find(q => contains(q.stem || q.prompt) || q.options?.some(contains));
+    if (exact) return exact.uid;
+    const part = paper.sections?.find(p => p.type === "listening" ? contains(paper.transcript) :
+      p.passages?.some(([start,end]) => contains(paper.passage?.slice(start,end))));
+    return part ? items.find(q => q.section_id === part.id)?.uid || "" : "";
+  }
   function book(rows, limit) {
     return rows.slice(0, limit).map(({term, meaning, usphone, ukphone}) => ({name: term, trans: [meaning], usphone, ukphone}));
   }
@@ -174,5 +187,5 @@
     }).join("")).join("");
   }
   root.ExamKit = { exams, dimensions, stages, allowed, complete, start, remaining, advance, consume, objective,
-    total, knownWords, frequency, book, html, field, tsv, anki, sheet, render, examOf };
+    total, knownWords, frequency, sourceUid, book, html, field, tsv, anki, sheet, render, examOf };
 })(globalThis);

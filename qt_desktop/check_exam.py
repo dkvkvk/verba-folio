@@ -7,7 +7,7 @@ import unittest
 from cloud_sync import decrypt_payload, encrypt_payload, merge_web_records, normalize_web_records
 from desktop_main import Window, create_application
 from exam_kit import ExamClock, booklet, concordance, enhanced_tsv, format_booklet, frequency, objective, total
-from exam_tools import FrequencyDialog, write_pdf
+from exam_tools import FrequencyDialog, frequency_uid, write_pdf
 from study_tools import word_export
 
 
@@ -47,6 +47,18 @@ class ExamTest(unittest.TestCase):
         for track,score in (("1",90),("2",85)):
             self.assertEqual(total(dict(exam="kaoyan",paper_key="2026-kaoyan-"+track,objective=60,
                                         writing=[3]*5,translation=[0]*5)),score)
+
+    def test_frequency_context(self):
+        data = {"questions": [dict(uid="audio", section="listening"),
+                              dict(uid="passage", section="reading1"),
+                              dict(uid="choice", section="reading1", options=[dict(key="A", text="the answer")])],
+                "sections": {"listening": {"main": {"content": {"groups": [{"lines": [{"en":"Listen carefully."}]}]}}},
+                             "reading1": {"main": {"content": {"passage": "A line\n from the original."}}}}}
+        self.assertEqual(frequency_uid(data, "…line from the…"), "passage")
+        self.assertEqual(frequency_uid(data, "Listen carefully."), "audio")
+        self.assertEqual(frequency_uid(data, "the answer"), "choice")
+        self.assertIsNone(frequency_uid(data, "other passage"))
+        self.assertIsNone(frequency_uid(data, ""))
 
     def test_frequency(self):
         entries = concordance()["cet6"]

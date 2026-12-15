@@ -5,6 +5,15 @@ for (const name of ["vocab-core","vocab-study","sync","study-tools","exam-kit"])
 const K = ExamKit, sync = VerbaSync;
 const index = require("../web/exam-freq.json");
 
+test("frequency contexts resolve to real questions, shared passages, tasks and transcripts", () => {
+  const paper = {passage:"A line\n from the original.",
+    transcript:"Listen carefully.", sections:[{id:"listen",type:"listening"},{id:"read",type:"reading1",passages:[[0,26]]}],
+    questions:[{uid:"a",section_id:"listen"},{uid:"b",section_id:"read"},{uid:"c",section_id:"read",options:["A. the answer"]}],
+    tasks:[{uid:"d",prompt:"Write an essay."}]};
+  for (const [text,uid] of [["…line from the…","b"],["Listen carefully.","a"],["the answer","c"],
+    ["Write an essay.","d"],["unknown",""],["",""]]) assert.equal(K.sourceUid(paper,text),uid);
+});
+
 test("strict phase isolation, one-shot audio, wall time catches up across a restart", () => {
   for (const exam of ["cet4","cet6"]) {
     const s = K.start({ exam },"run",10);

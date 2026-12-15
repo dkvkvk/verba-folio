@@ -37,6 +37,9 @@
     };
     window.addEventListener("storage", finish);
   }
+  function watch(event, env) {
+    if (event.key === checkpoint && !event.oldValue && event.newValue && !active && read()) waitForOtherTab(env);
+  }
   function open(paper, env, previous = null) {
     if (active || blocked?.open) return;
     if (previous || !navigator.locks) return enter(paper,env,previous);
@@ -220,7 +223,7 @@
       ui.innerHTML = `<div class="row space-between"><h2>全真模考成绩单</h2><button data-close class="btn-secondary">返回研习</button></div>
         <p>${h(paper.title)} · ${out.resumed ? "中途续考" : "一次完成"}</p>
         <h3>客观题估算分 ${out.objective} / ${K.objective(paper,{},true)} · ${out.total == null ? "写译待自评" : "总分估算 "+out.total+" / "+cap}</h3>
-        <p>实用 / 参考　${timing}</p><p class="muted">按题型权重估算，非官方等值分。缺题的早年卷只计已收录题目。</p>
+        <p>实际用时 / 参考用时　${timing}</p><p class="muted">按题型权重估算，非官方等值分。缺题的早年卷只计已收录题目。</p>
         <details data-assess><summary>${out.total == null ? "补充写译自评" : "调整写译自评"} · 五维各 0–3 分</summary>
         ${["writing","translation"].map(type => `<h3>${type==="writing"?"写作":"翻译"}</h3>
         ${paper.tasks.filter(q=>q.type===type).map(q => `<p>${h(q.prompt)}</p><p class="exam-text">${h(out.drafts?.[q.uid] || "未作答")}</p>
@@ -289,5 +292,5 @@
     filter.onchange = render;
     render();
   }
-  root.ExamRoom = {open,read,dialog,chart,active:()=>active};
+  root.ExamRoom = {open,read,dialog,chart,watch,active:()=>active || !!blocked?.open};
 })(globalThis);

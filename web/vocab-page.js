@@ -577,7 +577,8 @@
       const add = this.el("vocab-collect");
       if (add) add.onclick = () => this.collect([card], "已收入生词本");
       this.root.querySelectorAll("[data-vocab-paper]").forEach((button) => {
-        button.onclick = () => this.api.openPaper(button.dataset.vocabPaper, button.dataset.vocabQuestion);
+        button.onclick = () => this.api.openPaper(button.dataset.vocabPaper, button.dataset.vocabQuestion,
+          button.closest("blockquote")?.querySelector("p")?.textContent);
       });
     }
 

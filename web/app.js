@@ -127,6 +127,16 @@
     },
   });
 
+  const examHost = {
+    refresh: () => renderPage(),
+    suspend: () => {
+      workbenchPage.leave();
+      workbenchPage.clearClock();
+      window.Writing?.stop();
+      document.getElementById("page-root").replaceChildren();
+    },
+  };
+
   async function fullExam(paper, report) {
     const pending = window.ExamRoom.read();
     if (!pending && !reviewAllowed()) { showToast("请先结束当前练习。"); return; }
@@ -137,12 +147,7 @@
       if (!source) throw new Error();
       await window.ExamRoom.open(source, {
         state, showToast, saveState, recordAnswer, mountVideo, mountMistakeTags,
-        refresh: () => renderPage(), suspend: () => {
-          workbenchPage.leave();
-          workbenchPage.clearClock();
-          window.Writing?.stop();
-          document.getElementById("page-root").replaceChildren();
-        },
+        ...examHost,
       }, pending ? null : report);
     } catch (err) {
       console.warn("Exam source unavailable", err);
@@ -647,10 +652,15 @@
     }
   }
 
-  async function openPaperQuestion(key, uid) {
+  async function openPaperQuestion(key, uid, sentence) {
     const paper = allPapers().find((item) => item.paper_key === key);
     if (!paper) { showToast("此设备没有对应试卷。"); return; }
-    if (await openPaperCommand(paper)) workbenchPage.navigateQuestion(uid);
+    if (!await openPaperCommand(paper)) return;
+    if (uid?.startsWith(key + ":freq:")) {
+      uid = window.ExamKit.sourceUid(paperByKey(key), sentence);
+      if (!uid) { showToast("已打开原卷，当前题库未能定位这句摘录。"); return; }
+    }
+    workbenchPage.navigateQuestion(uid);
   }
 
   function ambientSettings() {
@@ -820,6 +830,7 @@
     setInterval(refreshDay, 60_000);
     document.addEventListener("visibilitychange", refreshDay);
     window.addEventListener("storage", (event) => {
+      window.ExamRoom.watch(event, examHost);
       if (event.key === STORAGE_KEY && mergeSavedProgress(event) && state.page === "today") renderPage();
     });
     appearance.bindTheme();

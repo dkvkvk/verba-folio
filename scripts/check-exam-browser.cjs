@@ -21,8 +21,14 @@ function silentWav() {
   const papers = (await fs.readdir(folder)).filter(p=>p.endsWith(".json"));
   assert.equal(papers.length,168);
   const complete = {cet4:0,cet6:0,kaoyan:0};
+  const entries = Object.values(require("../web/exam-freq.json")).flat();
+  let sources = 0;
   for (const file of papers) {
     const p = JSON.parse(await fs.readFile(path.join(folder,file),"utf8"));
+    for (const row of entries.filter(r=>r.paper_key === p.paper_key)) {
+      assert.ok(ExamKit.sourceUid(p,row.example),p.paper_key+" "+row.term+" "+row.example);
+      sources++;
+    }
     if (!ExamKit.complete(p)) continue;
     const max = ExamKit.objective(p,{},true);
     assert.ok(p.exam==="kaoyan" ? max<=60 && max>0 : max===497, p.paper_key+" "+max);
@@ -31,7 +37,8 @@ function silentWav() {
     }
     complete[p.exam]++;
   }
-  console.log("Complete exam material:",complete);
+  assert.equal(sources,4500);
+  console.log("Complete exam material:",complete,"Verified source links:",sources);
   assert.ok(complete.cet4>=40 && complete.cet6>=40 && complete.kaoyan>=35);
   const types = {".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css"};
   const server = createServer(async (req,res) => {
@@ -56,7 +63,12 @@ function silentWav() {
     const click = sel => page.locator(sel).first().click();
     await page.waitForSelector('#paper-picker option[value="cet4-2026-06-1"]',{state:"attached"});
     await page.selectOption("#paper-picker","cet4-2026-06-1");
+    const existing = await context.newPage();
+    await existing.goto(page.url());
+    await existing.waitForSelector("#full-exam");
     await click("#full-exam");
+    await existing.waitForSelector('dialog[aria-label="模考进行中"]');
+    assert.equal(await existing.locator("#page-root .question-box, #page-root .video-guide").count(),0);
     await page.fill(".exam-dialog textarea","A persistent draft");
     assert.equal(await page.locator(".exam-dialog :is(.video-guide,fieldset,audio,[data-reading-structure])").count(),0);
     await page.reload();
@@ -84,8 +96,23 @@ function silentWav() {
     assert.equal(await page.locator(".exam-dialog [data-play]").count(),0);
     assert.equal(await page.locator("[data-collocations], .collocation-hit, .mistake-tags, .chunk-card").count(), 0);
     assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(e => e.name.endsWith("collocations.json"))), false);
-    await click(".exam-dialog [data-next]");
+    // The warning and automatic hand-in must also work after a suspend or process restart.
+    async function reloadLastStage(elapsed) {
+      await page.evaluate(seconds => {
+        const key = "verba-folio-exam-v1";
+        const state = JSON.parse(localStorage.getItem(key));
+        state.since = Date.now()/1000 - seconds;
+        localStorage.setItem(key,JSON.stringify(state));
+      },elapsed);
+      await page.reload();
+    }
+    await reloadLastStage(3910);
+    await page.waitForFunction(()=>document.querySelector("[data-warning]")?.textContent.includes("5 分钟"));
+    await reloadLastStage(4201);
     await page.waitForSelector(".exam-dialog .video-guide");
+    await existing.waitForSelector('dialog[aria-label="模考进行中"]',{state:"detached"});
+    await existing.close();
+    assert.match(await page.innerText(".exam-dialog"),/阅读与翻译 70:00 \/ 70:00/);
     const reason = page.locator(".exam-dialog .mistake-tags [value=syntax]").first();
     await reason.check();
     assert.match(await page.innerText(".exam-dialog"),/中途续考/);

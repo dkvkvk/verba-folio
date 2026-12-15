@@ -1465,7 +1465,14 @@ class Window(QMainWindow):
         if not self.require_bank():
             return
         from ui import material_for
-        item = self.api.request(f"questions/{context['uid']}")
+        uid = context["uid"]
+        if uid.startswith(context["paper_key"] + ":freq:"):
+            from exam_tools import frequency_uid
+            data = self.api.request(f"papers/{context['paper_key']}")
+            uid = frequency_uid(data, context.get("sentence"))
+            if not uid:
+                return self.open_command_paper(data["paper"], exam_of(data["paper"]))
+        item = self.api.request(f"questions/{uid}")
         if item["paper_key"] != context["paper_key"]:
             raise ValueError("这条词卡来源与本机题库不符。")
         dialog = QuestionDetail(self, self.api, item, assistant=self.show_assistant)

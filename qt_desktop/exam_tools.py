@@ -14,8 +14,26 @@ from exam_room import show_report
 from runtime import exam_of, read_json, write_json
 from sprint import wrong_rows
 from sprint_widgets import load_question
-from ui import ChoiceBox, button, label, toolbar
+from ui import ChoiceBox, block_text, button, label, material_for, question_options, toolbar
 from vocab_dicts import dictionary_words, local_book_id
+
+
+def frequency_uid(data, sentence):
+    """Find a real question for a synthetic frequency context, including cards from earlier backups."""
+    text = " ".join((sentence or "").strip().strip("…").split())
+    if not text:
+        return None
+    sections = {}
+    for q in data["questions"]:
+        material = material_for(data, q)
+        if text in " ".join((q.get("stem") or "").split()) or any(
+                text in " ".join((option or "").split()) for _, option in question_options(q, material)):
+            return q["uid"]
+        sections.setdefault(id(material), (q["uid"], material))
+    for uid, material in sections.values():
+        if text in " ".join(block_text(material.get("content")).split()):
+            return uid
+    return None
 
 
 def picker(values, name):
