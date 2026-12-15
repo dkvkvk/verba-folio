@@ -83,14 +83,33 @@ def objective(exam, questions, answers=None):
     return score / 100
 
 
-def total(row):
+def assessed(row):
     graduate = row["exam"] == "kaoyan"
     translation = (1500 if row["paper_key"].endswith("-2") else 1000) if graduate else 10650
     writing = 4000 - translation if graduate else 10650
-    for field in ("writing", "translation"):
-        if len(row.get(field, [])) != 5 or not all(type(n) is int and 0 <= n <= 3 for n in row[field]):
-            return None
-    return (round(row["objective"] * 100) + (sum(row["writing"]) * writing + sum(row["translation"]) * translation + 7) // 15) / 100
+    for field, title, cap in (("writing", "写作", writing), ("translation", "翻译", translation)):
+        levels = row.get(field) or []
+        valid = len(levels) == 5 and all(type(n) is int and 0 <= n <= 3 for n in levels)
+        yield title, sum(levels) * cap if valid else None, cap
+
+
+def total(row):
+    scores = [value for _, value, _ in assessed(row)]
+    if None not in scores:
+        return (round(row["objective"] * 100) + (sum(scores) + 7) // 15) / 100
+
+
+def breakdown(questions, row):
+    exam = row["exam"]
+    first, label = ("cloze", "完形") if exam == "kaoyan" else ("listening", "听力")
+    result = []
+    if questions is not None:
+        for is_first, name in ((True, label), (False, "阅读")):
+            items = [q for q in questions if (q["section"] == first) == is_first]
+            result.append((name, objective(exam, items, row.get("answers", {})), objective(exam, items)))
+    for name, value, cap in assessed(row):
+        result.append((name, None if value is None else ((value + 7) // 15) / 100, cap / 100))
+    return result
 
 
 @lru_cache(maxsize=1)

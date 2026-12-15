@@ -98,12 +98,15 @@ class PaperRepository(context: Context, private val assets: Assets) {
         return paper
     }
 
+    private fun figures(paper: Paper) = paper.parts.flatMap { part ->
+        part.passages.flatMap(Passage::images) + part.items.flatMap(Question::images)
+    }.distinct()
+
+    fun hasFigures(paper: Paper) = figures(paper).all { name -> figure(name)?.isFile == true }
+
     fun cacheFigures(paper: Paper) {
         if (bank.ready) return
-        val names = paper.parts.flatMap { part ->
-            part.passages.flatMap(Passage::images) + part.items.flatMap(Question::images)
-        }.distinct()
-        for (name in names) {
+        for (name in figures(paper)) {
             val file = File(cache, name)
             if (file.isFile && file.length() in 16..5L*1024*1024 && validFigure(file.readBytes())) continue
             File(cache, paper.header.key + ".ready").delete()

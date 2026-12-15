@@ -46,6 +46,8 @@ test("710 and 100: weighted sections and pending versus zero self-assessment", (
   const all = Array(5).fill(3), zero = Array(5).fill(0);
   assert.equal(K.total({exam:"cet6",objective:497}),undefined);
   assert.equal(K.total({exam:"cet6",objective:497,writing:all,translation:all}),710);
+  assert.deepEqual(K.breakdown(cet,{exam:"cet4", answers:{listening0:"A",cloze1:"A"},writing:all}),
+    [["听力",7.1,248.5],["阅读",3.55,248.5],["写作",106.5,106.5],["翻译",null,106.5]]);
   const grad = {exam:"kaoyan",questions:build({cloze:20,reading1:20,matching:5})};
   assert.equal(K.objective(grad,{},true),60);
   assert.equal(K.objective(grad,{cloze5:"A",matching1:"A"}),2.5);

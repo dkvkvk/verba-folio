@@ -223,6 +223,7 @@
       ui.innerHTML = `<div class="row space-between"><h2>全真模考成绩单</h2><button data-close class="btn-secondary">返回研习</button></div>
         <p>${h(paper.title)} · ${out.resumed ? "中途续考" : "一次完成"}</p>
         <h3>客观题估算分 ${out.objective} / ${K.objective(paper,{},true)} · ${out.total == null ? "写译待自评" : "总分估算 "+out.total+" / "+cap}</h3>
+        <p>${K.breakdown(paper,out).map(([label,score,max]) => label+" "+(score ?? "待自评")+" / "+max).join("　")}</p>
         <p>实际用时 / 参考用时　${timing}</p><p class="muted">按题型权重估算，非官方等值分。缺题的早年卷只计已收录题目。</p>
         <details data-assess><summary>${out.total == null ? "补充写译自评" : "调整写译自评"} · 五维各 0–3 分</summary>
         ${["writing","translation"].map(type => `<h3>${type==="writing"?"写作":"翻译"}</h3>

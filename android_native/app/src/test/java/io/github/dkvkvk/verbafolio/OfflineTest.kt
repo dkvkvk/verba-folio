@@ -451,12 +451,23 @@ class OfflineTest {
         assertEquals(168, repo.cachedKeys().size)
         val papers = File(tooling, "fixtures/content/papers")
         val images = mutableSetOf<String>()
+        val available = mutableListOf<String>()
         var total = 0
         for (header in repo.catalog) {
             val offline = repo.open(header.key)
             val remote = PaperJson.parse(header, File(papers, header.key + ".json").readText())
             val key = header.key
             assertEquals(key, remote.header.audio, offline.header.audio)
+            assertEquals(key, remote.examReady(), offline.examReady())
+            if (offline.examReady()) {
+                available.add(header.exam)
+                assertTrue(key, repo.hasFigures(offline))
+                if (header.exam == "kaoyan") assertTrue(key, objective(offline) in 1.0..60.0)
+                else {
+                    assertNotNull(key, assets.manifest.find(offline.header.audio))
+                    assertEquals(key, 497.0, objective(offline), .001)
+                }
+            }
             assertEquals(key, remote.parts.map { it.id }, offline.parts.map { it.id })
             assertEquals(key, remote.transcript, offline.transcript)
             for ((part, other) in remote.parts.zip(offline.parts)) {
@@ -473,6 +484,7 @@ class OfflineTest {
                 part.passages.forEach { images.addAll(it.images) }
             }
         }
+        assertEquals(mapOf("cet4" to 46, "cet6" to 49, "kaoyan" to 46), available.groupingBy { it }.eachCount())
         assertEquals(8341, total)
         assertEquals(46, images.size)
         assertTrue(images.all { bank.image(it)?.isFile == true })

@@ -6,7 +6,7 @@ import unittest
 
 from cloud_sync import decrypt_payload, encrypt_payload, merge_web_records, normalize_web_records
 from desktop_main import Window, create_application
-from exam_kit import ExamClock, booklet, concordance, enhanced_tsv, format_booklet, frequency, objective, total
+from exam_kit import ExamClock, booklet, breakdown, concordance, enhanced_tsv, format_booklet, frequency, objective, total
 from exam_tools import FrequencyDialog, frequency_uid, write_pdf
 from study_tools import word_export
 
@@ -42,6 +42,8 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(objective("cet4",rows),497)
         self.assertEqual(objective("cet6",rows,dict(listening15="A",cloze3="A")),17.75)
         self.assertIsNone(total(dict(exam="cet6",objective=497)))
+        self.assertEqual(breakdown(rows, dict(exam="cet4", answers=dict(listening0="A", cloze1="A"), writing=[3]*5)),
+                         [("听力", 7.1, 248.5), ("阅读", 3.55, 248.5), ("写作", 106.5, 106.5), ("翻译", None, 106.5)])
         self.assertEqual(total(dict(exam="cet6",objective=497,writing=[3]*5,translation=[3]*5)),710)
         self.assertEqual(objective("kaoyan",paper(cloze=20,reading1=20,matching=5)),60)
         for track,score in (("1",90),("2",85)):

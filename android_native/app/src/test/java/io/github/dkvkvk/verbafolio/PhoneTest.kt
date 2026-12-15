@@ -101,6 +101,20 @@ class PhoneTest {
         compose.onNodeWithText("记录自评").performScrollTo().performClick()
         compose.onNodeWithText("历史趋势",substring=true).assertExists()
     }
+    @Test fun missingPaperKeepsCheckpointUntilExplicitAbandon() {
+        val pending = ExamCheckpoint("missing-paper", "cet4", resumed = true, drafts = mapOf("task" to "draft"))
+        compose.runOnIdle { model.hall.open(pending.key, pending) }
+        compose.waitUntil(10000) { model.hall.view.value?.message?.isNotBlank() == true }
+        compose.onNodeWithText("中途续考").assertExists()
+        compose.onNodeWithText("复习").assertDoesNotExist()
+        compose.onNodeWithText("放弃本次模考").performClick()
+        compose.onNodeWithText("保留断点").performClick()
+        compose.runOnIdle { Assert.assertEquals(pending, model.hall.view.value?.checkpoint) }
+        compose.onNodeWithText("放弃本次模考").performClick()
+        compose.onNodeWithText("确认放弃").performClick()
+        compose.onNodeWithText("复习").assertExists()
+    }
+
     @Test fun immersiveExamLocksAndReleasesReview() {
         compose.runOnIdle { model.hall.begin(fullPaper("cet4"), ExamCheckpoint("test","cet4"), null) }
         compose.onNodeWithTag("exam-draft").performTextReplacement("my draft")

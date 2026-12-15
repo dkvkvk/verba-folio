@@ -74,6 +74,16 @@ class ExamTest {
             val scored = JsonObject(row + mapOf("writing" to all,"translation" to all))
             assertEquals(if (exam=="kaoyan") 100.0 else 710.0,checkNotNull(estimatedTotal(scored)),0.001)
         }
+        val cet = fullPaper("cet4")
+        val pending = ExamCheckpoint("p", "cet4", answers = mapOf("listening:1" to "A", "cloze:1" to "A")).result(cet, 5.0)
+        assertEquals(listOf(SectionScore("听力",7.1,248.5), SectionScore("阅读",3.55,248.5),
+            SectionScore("写作",null,106.5), SectionScore("翻译",null,106.5)), breakdown(cet, pending))
+        val englishTwo = buildJsonObject {
+            put("exam","kaoyan"); put("paper_key","2024-kaoyan-2"); put("objective",60)
+            put("writing",JsonArray(List(5) { JsonPrimitive(3) }))
+            put("translation",JsonArray(List(5) { JsonPrimitive(0) }))
+        }
+        assertEquals(85.0,checkNotNull(estimatedTotal(englishTwo)),.001)
         assertEquals(17.75,objective(fullPaper("cet6"),mapOf("listening:16" to "A","cloze:1" to "A")),0.001)
         assertEquals(2.5,objective(fullPaper("kaoyan"),mapOf("matching:2" to "A","cloze:1" to "A")),0.001)
     }

@@ -85,7 +85,9 @@ fun FolioApp(model: FolioModel) {
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
     val body: @Composable () -> Unit = {
         val session = hall
-        if (session != null) ExamRoom(model,session) else if (offline) OfflinePage(model) else savedPages.SaveableStateProvider(page.name) { when (page) {
+        if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
+        else if (session != null) ExamRoom(model,session)
+        else savedPages.SaveableStateProvider(page.name) { when (page) {
             Destination.Today -> Dashboard(model, expanded)
             Destination.Workbench -> Workbench(model, expanded)
             Destination.Words -> WordsPage(model)

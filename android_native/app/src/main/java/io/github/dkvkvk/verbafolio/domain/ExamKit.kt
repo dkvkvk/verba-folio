@@ -27,6 +27,10 @@ internal fun Paper.sourceUid(sentence: String): String {
 }
 
 internal fun Paper.examReady(): Boolean {
+    if (header.exam !in setOf("cet4", "cet6", "kaoyan") || parts.any { part ->
+        part.items.isEmpty() || (part.type != "writing" && part.type != "translation" &&
+            part.items.any { it.options.isEmpty() || it.answer.isNullOrBlank() })
+    }) return false
     val sizes = parts.groupBy { it.type }.mapValues { (_, parts) -> parts.sumOf { it.items.size } }
     if ("writing" !in sizes || "translation" !in sizes) return false
     return if (header.exam == "kaoyan") "reading1" in sizes else
@@ -87,16 +91,39 @@ internal fun objective(paper: Paper, answers: Map<String, String>? = null): Doub
     return cents / 100.0
 }
 
-internal fun estimatedTotal(row: JsonObject): Double? {
+private fun assessed(row: JsonObject): List<Triple<String, Int?, Int>> {
     val grad = row.str("exam") == "kaoyan"
     val translation = if (!grad) 10650 else if (row.str("paper_key").endsWith("-2")) 1500 else 1000
     val writing = if (grad) 4000 - translation else 10650
-    fun points(field: String): Int? {
-        val scores = row.items(field).mapNotNull { (it as? JsonPrimitive)?.intOrNull?.takeIf { n -> n in 0..3 } }
-        return scores.takeIf { it.size == 5 }?.sum()
+    fun weighted(field: String, cap: Int): Int? {
+        val values = row.items(field)
+        if (values.size != 5) return null
+        val scores = values.mapNotNull { (it as? JsonPrimitive)?.intOrNull?.takeIf { n -> n in 0..3 } }
+        return scores.takeIf { it.size == 5 }?.let { it.sum() * cap }
     }
-    val weighted = (points("writing") ?: return null) * writing + (points("translation") ?: return null) * translation
+    return listOf(Triple("写作", weighted("writing", writing), writing),
+        Triple("翻译", weighted("translation", translation), translation))
+}
+
+internal fun estimatedTotal(row: JsonObject): Double? {
+    val weighted = assessed(row).map { it.second ?: return null }.sum()
     return ((row.num("objective")*100).roundToInt() + (weighted+7)/15)/100.0
+}
+
+internal data class SectionScore(val name: String, val points: Double?, val maximum: Double)
+internal fun breakdown(paper: Paper?, row: JsonObject): List<SectionScore> = buildList {
+    if (paper != null) {
+        val grad = paper.header.exam == "kaoyan"
+        val first = if (grad) "cloze" else "listening"
+        val choices = row.obj("answers").mapValues { (_, v) -> (v as? JsonPrimitive)?.content.orEmpty() }
+        listOf(if (grad) "完形" else "听力", "阅读").forEachIndexed { index, name ->
+            val section = paper.copy(parts = paper.parts.filter { (it.type == first) == (index == 0) })
+            add(SectionScore(name, objective(section, choices), objective(section)))
+        }
+    }
+    for ((label, value, cap) in assessed(row)) {
+        add(SectionScore(label, value?.let { ((it + 7) / 15) / 100.0 }, cap / 100.0))
+    }
 }
 
 @Serializable

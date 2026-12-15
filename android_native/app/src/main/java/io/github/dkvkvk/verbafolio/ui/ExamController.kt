@@ -29,6 +29,8 @@ internal class ExamController(private val model: FolioModel, private val store: 
     fun open(paperKey: String, saved: ExamCheckpoint? = null, result: JsonObject? = null) {
         if (job?.isActive == true || view.value != null) return
         model.player.close()
+        // Keep the original checkpoint in control while its local assets are being recovered.
+        if (saved != null) view.value = SessionView(null, saved)
         job = scope.launch {
             try {
                 val paper = withContext(Dispatchers.IO) {
@@ -41,13 +43,28 @@ internal class ExamController(private val model: FolioModel, private val store: 
                 }
                 check(paper != null && paper.examReady()) { "本卷题型不完整，请换一套完整卷。" }
                 val file = withContext(Dispatchers.IO) {
+                    check(model.repository.hasFigures(paper)) { "题图尚未缓存完整，请在离线管理下载本卷。" }
                     model.assets.manifest.find(paper.header.audio)?.let { model.assets.verifiedAudio(it) }
                 }
-                check(saved != null || paper.header.exam == "kaoyan" || file != null) { "请先在离线管理缓存本套听力。" }
+                val needsAudio = paper.header.exam != "kaoyan" && (saved == null ||
+                    !saved.played && saved.advance(System.currentTimeMillis()).phase <= 1)
+                check(!needsAudio || file != null) { "请先在离线管理缓存本套听力。" }
                 begin(paper, saved ?: ExamCheckpoint(paperKey, paper.header.exam), file)
             } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { model.messages.tryEmit(error.message ?: "请先打开本套试卷并缓存听力。") }
+            catch (error: Exception) {
+                val message = error.message ?: "请先打开本套试卷并缓存听力。"
+                if (saved != null) view.value = SessionView(null, saved, message = message)
+                else model.messages.tryEmit(message)
+            }
         }
+    }
+
+    fun retryRestore() {
+        val current = view.value ?: return
+        val state = current.checkpoint ?: return
+        if (current.paper != null || current.message.isBlank() || job?.isActive == true) return
+        view.value = null
+        open(state.key, state)
     }
 
     internal fun begin(paper: Paper, state: ExamCheckpoint, track: File?) {

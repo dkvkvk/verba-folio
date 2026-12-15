@@ -110,6 +110,42 @@ jobs:
             fi
             sleep $((attempt * 12))
           done
+      - name: Report test, lint and compiler results
+        run: |
+          python3 - <<'PY'
+          import collections, os, re
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          tests = [test for file in files for test in ET.parse(file).iter("testcase")]
+          if not tests:
+              raise SystemExit("No testDebugUnitTest reports")
+          skipped = sum(test.find("skipped") is not None for test in tests)
+          failed = sum(test.find("failure") is not None or test.find("error") is not None for test in tests)
+          summary = [f"JVM / Compose: {len(tests)} tests, {failed} failed, {skipped} skipped"]
+          for test in tests:
+              if test.find("skipped") is not None:
+                  print("Skipped:", test.get("classname"), test.get("name"))
+          xml = Path("app/build/reports/lint-results-debug.xml")
+          errors = 0
+          if xml.is_file():
+              levels = collections.Counter(i.get("severity") for i in ET.parse(xml).iter("issue"))
+              errors = levels["Error"] + levels["Fatal"]
+              summary.append(f"Android Lint: {errors} errors, {levels['Warning']} warnings")
+          else:
+              summary.append("Android Lint: lintDebug passed, see HTML report")
+          log = (Path(os.environ["RUNNER_TEMP"]) / "gradle-check.log").read_text(errors="replace")
+          warnings = [line for line in log.splitlines() if re.search(
+              r"^(w: .*\.kt[s]?:.*deprecat|.*\.java:\d+: warning: .*deprecat|Note: .*uses or overrides a deprecated API)", line, re.I)]
+          summary.append(f"Compiler deprecation warnings: {len(warnings)}")
+          for line in summary + warnings:
+              print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              for line in summary:
+                  print("-", line, file=out)
+          if failed or errors or warnings:
+              raise SystemExit("Resolve test, lint or compiler deprecation issues")
+          PY
       - name: Upload Android test results and rendered screens
         if: always()
         uses: actions/upload-artifact@v4

@@ -53,14 +53,29 @@
     }
     return hundredths / 100;
   }
-  function total(row) {
+  function assessed(row) {
     const graduate = row.exam === "kaoyan";
-    const translation = graduate ? (row.paper_key.endsWith("-2") ? 15 : 10) : 106.5;
-    const writing = graduate ? 40 - translation : 106.5;
-    const valid = a => Array.isArray(a) && a.length === 5 && a.every(n => Number.isInteger(n) && n >= 0 && n <= 3);
-    if (!valid(row.writing) || !valid(row.translation)) return undefined;
-    const sum = a => a.reduce((s,x) => s + x, 0);
-    return Math.round((Math.round(row.objective * 100) * 15 + 100 * (writing * sum(row.writing) + translation * sum(row.translation))) / 15) / 100;
+    const translation = graduate ? (row.paper_key.endsWith("-2") ? 1500 : 1000) : 10650;
+    const writing = graduate ? 4000 - translation : 10650;
+    const weighted = (scores, cap) => Array.isArray(scores) && scores.length === 5 &&
+      scores.every(n => Number.isInteger(n) && n >= 0 && n <= 3) ?
+      scores.reduce((s,x) => s+x,0) * cap : null;
+    return [["写作",weighted(row.writing,writing),writing],["翻译",weighted(row.translation,translation),translation]];
+  }
+  function total(row) {
+    const parts = assessed(row);
+    if (parts.some(([,score])=>score == null)) return undefined;
+    return (Math.round(row.objective*100) + Math.round((parts[0][1]+parts[1][1])/15))/100;
+  }
+  function breakdown(paper, row) {
+    const grad = paper.exam === "kaoyan";
+    const first = grad ? "cloze" : "listening";
+    const rows = [grad ? "完形" : "听力", "阅读"].map((title, i) => {
+      const section = {...paper, questions:paper.questions.filter(q => (q.section===first) === (i===0))};
+      return [title, objective(section,row.answers || {}), objective(section,{},true)];
+    });
+    return rows.concat(assessed(row).map(([title,value,cap]) =>
+      [title, value == null ? null : Math.round(value/15)/100, cap/100]));
   }
   const key = t => t.trim().toLowerCase();
   const mastered = row => Number(row.stage || 0) >= 3 || row.mastered === true || row.cleared === true;
@@ -187,5 +202,5 @@
     }).join("")).join("");
   }
   root.ExamKit = { exams, dimensions, stages, allowed, complete, start, remaining, advance, consume, objective,
-    total, knownWords, frequency, sourceUid, book, html, field, tsv, anki, sheet, render, examOf };
+    total, breakdown, knownWords, frequency, sourceUid, book, html, field, tsv, anki, sheet, render, examOf };
 })(globalThis);

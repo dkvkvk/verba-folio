@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QGridLayout, QListWidget, Q
                                QPlainTextEdit, QSpinBox, QSplitter, QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records, merge_web_records, web_records_path
-from exam_kit import DIMENSIONS, ExamClock, complete, objective, stages, total
+from exam_kit import DIMENSIONS, ExamClock, breakdown, complete, objective, stages, total
 from runtime import ASSETS, exam_of, paper_title, read_json, write_json
 from sprint_widgets import load_question
 from ui import ChoiceBox, button, choose, label, material_text, question_options, scroll_body, toolbar
@@ -318,6 +318,8 @@ def show_report(window, record, rows=None):
     layout = QVBoxLayout(dialog)
     score = label("", "Title")
     layout.addWidget(score)
+    sections = label("")
+    layout.addWidget(sections)
     timing = "　".join(f"{title} {minutes(sec)} / {minutes(limit)}" for (title, limit), sec in
                        zip(stages(record["exam"]), record.get("used", [])))
     layout.addWidget(label(record["paper_key"] + (" · 中途续考" if record.get("resumed") else "") +
@@ -345,6 +347,8 @@ def show_report(window, record, rows=None):
     def refresh():
         total_label = "写译待自评" if "total" not in record else f"估算总分 {record['total']} / {100 if record['exam']=='kaoyan' else 710}"
         score.setText(f"客观题估算分 {record['objective']} · {total_label}")
+        sections.setText("　".join(f"{name} {points if points is not None else '待自评'} / {cap}"
+                                   for name, points, cap in breakdown(rows, record)))
 
     def save():
         updated = dict(record, updated_at=max(time.time(), record["updated_at"]+.001))
@@ -359,7 +363,6 @@ def show_report(window, record, rows=None):
         record.update(updated)
         refresh()
 
-    refresh()
     body.addLayout(toolbar(button("保存五维自评并估分", save, "Primary"), None, video_button(dialog, window, lambda: record)))
     for task in read_json(ASSETS / "writing-tasks.json", []):
         if task["paper_key"] == record["paper_key"]:
@@ -372,6 +375,7 @@ def show_report(window, record, rows=None):
             rows = grade_questions(window, window.api.request("papers/"+record["paper_key"]))
         except (RuntimeError, ValueError):
             rows = None
+    refresh()
     if rows is None:
         body.addWidget(label("本机尚未缓存原卷。"))
     for q in rows or []:

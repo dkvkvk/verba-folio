@@ -33,8 +33,26 @@ internal fun ExamRoom(model: FolioModel, view: SessionView) {
         Report(model, result, view.paper)
         return
     }
-    val paper = view.paper ?: return
     val state = view.checkpoint ?: return
+    val paper = view.paper
+    if (paper == null) {
+        var abandon by remember { mutableStateOf(false) }
+        StudyCard(Modifier.padding(16.dp)) {
+            Heading("中途续考", state.key)
+            if (view.message.isBlank()) Text("正在读取本地试卷…") else {
+                Text(view.message)
+                Text("断点已保留，计时继续。下载所需材料后，请返回此页继续模考。")
+                Button({ model.offline.value = true }) { Text("离线管理") }
+                Button(controller::retryRestore) { Text("重新载入断点") }
+                TextButton({ abandon = true }) { Text("放弃本次模考") }
+            }
+        }
+        if (abandon) AlertDialog(onDismissRequest = { abandon = false },
+            title = { Text("确认放弃本次模考？") }, text = { Text("将删除这次未交卷的作答和断点。") },
+            confirmButton = { TextButton(controller::leave) { Text("确认放弃") } },
+            dismissButton = { TextButton({ abandon = false }) { Text("保留断点") } })
+        return
+    }
     var confirm by remember(state.phase) { mutableStateOf("") }
     BackHandler { if (!state.done) confirm = "quit" }
     if (state.done) {
@@ -79,12 +97,12 @@ internal fun ExamRoom(model: FolioModel, view: SessionView) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (part.type != "listening") items(part.passages) { passage ->
                     Text(passage.text)
-                    passage.images.forEach { PaperImage(model,it) {} }
+                    passage.images.forEach { PaperImage(model,it,null) }
                 }
                 items(part.items,key = Question::uid) { q ->
                     StudyCard {
                         Text(q.number.toString() + ". " + q.stem)
-                        q.images.forEach { PaperImage(model,it) {} }
+                        q.images.forEach { PaperImage(model,it,null) }
                         if (q.options.isEmpty()) {
                             OutlinedTextField(state.drafts[q.uid].orEmpty(), { controller.answer(q,it) },
                                 modifier = Modifier.fillMaxWidth().testTag("exam-draft"), minLines = 7, label = { Text("我的作答") })
@@ -130,7 +148,9 @@ private fun Report(model: FolioModel, row: JsonObject, paper: Paper?) {
             StudyCard {
                 Text("客观题估算分 " + row.str("objective"))
                 Text(if ("total" in row) "总分估算 " + row.str("total") + if (exam=="kaoyan") " / 100" else " / 710" else "写译待自评")
-                Text("实用 / 参考　" + times.joinToString("　"))
+                val scores = remember(paper, row) { breakdown(paper, row) }
+                Text(scores.joinToString("　") { it.name + " " + (it.points ?: "待自评") + " / " + it.maximum })
+                Text("实际用时 / 参考用时　" + times.joinToString("　"))
                 Text("按题型权重估算，非官方等值分。早年卷仅统计收录的题目。")
                 Button({ rating = !rating }) { Text(if (rating) "收起自评" else "写译五维自评") }
             }
