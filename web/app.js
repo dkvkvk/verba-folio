@@ -142,8 +142,16 @@
     if (!pending && !reviewAllowed()) { showToast("请先结束当前练习。"); return; }
     const key = pending?.paper_key || report?.paper_key || paper?.paper_key;
     try {
-      if (paperLibrary.get(key)?.online) await paperLibrary.loadPaper(key);
-      const source = allPapers().find(p=>p.paper_key===key && !p.online);
+      if (paperLibrary.get(key)?.online) {
+        try { await paperLibrary.loadPaper(key); }
+        catch (error) { if (!pending && !report) throw error; }
+      }
+      let source = allPapers().find(p=>p.paper_key===key && !p.online);
+      if (!source && pending) return window.ExamRoom.missingPaper(examHost, pending);
+      if (!source && report) {
+        source = {paper_key:key, title:paperLibrary.get(key)?.title || key, exam:report.exam,
+          questions:[], tasks:[], missing:true};
+      }
       if (!source) throw new Error();
       await window.ExamRoom.open(source, {
         state, showToast, saveState, recordAnswer, mountVideo, mountMistakeTags,

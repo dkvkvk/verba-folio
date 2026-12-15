@@ -124,6 +124,33 @@ function silentWav() {
     await click(".exam-dialog [data-close]");
     await click(".nav-item[data-page=analytics]");
     await page.waitForSelector("[data-chart] svg circle",{state:"attached"});
+    // A second device may have only the synced archive, without the paper cache.
+    const remote = await browser.newContext({storageState:await context.storageState(),serviceWorkers:"block"});
+    await remote.route("**/content/papers/**",route=>route.abort());
+    await remote.route("https://**",route=>route.abort());
+    const local = await remote.newPage();
+    local.setDefaultTimeout(12000);
+    local.on("pageerror",e=>errors.push(e.message));
+    local.on("dialog",d=>d.accept());
+    await local.goto("http://127.0.0.1:"+server.address().port+"/?page=analytics");
+    await local.locator("[data-chart] [data-row]").first().click();
+    await local.waitForSelector(".exam-dialog [data-assess]");
+    assert.match(await local.innerText(".exam-dialog"),/原卷尚未缓存/);
+    assert.doesNotMatch(await local.innerText(".exam-dialog"),/错题复盘 · 0 题/);
+    await local.click("[data-assess] summary");
+    assert.match(await local.innerText(".exam-dialog"),/A persistent draft/);
+    await local.click("[data-score]");
+    await local.click(".exam-dialog [data-close]");
+    await local.evaluate(()=>localStorage.setItem("verba-folio-exam-v1",JSON.stringify({
+      id:"resume",paper_key:"missing-paper",exam:"cet4",drafts:{writing:"retained"}
+    })));
+    await local.reload();
+    await local.waitForSelector('dialog[aria-label="模考原卷未缓存"]');
+    assert.equal(await local.locator("#page-root .question-box").count(),0);
+    assert.equal(await local.evaluate(()=>JSON.parse(localStorage.getItem("verba-folio-exam-v1")).drafts.writing),"retained");
+    await local.getByRole("button",{name:"放弃本次模考"}).click();
+    await local.waitForFunction(()=>localStorage.getItem("verba-folio-exam-v1")===null);
+    await remote.close();
     await page.evaluate(()=> { window.print=()=>{}; });
     await page.selectOption("[data-mode].select-control", "review");
     await click("main [data-print]");

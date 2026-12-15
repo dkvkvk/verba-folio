@@ -20,12 +20,15 @@
   }
   // Keep a second tab from overwriting a live draft or granting another listening pass.
   let blocked;
-  function waitForOtherTab(env) {
+  function waitForOtherTab(env, missing) {
     if (blocked?.open) return;
     document.body.setAttribute("data-in-exam","");
     env.suspend();
-    blocked = dialog("模考进行中");
-    blocked.innerHTML = '<h2>另一标签页正在模考</h2><p>请回到原标签页继续。若已关闭原页，请重新载入断点。</p><button class="btn-primary">重新载入断点</button>';
+    blocked = dialog(missing ? "模考原卷未缓存" : "模考进行中");
+    blocked.innerHTML = (missing ?
+      '<h2>暂时无法读取原卷</h2><p>本机已保留 '+h(missing.paper_key)+' 的作答，计时仍在继续。请恢复网络或原卷后重试。</p>' :
+      '<h2>另一标签页正在模考</h2><p>请回到原标签页继续。若已关闭原页，请重新载入断点。</p>') +
+      '<button class="btn-primary">重新载入断点</button>';
     blocked.oncancel = event => event.preventDefault();
     blocked.querySelector("button").onclick = () => location.reload();
     const finish = event => {
@@ -36,6 +39,23 @@
       env.refresh();
     };
     window.addEventListener("storage", finish);
+    if (missing) {
+      const discard = document.createElement("button");
+      discard.className = "btn-quiet";
+      discard.textContent = "放弃本次模考";
+      const remove = lock => {
+        if (!lock || read()?.id !== missing.id) {
+          blocked.querySelector("p").textContent = "断点已变化或另一标签页正在作答，请重新载入。";
+          return;
+        }
+        if (!confirm("确认放弃本次模考并删除未交卷的作答？")) return;
+        localStorage.removeItem(checkpoint);
+        finish({key:checkpoint});
+      };
+      discard.onclick = () => navigator.locks ?
+        navigator.locks.request(checkpoint,{ifAvailable:true},remove) : remove(true);
+      blocked.append(discard);
+    }
   }
   function watch(event, env) {
     if (event.key === checkpoint && !event.oldValue && event.newValue && !active && read()) waitForOtherTab(env);
@@ -220,19 +240,25 @@
       const missing = paper.questions.filter(q => q.answer !== out.answers?.[q.uid]);
       const timing = plan.map(([title,limit],i) => title+" "+clock(out.used?.[i] || 0)+" / "+clock(limit)).join("　");
       const cap = paper.exam === "kaoyan" ? 100 : 710;
+      const max = paper.missing ? "" : " / "+K.objective(paper,{},true);
+      const scores = K.breakdown(paper,out).slice(paper.missing ? 2 : 0);
+      const drafts = paper.missing ? Object.entries(out.drafts || {}).map(([uid,text]) =>
+        "<p>"+h(uid)+"</p><p class=\"exam-text\">"+h(text)+"</p>").join("") : "";
       ui.innerHTML = `<div class="row space-between"><h2>全真模考成绩单</h2><button data-close class="btn-secondary">返回研习</button></div>
         <p>${h(paper.title)} · ${out.resumed ? "中途续考" : "一次完成"}</p>
-        <h3>客观题估算分 ${out.objective} / ${K.objective(paper,{},true)} · ${out.total == null ? "写译待自评" : "总分估算 "+out.total+" / "+cap}</h3>
-        <p>${K.breakdown(paper,out).map(([label,score,max]) => label+" "+(score ?? "待自评")+" / "+max).join("　")}</p>
+        <h3>客观题估算分 ${out.objective}${max} · ${out.total == null ? "写译待自评" : "总分估算 "+out.total+" / "+cap}</h3>
+        <p>${scores.map(([label,score,max]) => label+" "+(score ?? "待自评")+" / "+max).join("　")}</p>
         <p>实际用时 / 参考用时　${timing}</p><p class="muted">按题型权重估算，非官方等值分。缺题的早年卷只计已收录题目。</p>
+        ${paper.missing ? '<p role="status">原卷尚未缓存，可先核对草稿和自评，缓存后再查看逐题解析。</p>' : ""}
         <details data-assess><summary>${out.total == null ? "补充写译自评" : "调整写译自评"} · 五维各 0–3 分</summary>
+        ${drafts}
         ${["writing","translation"].map(type => `<h3>${type==="writing"?"写作":"翻译"}</h3>
         ${paper.tasks.filter(q=>q.type===type).map(q => `<p>${h(q.prompt)}</p><p class="exam-text">${h(out.drafts?.[q.uid] || "未作答")}</p>
         <details><summary>参考答案</summary><p>${h(q.reference)}</p></details>`).join("")}
         <div class="row">${K.dimensions.map((d,i) => `<label>${d} <select class="select-control" data-grade="${type}">
           ${[0,1,2,3].map(n=>`<option ${n===out[type]?.[i]?"selected":""}>${n}</option>`).join("")}</select></label>`).join("")}</div>`).join("")}
         <button class="btn-primary" data-score>保存自评并估分</button></details>
-        <div data-guide></div><h3>错题复盘 · ${missing.length} 题</h3>
+        <div data-guide></div>${paper.missing ? "" : "<h3>错题复盘 · "+missing.length+" 题</h3>"}
         ${missing.map(q => `<article class="card"><strong>${h(q.q_no)}. ${h(q.stem)}</strong>
           <p>${q.options.map(h).join("<br>")}</p><p>所选 ${h(out.answers?.[q.uid] || "未答")} · 答案 ${h(q.answer)}</p>
           <p>${h(q.explanation)}</p></article>`).join("")}`;
@@ -293,5 +319,5 @@
     filter.onchange = render;
     render();
   }
-  root.ExamRoom = {open,read,dialog,chart,watch,active:()=>active || !!blocked?.open};
+  root.ExamRoom = {open,read,dialog,chart,watch,missingPaper:waitForOtherTab,active:()=>active || !!blocked?.open};
 })(globalThis);
