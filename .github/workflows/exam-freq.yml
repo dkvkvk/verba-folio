@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'scripts/build-exam-freq.py'
+      - 'scripts/check-exam-freq.py'
+      - 'scripts/build-web-content.py'
+      - 'web/exam-freq.json'
       - '.github/workflows/exam-freq.yml'
 permissions:
   contents: read
@@ -17,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Check lemmatization, shared option banks and source excerpts
+        run: python -B scripts/check-exam-freq.py
       - name: Prepare local input bank and pinned dictionaries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -26,7 +31,8 @@ jobs:
       - name: Build offline and check reproducibility
         run: |
           python scripts/build-exam-freq.py
-          gzip -c web/exam-freq.json | wc -c
+          echo "Index gzip bytes: $(gzip -n -9 -c web/exam-freq.json | wc -c)"
+          sha256sum web/exam-freq.json
           if git ls-files --error-unmatch web/exam-freq.json >/dev/null 2>&1; then
             git diff --exit-code --stat -- web/exam-freq.json
           fi

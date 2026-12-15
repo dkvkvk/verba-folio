@@ -112,6 +112,9 @@ def main():
     papers = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((args.content / "papers").glob("*.json"))]
     counts = Counter(p["exam"] for p in papers)
     print("Papers:", counts, "dictionary:", len(lexicon))
+    print("Corpus rows:", sum(len(p["questions"]) for p in papers), "objective,",
+          sum(len(p["tasks"]) for p in papers), "writing and translation")
+    print("Partial graduate papers:", sum(p["exam"] == "kaoyan" and len(p["questions"]) < 45 for p in papers))
     if counts != {"cet4": 46, "cet6": 76, "kaoyan": 46} or len({p["paper_key"] for p in papers}) != 168:
         raise ValueError("Expected the complete, distinct 168-paper corpus")
     index = {}

@@ -40,6 +40,8 @@ jobs:
       - name: Run vocabulary regression tests
         run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs
 
+      - name: Check offline exam concordance fixtures
+        run: python -B scripts/check-exam-freq.py
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
 
