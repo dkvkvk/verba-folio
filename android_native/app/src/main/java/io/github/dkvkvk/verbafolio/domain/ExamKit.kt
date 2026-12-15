@@ -90,9 +90,16 @@ internal data class ExamTerm(val term: String, val meaning: String, val usphone:
 
 internal fun JsonObject.knownTerm() = num("stage") >= 3 || str("mastered") == "true" || str("cleared") == "true"
 
+internal fun knownWords(cards: List<JsonObject>, study: JsonObject): Set<String> = buildSet {
+    cards.filter { it.knownTerm() }.mapTo(this) { Practice.wordKey(it.str("term")) }
+    study.obj("cleared").forEach { (key, value) ->
+        if (value is JsonObject && value["value"] == JsonPrimitive(true)) add(Practice.wordKey(key))
+    }
+}
+
 internal fun frequency(entries: List<ExamTerm>, cards: List<JsonObject>, years: Int, minimum: Int, unknown: Boolean,
-    year: Int = LocalDate.now().year): List<ExamTerm> {
-    val known = cards.filter { it.knownTerm() }.mapTo(mutableSetOf()) { Practice.wordKey(it.str("term")) }
+    year: Int = LocalDate.now().year, study: JsonObject = JsonObject(emptyMap())): List<ExamTerm> {
+    val known = knownWords(cards, study)
     return entries.mapNotNull { row ->
         if (unknown && row.term in known) return@mapNotNull null
         val hits = if (years == 0) row.years else row.years.filterKeys { it.take(4).toInt() in year-years+1..year }

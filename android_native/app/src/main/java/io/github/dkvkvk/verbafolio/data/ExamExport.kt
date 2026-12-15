@@ -44,6 +44,8 @@ internal fun drawBooklet(groups: List<ChapterPages>, beginPage: (Int) -> Canvas,
     }
     val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = 0xff172320.toInt() }
     val bottom = 785
+    val marker = Paint()
+    val tones = mapOf("yellow" to 0xffcaa34b.toInt(), "green" to 0xff6c9b71.toInt(), "blue" to 0xff678fb6.toInt())
     var number = 0
     var y = 68
     var title = ""
@@ -69,6 +71,10 @@ internal fun drawBooklet(groups: List<ChapterPages>, beginPage: (Int) -> Canvas,
             for (card in group.cards) {
                 val blocks = listOf(layout(card.title,heading),layout(card.lines.filter(String::isNotBlank).joinToString("\n"),body))
                 if (y > 68 && y + blocks.sumOf { it.height } + 10 > bottom) next()
+                card.highlight?.let { tones[it] }?.let { color ->
+                    marker.color = color
+                    page.drawRect(31f, y.toFloat(), 35f, (y + blocks.first().height).coerceAtMost(bottom).toFloat(), marker)
+                }
                 for (block in blocks) {
                     var line = 0
                     while (line < block.lineCount) {

@@ -207,7 +207,7 @@ internal fun WordsPage(model: FolioModel) {
             Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 18.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (sheet) {
-                    "考频" -> ExamFrequency(model,saved) { sheet = "" }
+                    "考频" -> ExamFrequency(model,snapshot) { sheet = "" }
                     "导出" -> ExamExportPanel(model,archive,anki = true)
                     "词书" -> BookChooser(model) { model.loadBook(it); sheet = "" }
                     "词本" -> WordNotebook(model, saved) { sheet = "" }

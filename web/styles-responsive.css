@@ -180,4 +180,8 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
   #exam-print h2 { break-after:avoid; font-size:16pt; }
   #exam-print article { break-inside:avoid; border-top:1px solid #999; padding:10pt 0; }
   #exam-print p { margin:3pt 0; white-space:pre-line; }
+  #exam-print .excerpt { border-inline-start:4pt solid; padding-inline-start:10pt; print-color-adjust:exact; }
+  #exam-print .yellow { border-inline-start-color:#caa34b; }
+  #exam-print .green { border-inline-start-color:#6c9b71; }
+  #exam-print .blue { border-inline-start-color:#678fb6; }
 }

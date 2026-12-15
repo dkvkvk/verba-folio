@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QListWidget, QMe
                                QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records, normalize_web_records
-from exam_kit import EXAMS, booklet, concordance, enhanced_tsv, format_booklet, frequency
+from exam_kit import EXAMS, booklet, concordance, enhanced_tsv, format_booklet, frequency, known_words
 from exam_room import show_report
 from runtime import exam_of, read_json, write_json
 from sprint import wrong_rows
@@ -119,7 +119,8 @@ class FrequencyDialog(QDialog):
 
     def refresh(self, *_):
         self.rows = frequency(concordance().get(self.exam.currentData(), []), self.vocab.book.items.values(),
-                              self.years.currentData(), self.minimum.value(), self.new.isChecked())
+                              self.years.currentData(), self.minimum.value(), self.new.isChecked(),
+                              cleared=self.vocab.study.data.get("cleared"))
         self.list.clear()
         self.list.addItems([f"{r['term']}    {r['usphone']}    考过 {r['count']} 次    {r['meaning']}\n"
                             f"{r['example']}\n{r['paper_key']}    {' · '.join(r['dates'])}" for r in self.rows])
@@ -143,8 +144,9 @@ class FrequencyDialog(QDialog):
         def save():
             self.vocab.book.merge([dict(r, contexts=[dict(paper_key=r["paper_key"], uid=r["paper_key"]+":freq:"+r["term"],
                                            title=r["year"]+" · 真题高频词", sentence=r["example"])]) for r in rows])
+            mastered = known_words(self.vocab.book.items.values(), self.vocab.study.data.get("cleared"))
             for known, tag in ((False,"高频未掌握"), (True,"真题高频")):
-                keys = [r["term"] for r in rows if (self.vocab.book.items[r["term"]]["stage"] >= 3) == known]
+                keys = [r["term"] for r in rows if (r["term"] in mastered) == known]
                 if keys:
                     self.vocab.book.batch_tag(keys, [tag])
         if self.vocab.attempt(save):
@@ -165,8 +167,13 @@ def anki_dialog(vocab, rows):
         path, _ = QFileDialog.getSaveFileName(vocab,"导出 Anki","verba-anki.tsv","TSV (*.tsv)")
         if path:
             records = normalize_web_records(read_json(vocab.book.path.parent/"web-records.json", {}))
-            vocab.attempt(lambda: Path(path).write_text(enhanced_tsv(rows,concordance()[exam.currentData()],records,
-                                                                    selected(extras)), encoding="utf-8"))
+            def save():
+                fields = selected(extras)
+                api = getattr(vocab.window(), "api", None)
+                notes = api.request("backup/export").get("notes", []) if "note" in fields and api and api.client else ()
+                entries = concordance()[exam.currentData()] if {"frequency", "example"}.intersection(fields) else []
+                Path(path).write_text(enhanced_tsv(rows, entries, records, fields, notes), encoding="utf-8")
+            vocab.attempt(save)
     dialog.deleteLater()
 
 
@@ -200,7 +207,7 @@ class BookletDialog(QDialog):
                     if q:
                         questions.append(dict(q, last_review=row["last_review"]))
         groups = booklet(records,questions,list(self.app.book.items.values()),concordance()[exam],exam,
-                         self.days.currentData(),modules,self.mode.currentData())
+                         self.days.currentData(),modules,self.mode.currentData(),cleared=self.app.book.study.data.get("cleared"))
         if not groups:
             self.status.setText("没有符合条件的内容，请调整时间、考试或模块。")
             return

@@ -20,18 +20,19 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-internal fun ExamFrequency(model: FolioModel, cards: List<JsonObject>, close: () -> Unit) {
+internal fun ExamFrequency(model: FolioModel, snapshot: JsonObject, close: () -> Unit) {
     var exam by rememberSaveable { mutableStateOf(model.exam.value) }
     var years by rememberSaveable { mutableIntStateOf(0) }
     var minimum by rememberSaveable { mutableStateOf("1") }
     var unknown by rememberSaveable { mutableStateOf(true) }
     var limit by rememberSaveable { mutableIntStateOf(50) }
     var status by remember { mutableStateOf("") }
-    val rows by produceState<List<ExamTerm>?>(null,exam,years,minimum,unknown,cards) {
+    val rows by produceState<List<ExamTerm>?>(null,exam,years,minimum,unknown,snapshot) {
         value = null
         try {
             value = withContext(Dispatchers.Default) {
-                frequency(model.examAssets.terms.getValue(exam),cards,years,minimum.toIntOrNull() ?: 1,unknown)
+                frequency(model.examAssets.terms.getValue(exam), snapshot.rows("vocabulary"), years,
+                    minimum.toIntOrNull() ?: 1, unknown, study = snapshot.obj("vocab_study"))
             }
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { status = "词频索引读取失败"; value = emptyList() }
@@ -93,7 +94,7 @@ internal fun ExamExportPanel(model: FolioModel, archive: JsonObject, anki: Boole
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val terms = if (anki || "words" in modules) model.examAssets.terms.getValue(category) else emptyList()
+                    val terms = if ("example" in modules || "frequency" in modules || "words" in modules) model.examAssets.terms.getValue(category) else emptyList()
                     if (anki) {
                         check(archive.obj("snapshot").rows("vocabulary").isNotEmpty()) { "请先将单词收入个人词本。" }
                         val text = ankiTsv(archive,terms,choices.keys.filter { it in modules })

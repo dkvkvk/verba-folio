@@ -115,6 +115,57 @@ class ExamTest {
         }
     }
 
+    @Test fun manualMasteryPrintAndPersonalNote() {
+        val study = Vocabulary.mark(JsonObject(emptyMap()),"work",true,1)
+        val terms = listOf("work","study").map {
+            ExamTerm(it,"释义","us","uk",mapOf("2025-06" to 2),2,"cet4-demo","2025-06","example")
+        }
+        assertEquals("study", frequency(terms, emptyList(),0,1,true,study=study).single().term)
+        val payload = buildJsonObject {
+            putJsonObject("snapshot") {
+                put("vocab_study",study)
+                putJsonObject("study") {
+                    putJsonArray("notes") { addJsonObject { put("uid","q1"); put("text","\uFEFF\t=1+1\nx") } }
+                }
+                putJsonArray("vocabulary") {
+                    addJsonObject {
+                        put("term","study"); put("meaning","学习"); put("updated_at",2)
+                        putJsonArray("contexts") {
+                            addJsonObject { put("uid","freq") }
+                            addJsonObject { put("uid","q1") }
+                        }
+                    }
+                }
+            }
+        }
+        val cards = booklet(payload,terms,"cet4",0,setOf("words"),true, emptyMap()) { null }
+        assertEquals("study",cards.single().cards.single().title)
+        assertTrue(booklet(payload,terms,"cet4",7,setOf("words"),true,emptyMap(), 3 + 7 * 86400L) { null }.isEmpty())
+        assertTrue(ankiTsv(payload, terms, listOf("note")).endsWith("\t'=1+1 x\n"))
+    }
+
+    @Test fun practiceEditionIncludesPassageButNeverTranscript() {
+        val p = fullPaper("cet4")
+        val paper = p.copy(transcript="hidden transcript", parts=p.parts.map {
+            if (it.type=="reading1") it.copy(passages=listOf(Passage("reading material",0))) else it
+        })
+        val archive = buildJsonObject {
+            putJsonObject("web_records") {
+                putJsonArray("attempts") {
+                    for (uid in listOf("reading1:1","reading1:2","listening:1")) addJsonObject {
+                        put("uid",uid); put("paper_key","cet4-demo"); put("chosen",""); put("sim_id","abc")
+                        put("is_correct",0); put("submitted_at",12)
+                    }
+                }
+            }
+        }
+        fun content(answers: Boolean) = bookletMarkdown(booklet(archive,emptyList(),"cet4",0,
+            setOf("wrong"),answers,emptyMap()) { paper })
+        assertEquals(1, Regex("reading material").findAll(content(false)).count())
+        assertFalse(content(false).contains("hidden transcript"))
+        assertTrue(content(true).contains("hidden transcript"))
+    }
+
     @Test fun frequencyAndEscaping() {
         val list = listOf("work","study").map {
             ExamTerm(it,"释义","us","uk",mapOf("2025-06" to 2,"2021-06" to 4),6,"p","2025-06","example")

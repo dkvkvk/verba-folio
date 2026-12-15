@@ -64,8 +64,13 @@
   }
   const key = t => t.trim().toLowerCase();
   const mastered = row => Number(row.stage || 0) >= 3 || row.mastered === true || row.cleared === true;
-  function frequency(rows, cards, years, minimum, unknown, nowYear = new Date().getFullYear()) {
+  function knownWords(cards, cleared = {}) {
     const known = new Set(cards.filter(mastered).map(c => key(c.term)));
+    for (const [term, flag] of Object.entries(cleared)) if (flag?.value === true) known.add(key(term));
+    return known;
+  }
+  function frequency(rows, cards, years, minimum, unknown, nowYear = new Date().getFullYear(), cleared) {
+    const known = knownWords(cards, cleared);
     return rows.flatMap(r => {
       if (unknown && known.has(key(r.term))) return [];
       const dates = Object.keys(r.years).filter(d => !years || (+d.slice(0,4) > nowYear - years && +d.slice(0,4) <= nowYear)).sort().reverse();
@@ -82,18 +87,19 @@
   const field = value => String(value ?? "").replace(/[\u0000-\u001f]+/g," ").trim()
     .replace(/^[=+\-@]/, c => "'" + c);
   const tsv = rows => rows.map(row => row.map(field).join("\t")).join("\n") + "\n";
-  function anki(cards, entries, records, extra = ["example","frequency","note"]) {
+  function anki(cards, entries, records, extra = ["example","frequency","note"], nativeNotes = []) {
     const index = new Map(entries.map(r => [key(r.term), r]));
-    const notes = new Map(records.notes?.map(r => [r.uid || r.paper_key, r.note]));
+    const notes = new Map(nativeNotes.map(r => [r.uid,r.text]));
+    for (const r of records.notes || []) notes.set(r.uid || r.paper_key, r.note);
     return tsv([["Word","Meaning","Phonetic","Tags",...extra], ...cards.map(c => {
       const e = index.get(key(c.term)), context = c.contexts?.[0];
       const data = { example: e?.example || context?.sentence, frequency: e && "考频_" + e.count,
-        note: c.note || context?.note || notes.get(context?.uid) || notes.get(context?.paper_key) || notes.get(e?.paper_key) };
+        note: c.note || c.contexts?.map(s => s.note || notes.get(s.uid) || notes.get(s.paper_key)).find(Boolean) || notes.get(e?.paper_key) };
       return [c.term, c.meaning, c.usphone || c.ukphone, (c.tags || []).join(" "), ...extra.map(k => data[k])];
     })]);
   }
   const examOf = key => key?.startsWith("cet4-") ? "cet4" : key?.includes("kaoyan") ? "kaoyan" : "cet6";
-  function sheet({records, wrong, entries, cards, exam, days, modules, solutions, tasks = [], now = Date.now()/1000}) {
+  function sheet({records, wrong, entries, cards, exam, days, modules, solutions, tasks = [], papers = [], cleared, now = Date.now()/1000}) {
     const groups = [];
     const group = (title, rows) => { if (rows.length) groups.push({title, rows}); };
     const recent = t => !days || Number(t) >= now - days * 86400;
@@ -101,24 +107,41 @@
     if (modules.includes("wrong")) {
       const last = new Map();
       for (const a of records.attempts || []) if (!a.is_correct) last.set(a.uid, Math.max(a.submitted_at, last.get(a.uid) || 0));
-      group("待攻克错题", wrong.filter(q => !q.resolved && matches(q) && recent(last.get(q.uid) || q.updated_at))
-        .map(q => [q.paper_key + " · " + q.q_no, q.stem, ...(q.options || []),
-          ...(solutions ? ["答案 " + q.answer, q.explanation] : ["我的选择 ______"])]));
+      const bank = new Map(papers.map(p => [p.paper_key,p]));
+      const shown = new Set(), rows = [];
+      const selected = wrong.filter(q => !q.resolved && matches(q) &&
+        recent(Math.max(last.get(q.uid) || 0, q.updated_at || 0)))
+        .sort((a,b) => String(a.paper_key).localeCompare(String(b.paper_key)) || a.q_no - b.q_no);
+      for (const q of selected) {
+        const paper = bank.get(q.paper_key);
+        const part = paper?.sections?.find(p => p.id === q.section_id);
+        const listening = q.section === "listening";
+        const material = listening ? (solutions ? paper?.transcript : "") :
+          part?.passages?.map(([start,end,,visible]) => paper.passage.slice(start, visible ?? end)).join("\n\n");
+        const id = q.paper_key + ":" + q.section_id;
+        if (material && !shown.has(id)) {
+          rows.push([q.paper_key + " · " + (listening ? "听力原文" : part.title || "阅读材料"), material]);
+          shown.add(id);
+        }
+        rows.push([q.paper_key + " · " + q.q_no, q.stem, ...(q.options || []),
+          ...(solutions ? ["答案 " + q.answer, q.explanation] : ["我的选择 ______"])]);
+      }
+      group("待攻克错题", rows);
     }
     if (modules.includes("highlights")) group("长难句与札记", (records.highlights || [])
       .filter(h => !h.deleted && matches(h) && recent(h.updated_at))
       .map(h => [({yellow:"黄", green:"绿", blue:"蓝"})[h.color]+" · "+h.paper_key,h.text,solutions ? h.note : "札记 ____________________"]));
     if (modules.includes("words")) {
       const source = new Map(entries.map(e => [key(e.term), e]));
-      const known = new Set(cards.filter(mastered).map(c => key(c.term)));
+      const known = knownWords(cards, cleared);
       const rows = new Map();
       for (const c of cards) {
         const k = key(c.term);
         if (!known.has(k) && (source.has(k) || c.contexts?.some(matches) || c.exam === exam) &&
             recent(Math.max(c.updated_at || 0, c.added_at || 0, c.reviewed_at || 0))) rows.set(k,c);
       }
-      if (!days) for (const e of entries.slice(0,50)) {
-        if (!known.has(key(e.term)) && !rows.has(key(e.term))) rows.set(key(e.term), e);
+      if (!days) for (const e of entries.filter(e => !known.has(key(e.term))).slice(0,50)) {
+        if (!rows.has(key(e.term))) rows.set(key(e.term), e);
       }
       group("生词与高频词", [...rows.values()].map(c => {
         const e = source.get(key(c.term));
@@ -144,9 +167,12 @@
     const md = t => html(t).replace(/[\\*_#\[\]()\x60!|~]/g, "\\$&").replace(/\r?\n/g, "  \n");
     if (format === "md") return "# 考前速记册\n\n" + groups.map(g => "## "+g.title+"\n\n"+
       g.rows.map(row => row.filter(Boolean).map(md).join("  \n")).join("\n\n")).join("\n\n");
-    return groups.map(g => "<h2>"+html(g.title)+"</h2>"+g.rows.map(([title,...rest]) =>
-      "<article><strong>"+html(title)+"</strong><p>"+rest.filter(Boolean).map(html).join("<br>")+"</p></article>").join("")).join("");
+    return groups.map(g => "<h2>"+html(g.title)+"</h2>"+g.rows.map(([title,...rest]) => {
+      const tone = g.title === "长难句与札记" && ({"黄":"yellow","绿":"green","蓝":"blue"})[title[0]];
+      const mark = tone ? ' class="excerpt '+tone+'"' : "";
+      return "<article"+mark+"><strong>"+html(title)+"</strong><p>"+rest.filter(Boolean).map(html).join("<br>")+"</p></article>";
+    }).join("")).join("");
   }
   root.ExamKit = { exams, dimensions, stages, allowed, complete, start, remaining, advance, consume, objective,
-    total, frequency, book, html, field, tsv, anki, sheet, render, examOf };
+    total, knownWords, frequency, book, html, field, tsv, anki, sheet, render, examOf };
 })(globalThis);

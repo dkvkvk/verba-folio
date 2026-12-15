@@ -46,7 +46,7 @@
       }
       function filter() {
         status.textContent = "";
-        rows = K.frequency(data[el("exam").value],page.snapshot.vocabulary,Number(el("years").value),Number(el("min").value),el("new").checked);
+        rows = K.frequency(data[el("exam").value],page.snapshot.vocabulary,Number(el("years").value),Number(el("min").value),el("new").checked,undefined,page.study.cleared);
         el("count").textContent = rows.length+" 词符合 · 将选取前 "+pick().length+" 词";
         el("book").disabled = el("add").disabled = !rows.length;
         shown = 0;
@@ -72,8 +72,9 @@
         root.VerbaVocabPage.addWords(cards,selected.map(r=>({...r,contexts:[{
           uid:r.paper_key+":freq:"+r.term, paper_key:r.paper_key, title:r.year+" · 真题高频词",sentence:r.example}]})));
         const words = new Set(selected.map(r=>r.term));
+        const known = K.knownWords(cards,page.study.cleared);
         for (const card of cards) if (words.has(card.term.toLowerCase())) {
-          card.tags = root.VerbaVocabCore.normalizeTags([...(card.tags || []), card.stage>=3?"真题高频":"高频未掌握"]);
+          card.tags = root.VerbaVocabCore.normalizeTags([...(card.tags || []), known.has(card.term.toLowerCase())?"真题高频":"高频未掌握"]);
           card.updated_at = Math.max(Date.now()/1000,(card.updated_at || 0)+.001);
         }
         page.save();
@@ -92,13 +93,13 @@
     box.querySelector("[data-save]").onclick = async () => {
       try {
         const extra = checked(box,"extra");
-        const data = extra.length ? (await load())[box.querySelector("select").value] : [];
-        root.VerbaStudyTools.download(K.anki(rows,data,state.webRecords,extra),"verba-anki.tsv");
+        const data = extra.some(k => k !== "note") ? (await load())[box.querySelector("select").value] : [];
+        root.VerbaStudyTools.download(K.anki(rows,data,state.webRecords,extra,state.snapshot.study?.notes),"verba-anki.tsv");
         box.close();
       } catch(e) { box.querySelector("[role=status]").textContent = e.message; }
     };
   }
-  function booklet(parent, state, mistakes) {
+  function booklet(parent, state, mistakes, papers = () => []) {
     const box = document.createElement("section");
     box.className = "card";
     box.innerHTML = `<h2 class="card-title">考前速记册导出</h2>
@@ -128,8 +129,8 @@
         if (modules.includes("wrong") && wrong.some(q => !q.stem)) {
           status.textContent = "部分错题未缓存，请先打开对应原卷。";
         }
-        const groups = K.sheet({records,tasks,wrong:wrong.filter(q=>q.stem),entries,cards:state.snapshot.vocabulary,
-          exam,days:Number(get("[data-days]").value),modules,solutions});
+        const groups = K.sheet({records,tasks,papers:modules.includes("wrong") ? papers() : [],wrong:wrong.filter(q=>q.stem),entries,cards:state.snapshot.vocabulary,
+          exam,days:Number(get("[data-days]").value),modules,solutions,cleared:state.snapshot.vocab_study?.cleared});
         if (!groups.length) { status.textContent = "所选范围没有可导出内容，请调整模块或时间。"; return; }
         const title = K.exams[exam]+" · "+get("[data-mode]").selectedOptions[0].textContent;
         if (!print) {

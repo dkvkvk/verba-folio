@@ -27,7 +27,8 @@ def word_fields(row, paper_key):
 
 
 def tsv_field(value):
-    text = plain(value)
+    text = re.sub(r"[\x00-\x1f]+", " ", plain(value))
+    text = re.sub(r"^[\s\ufeff]+", "", text).rstrip()
     return "'" + text if text.startswith(("=", "-", "+", "@")) else text
 
 

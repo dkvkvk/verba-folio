@@ -103,8 +103,14 @@ def mastered(card):
     return card.get("stage", 0) >= 3 or card.get("cleared") or card.get("mastered")
 
 
-def frequency(entries, cards, years, minimum, unknown, year=None):
+def known_words(cards, cleared=None):
     known = {c["term"].casefold() for c in cards if mastered(c)}
+    known.update(k.casefold() for k, flag in (cleared or {}).items() if flag.get("value") is True)
+    return known
+
+
+def frequency(entries, cards, years, minimum, unknown, year=None, cleared=None):
+    known = known_words(cards, cleared)
     year = year or date.today().year
     rows = []
     for item in entries:
@@ -117,23 +123,25 @@ def frequency(entries, cards, years, minimum, unknown, year=None):
     return sorted(rows, key=lambda r: (-r["count"], r["term"]))
 
 
-def enhanced_tsv(cards, entries, records, extras):
+def enhanced_tsv(cards, entries, records, extras, native_notes=()):
     index = {e["term"]: e for e in entries}
-    notes = {n.get("uid") or n.get("paper_key"): n["note"] for n in records.get("notes", [])}
+    notes = {n["uid"]: n["text"] for n in native_notes}
+    notes.update({n.get("uid") or n.get("paper_key"): n["note"] for n in records.get("notes", [])})
     lines = [["Word", "Meaning", "Phonetic", "Tags", *extras]]
     for c in cards:
         e = index.get(c["term"].casefold(), {})
         source = (c.get("contexts") or [{}])[0]
+        personal = (ctx.get("note") or notes.get(ctx.get("uid")) or notes.get(ctx.get("paper_key"))
+                    for ctx in c.get("contexts", []))
         fields = dict(example=e.get("example") or source.get("sentence"),
                       frequency=f"考频_{e['count']}" if e else "",
-                      note=c.get("note") or notes.get(source.get("uid")) or notes.get(source.get("paper_key"))
-                      or notes.get(e.get("paper_key")))
+                      note=c.get("note") or next(filter(None, personal), None) or notes.get(e.get("paper_key")))
         lines.append([c["term"], c.get("meaning"), c.get("usphone") or c.get("ukphone"),
                       " ".join(c.get("tags", [])), *(fields[k] for k in extras)])
     return "\n".join("\t".join(map(tsv_field, line)) for line in lines) + "\n"
 
 
-def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=None):
+def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=None, cleared=None):
     since = (now or time.time()) - days * 86400
     def recent(stamp):
         return not days or stamp >= since
@@ -143,11 +151,17 @@ def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=
 
     groups = {}
     if "wrong" in modules:
-        rows, included = [], []
-        for q in wrong:
+        rows, included, shown = [], [], set()
+        for q in sorted(wrong, key=lambda r: (r["paper_key"], str(r.get("q_no") or 0).zfill(5))):
             if q.get("resolved") or not matches(q) or not recent(q["last_review"]):
                 continue
             included.append(q.get("uid"))
+            listening = q.get("section") == "listening"
+            material = q.get("context")
+            key = (q["paper_key"], material)
+            if material and key not in shown and (not listening or solutions):
+                rows.append([q["paper_key"] + (" · 听力原文" if listening else " · 阅读材料"), material])
+                shown.add(key)
             rows.append([f"{q['paper_key']} · {q['q_no']}", q.get("stem"),
                          *(f"{k}. {v}" for k, v in q["choices"]),
                          *(["答案 "+str(q.get("answer") or ""), q.get("analysis_text")] if solutions else ["我的选择 ______"])])
@@ -163,7 +177,7 @@ def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=
                              for h in records["highlights"] if not h["deleted"] and matches(h) and recent(h["updated_at"])]
     if "words" in modules:
         index = {r["term"]: r for r in entries}
-        known = {c["term"].casefold() for c in cards if mastered(c)}
+        known = known_words(cards, cleared)
         selected = {}
         for card in cards:
             k = card["term"].casefold()
@@ -172,9 +186,8 @@ def booklet(records, wrong, cards, entries, exam, days, modules, solutions, now=
             if k in index or any(matches(row) for row in card.get("contexts", [])) or card.get("exam") == exam:
                 selected[k] = card
         if not days:
-            for item in entries[:50]:
-                if item["term"] not in known:
-                    selected.setdefault(item["term"], item)
+            for item in [r for r in entries if r["term"] not in known][:50]:
+                selected.setdefault(item["term"], item)
         rows = []
         for k, c in selected.items():
             e = index.get(k, {})
@@ -204,7 +217,9 @@ def format_booklet(groups, html=False):
         for row in rows:
             if html:
                 text = "<br>".join(escape(str(s)).replace("\n", "<br>") for s in row[1:] if s)
-                output.append(f"<p><b>{escape(str(row[0]))}</b><br>{text}</p>")
+                tone = {"黄": "#f5e6b2", "绿": "#d9ecd8", "蓝": "#dce9f7"}.get(str(row[0])[:1])
+                ink = f' style="background-color:{tone}"' if title == "长难句与札记" and tone else ""
+                output.append(f"<p><b{ink}>{escape(str(row[0]))}</b><br>{text}</p>")
             else:
                 output.append("  \n".join(markdown(s) for s in row if s))
     return "\n\n".join(output)

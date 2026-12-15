@@ -63,6 +63,27 @@ class ExamTest(unittest.TestCase):
             self.assertEqual(len(window.words.dictionary),50)
             window.close()
 
+    def test_booklet_context_and_manual_mastery(self):
+        entries = concordance()["cet4"][:55]
+        first, second = entries[:2]
+        cleared = {first["term"]: {"value": True}, second["term"]: {"value": False}}
+        self.assertEqual(frequency(entries, [], 0, 1, True, cleared=cleared)[0]["term"], second["term"])
+        groups = booklet({}, [], [], entries, "cet4", 0, ["words"], False, cleared=cleared)
+        self.assertEqual(len(groups["生词与高频词"]), 50)
+        self.assertEqual(groups["生词与高频词"][0][0], second["term"])
+        card = dict(term=second["term"], updated_at=5, contexts=[{"uid": "freq"}, {"uid": "q1"}])
+        tsv = enhanced_tsv([card], entries, {}, ["note"], [{"uid": "q1", "text": "\ufeff\t=1+1\nx"}])
+        self.assertTrue(tsv.endswith("\t'=1+1 x\n"))
+        self.assertFalse(booklet({}, [], [card], entries, "cet4", 7, ["words"], False, now=6+7*86400))
+        question = dict(last_review=2, paper_key="cet4-demo", q_no=1, stem="prompt", choices=[("A","1")],
+                        section="reading1", context="reading material", answer="A", analysis_text="secret")
+        rows = [question, dict(question, q_no=2), dict(question, q_no=3, section="listening", context="transcript")]
+        def render(answers):
+            return format_booklet(booklet({}, rows, [], [], "cet4", 0, ["wrong"], answers), True)
+        self.assertEqual(render(False).count("reading material"), 1)
+        self.assertNotIn("transcript", render(False))
+        self.assertIn("transcript", render(True))
+
     def test_print(self):
         groups = dict(错题=[[f"<script>{i}", "中文排版 · Example & notes"] for i in range(120)])
         self.assertNotIn("<script>",format_booklet(groups,True))

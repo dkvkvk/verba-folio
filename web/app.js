@@ -174,7 +174,7 @@
         workbench: renderWorkbench, mistakes: renderMistakes, analytics: root => {
           renderAnalytics(root);
           window.ExamRoom.chart(root,{state,reopen: row=>fullExam(null,row)});
-          window.ExamTools.booklet(root,state,currentMistakes);
+          window.ExamTools.booklet(root,state,currentMistakes,allPapers);
         },
         assistant: renderAssistant, settings: renderSettings,
         sync: (root) => window.VerbaSyncPage.render(root,

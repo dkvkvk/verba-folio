@@ -2,7 +2,7 @@ package io.github.dkvkvk.verbafolio.domain
 
 import kotlinx.serialization.json.*
 
-internal data class Leaf(val title: String, val lines: List<String>)
+internal data class Leaf(val title: String, val lines: List<String>, val highlight: String? = null)
 internal data class ChapterPages(val name: String, val cards: List<Leaf>)
 
 private fun examKey(key: String) = when {
@@ -28,9 +28,19 @@ internal fun booklet(archive: JsonObject, entries: List<ExamTerm>, exam: String,
         }
         val cards = mutableListOf<Leaf>()
         for ((key, items) in wrong.groupBy { it.key }) {
-            val questions = load(key)?.parts?.flatMap { it.items }?.associateBy { it.uid }.orEmpty()
-            for (item in items) {
-                val q = questions[item.uid]
+            val paper = load(key)
+            val sections = paper?.parts.orEmpty().flatMap { part -> part.items.map { it.uid to part } }.toMap()
+            val shown = mutableSetOf<String>()
+            for (item in items.sortedBy { it.record.num("q_no") }) {
+                val part = sections[item.uid]
+                val q = part?.items?.find { it.uid == item.uid }
+                if (part != null && shown.add(part.id)) {
+                    val audio = part.type == "listening"
+                    val content = if (audio) {
+                        if (solutions) paper?.transcript.orEmpty() else ""
+                    } else part.passages.joinToString("\n\n") { it.text }
+                    if (content.isNotBlank()) cards += Leaf(key + " · " + if (audio) "听力原文" else part.title, listOf(content))
+                }
                 val stem = q?.stem ?: item.record.str("stem").ifBlank { "请先缓存原卷以查看题干" }
                 cards += Leaf(key + " · " + item.number, buildList {
                     add(stem)
@@ -52,13 +62,13 @@ internal fun booklet(archive: JsonObject, entries: List<ExamTerm>, exam: String,
         group("长难句与札记", Review.highlights(archive).map { it.record }
             .filter { matches(it) && recent(it.num("updated_at")) }.map {
                 Leaf(colors[it.str("color")].orEmpty()+" · "+it.str("paper_key"),
-                    listOf(it.str("text"), if (solutions) it.str("note") else "札记 __________"))
+                    listOf(it.str("text"), if (solutions) it.str("note") else "札记 __________"),it.str("color"))
             })
     }
     if ("words" in modules) {
         val index = entries.associateBy { it.term }
         val cards = archive.obj("snapshot").rows("vocabulary")
-        val known = cards.filter { it.knownTerm() }.mapTo(mutableSetOf()) { Practice.wordKey(it.str("term")) }
+        val known = knownWords(cards, archive.obj("snapshot").obj("vocab_study"))
         val selected = linkedMapOf<String,Leaf>()
         fun add(word: Word, source: JsonObject?) {
             val key = Practice.wordKey(word.term)
@@ -73,7 +83,7 @@ internal fun booklet(archive: JsonObject, entries: List<ExamTerm>, exam: String,
             val source = c.rows("contexts").firstOrNull(::matches)
             if (source != null || c.str("exam") == exam || Practice.wordKey(c.str("term")) in index) add(c.word(),source)
         }
-        if (days == 0) entries.take(50).forEach { add(Word(it.term,it.meaning,it.usphone,it.ukphone),null) }
+        if (days == 0) entries.asSequence().filterNot { it.term in known }.take(50).forEach { add(Word(it.term,it.meaning,it.usphone,it.ukphone),null) }
         group("生词与高频词",selected.values.toList())
     }
     if ("writing" in modules) {
@@ -115,16 +125,21 @@ internal fun tsvCell(value: String): String {
 
 internal fun ankiTsv(archive: JsonObject, entries: List<ExamTerm>, extras: List<String>): String = buildString {
     val index = entries.associateBy { it.term }
-    val notes = archive.obj("web_records").rows("notes").associate {
+    val notes = archive.obj("snapshot").obj("study").rows("notes").associate {
+        it.str("uid") to it.str("text")
+    } + archive.obj("web_records").rows("notes").associate {
         it.str("uid").ifBlank { it.str("paper_key") } to it.str("note")
     }
     appendLine((listOf("Word","Meaning","Phonetic","Tags") + extras).joinToString("\t"))
     for (c in archive.obj("snapshot").rows("vocabulary")) {
         val e = index[Practice.wordKey(c.str("term"))]
         val ctx = c.rows("contexts").firstOrNull()
+        val personal = c.rows("contexts").firstNotNullOfOrNull { source ->
+            source.str("note").takeIf { it.isNotBlank() } ?: notes[source.str("uid")] ?: notes[source.str("paper_key")]
+        }
         val fields = mapOf("example" to (e?.example ?: ctx?.str("sentence")),
             "frequency" to e?.let { "考频_"+it.count },
-            "note" to c.str("note").ifBlank { notes[ctx?.str("uid")] ?: notes[ctx?.str("paper_key")] ?: notes[e?.paper_key].orEmpty() })
+            "note" to c.str("note").ifBlank { personal ?: notes[e?.paper_key].orEmpty() })
         val data = listOf(c.str("term"), c.str("meaning"), c.str("usphone").ifBlank { c.str("ukphone") },
             c.items("tags").filterIsInstance<JsonPrimitive>().joinToString(" ") { it.content }) + extras.map { fields[it].orEmpty() }
         appendLine(data.joinToString("\t", transform = ::tsvCell))

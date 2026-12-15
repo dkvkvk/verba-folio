@@ -118,3 +118,37 @@ test("cross-platform examSims vector keeps the entire winning revision and tagge
     assert.throws(()=>sync.parseBackup(JSON.stringify(broken)),/examSims/);
   }
 });
+
+test("manual mastery, booklet date boundaries and native notes in a tagged Anki export", () => {
+  const entries = index.cet4.slice(0,55);
+  const [first,second] = entries;
+  const cleared = {[first.term]:{value:true}, [second.term]:{value:false}};
+  assert.equal(K.frequency(entries,[],0,1,true,2026,cleared)[0].term,second.term);
+  assert.equal(K.frequency(entries,[],0,1,false,2026,cleared)[0].term,first.term);
+  const args = {exam:"cet4",modules:["words"],records:{},cards:[],entries,cleared};
+  const printed = K.sheet(args)[0].rows;
+  assert.equal(printed.length,50);
+  assert.equal(printed[0][0],second.term);
+  const card = {term:second.term,meaning:"current",contexts:[{uid:"freq"},{uid:"one"}],updated_at:3};
+  assert.deepEqual(K.sheet({...args,cards:[card],now:4+86400*7,days:7}),[]);
+  assert.equal(K.sheet({...args,cards:[card],now:3+86400*7,days:7})[0].rows.length,1);
+  const out = K.anki([card],entries,{},["note","frequency"],[{uid:"one",text:"\ufeff\t=1+1\nx"}]);
+  assert.match(out,/\t'=1\+1 x\t考频_\d+\n$/);
+});
+
+test("a shared reading passage prints once and listening text is unlocked only in the review edition",()=>{
+  const passage = "Unique passage with <HTML> & details.";
+  const paper_key = "cet4-demo";
+  const paper = {paper_key,passage,transcript:"private transcript",
+    sections:[{id:"reading1",title:"仔细阅读",passages:[[0,passage.length]]},{id:"listening",passages:[]}]};
+  const wrong = ["reading1","listening","reading1"].map((section,i)=>({
+    paper_key, section, section_id:section, uid:"q"+i, q_no:i+1, stem:"prompt", options:["A. first","B. second"],
+    answer:"B", explanation:"private solution"
+  }));
+  const data = {exam:"cet4",records:{},papers:[paper],wrong,modules:["wrong"]};
+  const testCopy = K.render(K.sheet(data),"html");
+  assert.equal(testCopy.match(/Unique passage/g).length,1);
+  assert.match(testCopy,/&lt;HTML&gt; &amp; details/);
+  assert.doesNotMatch(testCopy,/private|答案/);
+  assert.match(K.render(K.sheet({...data,solutions:true}),"md"),/private transcript/);
+});

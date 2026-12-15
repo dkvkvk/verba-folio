@@ -134,6 +134,7 @@ class LearningStore(context: Context) : java.io.Closeable {
     internal suspend fun collectTerms(entries: List<ExamTerm>) = mutate { payload ->
         val snapshot = payload.obj("snapshot")
         val cards = snapshot.rows("vocabulary").associateBy { Practice.wordKey(it.str("term")) }.toMutableMap()
+        val known = knownWords(cards.values.toList(), snapshot.obj("vocab_study"))
         val now = stamp()
         for (entry in entries) {
             val old = cards[entry.term] ?: buildJsonObject {
@@ -148,7 +149,7 @@ class LearningStore(context: Context) : java.io.Closeable {
                 put("meaning", old.str("meaning").ifBlank { entry.meaning })
                 put("usphone", old.str("usphone").ifBlank { entry.usphone })
                 put("ukphone", old.str("ukphone").ifBlank { entry.ukphone })
-                val tag = JsonPrimitive(if (old.knownTerm()) "真题高频" else "高频未掌握")
+                val tag = JsonPrimitive(if (entry.term in known) "真题高频" else "高频未掌握")
                 put("tags", JsonArray((old.items("tags") + tag).distinct().take(12)))
                 put("contexts", JsonArray((listOf(context) + old.rows("contexts")).distinct().take(12)))
                 put("updated_at", maxOf(now, old.num("updated_at") + .001))
