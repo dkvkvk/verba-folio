@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
+import androidx.core.graphics.withSave
 import io.github.dkvkvk.verbafolio.domain.ChapterPages
 import java.io.File
 import java.io.OutputStream
@@ -83,12 +84,11 @@ internal fun drawBooklet(groups: List<ChapterPages>, beginPage: (Int) -> Canvas,
                         while (end < block.lineCount && block.getLineBottom(end)-top <= bottom-y) end++
                         if (line == end) { next(); continue }
                         val height = block.getLineBottom(end-1)-top
-                        val canvas = page
-                        canvas.save()
-                        canvas.clipRect(40,y,555,y+height)
-                        canvas.translate(40f,(y-top).toFloat())
-                        block.draw(canvas)
-                        canvas.restore()
+                        page.withSave {
+                            clipRect(40, y, 555, y + height)
+                            translate(40f, (y - top).toFloat())
+                            block.draw(this)
+                        }
                         y += height
                         line = end
                     }

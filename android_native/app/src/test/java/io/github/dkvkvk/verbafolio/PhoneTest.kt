@@ -101,6 +101,25 @@ class PhoneTest {
         compose.onNodeWithText("记录自评").performScrollTo().performClick()
         compose.onNodeWithText("历史趋势",substring=true).assertExists()
     }
+    @Test fun syncedScorecardShowsDraftAndAcceptsAssessmentWithoutPaperCache() {
+        val key = "cet4-2025-12-1"
+        val row = ExamCheckpoint(key, "cet4", drafts = mapOf("$key:writing:1" to "An offline draft"))
+            .result(fullPaper("cet4"), 100.0)
+        compose.runOnIdle { model.hall.open(key, result = row) }
+        compose.waitUntil(10000) { model.hall.view.value?.report != null }
+        compose.onNodeWithTag("exam-report").performScrollToNode(hasText("An offline draft"))
+        compose.onNodeWithText("An offline draft").assertIsDisplayed()
+        compose.onNodeWithTag("exam-report").performScrollToIndex(0)
+        compose.onNodeWithText("写译五维自评").performClick()
+        compose.onNodeWithTag("exam-report").performScrollToNode(hasText("保存自评并估分"))
+        compose.onNodeWithText("保存自评并估分").performScrollTo().performClick()
+        compose.waitUntil(10000) { model.hall.view.value?.report?.containsKey("total") == true }
+        compose.runOnIdle {
+            Assert.assertEquals(0.0, model.hall.view.value!!.report!!.num("total"), .001)
+            model.hall.leave()
+        }
+    }
+
     @Test fun missingPaperKeepsCheckpointUntilExplicitAbandon() {
         val pending = ExamCheckpoint("missing-paper", "cet4", resumed = true, drafts = mapOf("task" to "draft"))
         compose.runOnIdle { model.hall.open(pending.key, pending) }

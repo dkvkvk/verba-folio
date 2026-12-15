@@ -141,7 +141,7 @@ private fun Report(model: FolioModel, row: JsonObject, paper: Paper?) {
         val (title, limit) = plan.getOrNull(i) ?: return@mapIndexedNotNull null
         title + " " + examTime((value as? JsonPrimitive)?.intOrNull ?: 0) + " / " + examTime(limit)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("exam-report"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             TextButton(model.hall::leave) { Text("返回研习") }
             Heading("全真模考成绩单", (paper?.header?.title ?: key) + if (row.str("resumed")=="true") " · 中途续考" else "")
@@ -155,11 +155,17 @@ private fun Report(model: FolioModel, row: JsonObject, paper: Paper?) {
                 Button({ rating = !rating }) { Text(if (rating) "收起自评" else "写译五维自评") }
             }
         }
-        if (rating) item { Assessment(model, row) }
-        item {
-            VideoGuide(model,VideoTarget(key,paper?.header?.title ?: key))
-            if (paper == null) Text("请先缓存原卷以查看逐题解析。")
+        if (paper == null) {
+            item { Text("本机尚未缓存原卷，可先核对已同步的草稿和自评，缓存后再查看逐题解析。") }
+            items(row.obj("drafts").keys.toList()) { uid ->
+                StudyCard {
+                    Text(uid, style = MaterialTheme.typography.labelMedium)
+                    Text(row.obj("drafts").str(uid).ifBlank { "未作答" })
+                }
+            }
         }
+        if (rating) item { Assessment(model, row) }
+        item { VideoGuide(model,VideoTarget(key,paper?.header?.title ?: key)) }
         for (part in parts) {
             items(part.items.filter { it.options.isEmpty() || it.answer != row.obj("answers").str(it.uid) }, key = Question::uid) { q ->
                 StudyCard {
