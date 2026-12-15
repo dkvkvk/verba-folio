@@ -78,6 +78,41 @@ class ExamTest {
         assertEquals("68",merged.obj("web_records").rows("examSims").single().str("total"))
         assertEquals(merged,SyncMerge.merge(merged,SyncMerge.empty))
         assertEquals(merged,Crypto.decrypt(Crypto.encrypt(merged,"exam-test"),"exam-test"))
+        // A source that encodes zero as 0.0 must not win a tie just for using decimals.
+        val intScore = JsonObject(row + mapOf("objective" to JsonPrimitive(0), "resumed" to JsonPrimitive(true)))
+        val decimalScore = JsonObject(row + mapOf("objective" to JsonPrimitive(0.0), "resumed" to JsonPrimitive(false)))
+        val tie = SyncMerge.merge(archive(decimalScore), archive(intScore))
+        assertEquals(intScore,tie.obj("web_records").rows("examSims").single())
+    }
+
+    @Test fun sharedWebEnvelopeAndConcurrentRegrade() {
+        val vector = Crypto.parse(javaClass.getResourceAsStream("/exam-sync-vector.json")!!.use { it.readBytes() })
+        val payload = Crypto.decrypt(vector.obj("envelope"), vector.str("passphrase"))
+        assertEquals(vector.obj("payload"), payload)
+        val row = payload.obj("web_records").rows("examSims").single()
+        assertEquals(JsonPrimitive(true), row["resumed"])
+        assertEquals(row.num("total"), checkNotNull(estimatedTotal(row)), 0.001)
+        fun archive(item: JsonObject) = JsonObject(SyncMerge.empty + ("web_records" to buildJsonObject {
+            put("examSims", JsonArray(listOf(item)))
+        }))
+        val other = archive(buildJsonObject {
+            row.forEach(::put)
+            put("writing", Json.parseToJsonElement("[2,3,3,2,3]"))
+            put("translation", Json.parseToJsonElement("[3,2,2,3,2]"))
+            putJsonObject("drafts") { put("cet4-2025-12-1:writing:1", "A") }
+        })
+        for ((left, right) in listOf(payload to other, other to payload)) {
+            val merged = SyncMerge.merge(left, right)
+            assertEquals(row, merged.obj("web_records").rows("examSims").single())
+            assertEquals(JsonPrimitive("高频未掌握"), merged.obj("snapshot").rows("vocabulary").single().items("tags").single())
+            assertEquals(merged, SyncMerge.merge(merged, SyncMerge.empty))
+        }
+        assertFalse(SyncMerge.merge(SyncMerge.empty, SyncMerge.empty).obj("web_records").containsKey("examSims"))
+        for ((key, value) in mapOf("answers" to "[]", "total" to "null", "writing" to "[4,3,3,3,3]",
+            "drafts" to """{"q":2}""", "used" to """["30"]""", "resumed" to "\"true\"")) {
+            val malformed = archive(JsonObject(row + (key to Json.parseToJsonElement(value))))
+            assertThrows(IllegalArgumentException::class.java) { SyncMerge.validate(malformed) }
+        }
     }
 
     @Test fun frequencyAndEscaping() {

@@ -844,9 +844,10 @@ def merge_web_records(left, right):
                     if isinstance(value, list):
                         return [canonical(v) for v in value]
                     return int(value) if isinstance(value, float) and value.is_integer() else value
-                stable = json.dumps(canonical(row), separators=(",", ":"), ensure_ascii=False)
-                return (row["updated_at"], row.get("total", -1), row["objective"], row["submitted_at"],
-                        stable.encode("utf-16-be", "surrogatepass"))
+                numeric = ("updated_at", "total", "objective", "submitted_at")
+                rest = {k: v for k, v in row.items() if k not in numeric}
+                stable = json.dumps(canonical(rest), separators=(",", ":"), ensure_ascii=False)
+                return (*[row.get(k, -1) for k in numeric], stable.encode("utf-16-be", "surrogatepass"))
             for row in left[field] + right[field]:
                 key = row["id"].encode("utf-16-be", "surrogatepass")
                 if key not in sims or rank(row) > rank(sims[key]):

@@ -208,6 +208,7 @@ object SyncMerge {
         }.filter { it.str("term").isNotBlank() })
     }
 
+    private val examRank = listOf("updated_at", "total", "objective", "submitted_at")
     private fun stable(item: JsonElement): JsonElement = when (item) {
         is JsonObject -> JsonObject(item.toSortedMap().mapValues { stable(it.value) })
         is JsonArray -> JsonArray(item.map(::stable))
@@ -290,7 +291,7 @@ object SyncMerge {
                     }) { previous, next ->
                         when (field) {
                             "examSims" -> tupleWinner(previous, next) { row ->
-                                listOf(row["updated_at"], row["total"], row["objective"], row["submitted_at"], stable(row))
+                                examRank.map(row::get) + listOf(stable(JsonObject(row - examRank)))
                             }
                             "mastery" -> newer(previous, next, "updated_at", "resolved")
                             "highlights" -> newer(previous, next, "updated_at", "deleted", "target", "start", "end", "text", "color", "note")

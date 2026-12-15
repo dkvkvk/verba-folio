@@ -64,5 +64,15 @@
         }
       ]
     }
+  },
+  "envelope": {
+    "format": "verba-folio-encrypted-1",
+    "version": 1,
+    "kdf": "PBKDF2-SHA256",
+    "iterations": 210000,
+    "salt": "bwT3Vro7lxDPHaD/HQfmXQ==",
+    "cipher": "AES-256-GCM",
+    "iv": "55HyRpINg1+WtRZh",
+    "ciphertext": "hMwO3DdDfOg2cUfQAhBP7pNZeTrcpaf4HrlVrI6E4h/q9UGbz7t2Q1d998aGkJJhjw92c2KrHOAfwU1CUNmjiJ33uMqJuAkKNlKFr35pSOZ6X+GlcYcEXAmPk8cPGuy6NVW3ykzpS1vBSR5a9jl9h7vNk+krypTvrCa4o2bWxqXqOiuRyvvxqs+AfcnpdcsnKwcPJ74EHBIZN4eodpu5SK+L3ILguJdKEAMAgh6d0bcs6zkL/Klj5i0EWBLSSSTBt9VJv9Vqa90mucqnK/Yy6BdEPZosd6HPJsqb3/UExuyYLsF0bGyadDbtBlH6h1wy0O45Mijk/HCmNjPphUoZ8scR7dGSt8FO2/teL0oquCTDersa4hYUYy7ilW+0WJG6kCi6IQfDuq43fs7wrzVxcHRiv7B2Pb/gkjmYQMJbhSAwCyNQ8GKj6RN7++Hf4pjU4xzLe0G6+j9+8GHTFIzEnuVxFcNYy8Ovmtm1NuAih5hqYFhZwNj0w4+rCzKieVs6n4QXxVkxT6SNeR2UpOQNAIDB6N5JwtIT1i9H9ysr0YH6wtZs7OjRzkT7WCaufKs2N5zfy/lLjZeSiNTwMqphd1jfRWSND2Q4tdAZBzPsqawUlaf1S5DzDR1LLgKZTQaSXXQTsT6eFTZDQFRy2gm/SNPKBMxDhqQZctRGJi6N2PFriFEARNRunWxT5TVxvjz3nkX8Npd0foA/N0KqYcwEXVeEQJL+1VUcMoQ4Rp4PvJFqFkgQeeAsBnmm1Qyv6IjOkmv3BPxVVLxfXXey13PMQp+25qyvHLt87sNB5MKA2VtNp1kpyJcacgweGctTIXJkEhu47gbf5FfPJPoQAFjkuaTLzdhGrpl8Nn/gkbv31GZK0IWhhvIKHRyDTqu337YevhHmIP2ynEuba+xU/f430deUFJt+vwI00Vdxs6XI61AsHi/hj3k+i60wDuG5WLM="
   }
 }

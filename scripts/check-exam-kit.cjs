@@ -100,9 +100,8 @@ test("examSims deterministic LWW, legacy import and AES-GCM roundtrip", async ()
 test("cross-platform examSims vector keeps the entire winning revision and tagged card",async () => {
   const fixture = require("../android_native/app/src/test/resources/exam-sync-vector.json");
   const {payload, passphrase} = fixture;
-  const wire = fixture.envelope || await sync.encryptPayload(payload,passphrase);
-  if (!fixture.envelope) console.log("EXAM_VECTOR="+JSON.stringify(wire));
-  const archive = sync.parseBackup(JSON.stringify(await sync.decryptPayload(wire,passphrase)));
+  const archive = await sync.parseBackupAsync(JSON.stringify(fixture.envelope),passphrase);
+  await assert.rejects(sync.parseBackupAsync(JSON.stringify(fixture.envelope),passphrase+"-wrong"));
   assert.deepEqual(archive,payload);
   const row = archive.web_records.examSims[0];
   assert.equal(K.total(row),row.total);

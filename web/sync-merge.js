@@ -139,11 +139,15 @@
   // A submitted simulation is an indivisible snapshot. Never combine answers from different revisions.
   function mergeSims(rows) {
     const byId = new Map();
+    const numeric = ["updated_at", "total", "objective", "submitted_at"];
+    // Equal numeric fields can be serialized as 1, 1.0 or 1e0 by different clients.
+    const tie = row => JSON.stringify(stableRecord(Object.fromEntries(
+      Object.entries(row).filter(([key]) => !numeric.includes(key)))));
     function wins(a, b) {
-      for (const field of ["updated_at", "total", "objective", "submitted_at"]) {
+      for (const field of numeric) {
         if ((a[field] ?? -1) !== (b[field] ?? -1)) return (a[field] ?? -1) > (b[field] ?? -1);
       }
-      return JSON.stringify(stableRecord(a)) > JSON.stringify(stableRecord(b));
+      return tie(a) > tie(b);
     }
     for (const row of rows) {
       const old = byId.get(row.id);

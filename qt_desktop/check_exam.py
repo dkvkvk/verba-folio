@@ -1,9 +1,10 @@
 """Offline acceptance of the Qt exam kit; also run real papers in check_flows."""
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from cloud_sync import decrypt_payload, encrypt_payload, merge_web_records
+from cloud_sync import decrypt_payload, encrypt_payload, merge_web_records, normalize_web_records
 from desktop_main import Window, create_application
 from exam_kit import ExamClock, booklet, concordance, enhanced_tsv, format_booklet, frequency, objective, total
 from exam_tools import FrequencyDialog, write_pdf
@@ -80,6 +81,28 @@ class ExamTest(unittest.TestCase):
             self.assertIn("'"+op+"x y",word_export([card],"tsv"))
             fields = enhanced_tsv([card],[],{},["note"]).splitlines()[1].split("\t")
             self.assertEqual(fields[-1],"'"+op+"x")
+
+    def test_shared_web_envelope_and_concurrent_regrade(self):
+        path = Path(__file__).resolve().parents[1] / "android_native/app/src/test/resources/exam-sync-vector.json"
+        vector = json.loads(path.read_text(encoding="utf-8"))
+        payload = decrypt_payload(vector["envelope"], vector["passphrase"])
+        self.assertEqual(payload, vector["payload"])
+        self.assertEqual(payload["snapshot"]["vocabulary"][0]["tags"], ["高频未掌握"])
+        original = normalize_web_records(payload["web_records"], strict=True)
+        row, = original["examSims"]
+        self.assertTrue(row["resumed"])
+        self.assertEqual(total(row), row["total"])
+        other = {"examSims": [dict(row, writing=[2,3,3,2,3], translation=[3,2,2,3,2],
+                                   drafts={"cet4-2025-12-1:writing:1": "A"})]}
+        for left, right in ((original, other), (other, original)):
+            merged = merge_web_records(left, right)
+            self.assertEqual(merged["examSims"], [row])
+            self.assertEqual(merge_web_records(merged, {}), merged)
+        self.assertNotIn("examSims", merge_web_records({}, {}))
+        for bad in (dict(used=["30"]), dict(answers=[]), dict(resumed="true"), dict(total=None),
+                    dict(drafts={"q": 2}), dict(writing=[4,3,3,3,3])):
+            with self.assertRaises(ValueError):
+                normalize_web_records({"examSims": [dict(row, **bad)]}, strict=True)
 
     def test_sync(self):
         row = dict(id="a",exam="cet4",paper_key="cet4-x",objective=90,submitted_at=1,updated_at=2)
