@@ -1163,6 +1163,11 @@ def material_text(material, section, references=False):
                      "instructions", "prose", "options"):
             if content.get(name):
                 blocks.append(block_text(content[name], reflow=(name in prose_fields), section=section))
+        if content.get("labeled_paragraphs"):
+            blocks.append(block_text(content["labeled_paragraphs"], reflow=True, section=section))
+        if content.get("chain"):
+            blocks.append(" → ".join(str(slot.get("given") or f"〔{slot.get('question', '')}〕")
+                                     for slot in content["chain"] if isinstance(slot, dict)))
         word_bank = content.get("word_bank") or []
         if word_bank:
             blocks.append("词库\n" + "   ".join(f"{word.get('key', '')}  {word.get('text', '')}" for word in word_bank))
@@ -1298,6 +1303,13 @@ def question_options(question, material):
     content = material.get("content") or {}
     if not options and content.get("shared_options"):
         options = content["shared_options"]
+    if not options and content.get("variant") == "ordering" and content.get("labeled_paragraphs"):
+        given = set(content.get("given", []))
+        options = [{"key": row["label"].strip("[]"), "text": "对应段落"}
+                   for row in content["labeled_paragraphs"]
+                   if row.get("label") and row["label"].strip("[]") not in given]
+    if not options and question.get("section") == "matching" and content.get("options"):
+        options = content["options"]
     if not options and question.get("qtype") == "blank":
         options = content.get("word_bank") or []
     if not options and question.get("qtype") == "match":

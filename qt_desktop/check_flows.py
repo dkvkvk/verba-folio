@@ -21,7 +21,7 @@ from mock_exam import MockReport
 from practice import Audio, Practice, QuestionDetail
 from runtime import CONTENT_RELEASE, Content, SourceUnavailable, archive_names, read_json, write_json
 from study_plans import MockSetup
-from ui import material_for, material_text
+from ui import material_for, material_text, question_options
 
 
 def until(app, result, seconds=45):
@@ -302,11 +302,35 @@ def main():
         until(app, lambda: window.job is None, 120)
         assert window.api.client is not None, window.papers.gate_caption.text()
         assert window.content.bank_ready()
+        from exam_kit import complete, objective
+        from exam_room import FigurePreparation, missing_figures
+        eligible, figures = {}, set()
         for exam, count in (("cet4", 46), ("cet6", 76), ("kaoyan", 46)):
-            assert len(window.api.request("papers", params={"exam": exam})["papers"]) == count
+            catalog = window.api.request("papers", params={"exam": exam})["papers"]
+            assert len(catalog) == count
+            eligible[exam] = 0
+            for header in catalog:
+                data = window.api.request("papers/" + header["paper_key"])
+                if not complete(exam, data["questions"]):
+                    continue
+                eligible[exam] += 1
+                if exam == "kaoyan":
+                    figures.update(missing_figures(window.content, data))
+                    assert 0 < objective(exam, data["questions"]) <= 60
+                else:
+                    assert objective(exam, data["questions"]) == 497
+                for q in data["questions"]:
+                    if q["section"] not in ("writing", "translation"):
+                        assert q["has_answer"] and question_options(q, material_for(data, q)), q["uid"]
+        print("Verified exam papers", eligible, "local exam figures", len(figures), flush=True)
+        assert eligible == {"cet4":46, "cet6":49, "kaoyan":46} and figures
         image = next(key for key in window.content.manifest["bank"] if key.startswith("kaoyan-assets/"))
         image_path = window.content.fetch("bank", image, lambda _: None, threading.Event())
         assert image_path.stat().st_size == window.content.manifest["bank"][image]["bytes"]
+        prep = FigurePreparation(window, [image])
+        QTimer.singleShot(8000, prep.reject)
+        assert prep.exec()
+        prep.deleteLater()
         app.processEvents()
         assert window.grab().save(str(report / "paper-library.png"))
         initial_key = window.papers.visible_rows[0]["paper_key"]
@@ -434,7 +458,10 @@ def main():
         room.clock.advance(time.time(), True)
         room.tick()
         assert not room.play.isVisible() and room.parts.count() >= 4
-        room.clock.advance(time.time(), True)
+        room.state["since"] = time.time() - 3910
+        room.tick()
+        assert "5 分钟" in room.warning.text()
+        room.state["since"] = time.time() - 4201
         room.tick()
         assert room.report["id"] in {r["id"] for r in loaded_web_records(window)["examSims"]}
         assert room.report["drafts"] and len(room.graded) == 55

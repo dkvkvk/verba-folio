@@ -9,6 +9,8 @@ from desktop_main import Window, create_application
 from exam_kit import ExamClock, booklet, breakdown, concordance, enhanced_tsv, format_booklet, frequency, objective, total
 from exam_tools import FrequencyDialog, frequency_uid, write_pdf
 from study_tools import word_export
+from exam_room import figure_keys
+from ui import material_text, question_options
 
 
 class ExamTest(unittest.TestCase):
@@ -49,6 +51,20 @@ class ExamTest(unittest.TestCase):
         for track,score in (("1",90),("2",85)):
             self.assertEqual(total(dict(exam="kaoyan",paper_key="2026-kaoyan-"+track,objective=60,
                                         writing=[3]*5,translation=[0]*5)),score)
+
+    def test_exam_ordering_and_local_figure_references(self):
+        material = {"content": {"variant": "ordering", "labeled_paragraphs": [
+            {"label":"A", "text":"First paragraph."}, {"label":"B", "text":"Second paragraph."}],
+            "given": ["B"], "chain": [{"question":41}, {"given":"B"}],
+            "reference_translation":"hidden explanation"}}
+        text = material_text(material, "matching")
+        self.assertIn("First paragraph.", text)
+        self.assertIn("〔41〕 → B", text)
+        self.assertNotIn("hidden explanation", text)
+        self.assertEqual(question_options({"section":"matching"}, material), [("A", "对应段落")])
+        material["content"]["images"] = [{"src": "/kaoyan-assets/chart.jpg"}, {"path":"../other.png"}]
+        self.assertEqual(figure_keys({"images":["./content/images/chart.jpg"]}, material,
+                                     {"kaoyan-assets/chart.jpg":{}}), ["kaoyan-assets/chart.jpg"])
 
     def test_frequency_context(self):
         data = {"questions": [dict(uid="audio", section="listening"),

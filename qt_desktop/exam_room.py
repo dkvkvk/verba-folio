@@ -4,7 +4,7 @@ from math import ceil
 from pathlib import Path
 import time
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl
 from PySide6.QtGui import QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QDialog, QFileDialog, QGridLayout, QListWidget, QMessageBox,
@@ -14,12 +14,72 @@ from cloud_sync import loaded_web_records, merge_web_records, web_records_path
 from exam_kit import DIMENSIONS, ExamClock, breakdown, complete, objective, stages, total
 from runtime import ASSETS, exam_of, paper_title, read_json, write_json
 from sprint_widgets import load_question
-from ui import ChoiceBox, button, choose, label, material_text, question_options, scroll_body, toolbar
+from ui import ChoiceBox, Job, button, choose, label, material_for, material_text, question_options, scroll_body, toolbar
 from video_dialog import video_button
 
 
 def minutes(seconds):
     return "%02d:%02d" % divmod(int(seconds), 60)
+
+
+def figure_keys(task, material, bank):
+    """Only local manifest entries, never a URL from a paper or a backup."""
+    sources = [*task.get("images", []), *((material.get("content") or {}).get("images") or [])]
+    result = []
+    for image in sources:
+        source = (image.get("src") or image.get("path")) if isinstance(image, dict) else image
+        if not isinstance(source, str):
+            continue
+        key = "kaoyan-assets/" + Path(source.replace("\\", "/")).name
+        if key in bank and key not in result:
+            result.append(key)
+    return result
+
+
+def writing_tasks(key):
+    return {t["uid"]: t for t in read_json(ASSETS / "writing-tasks.json", []) if t["paper_key"] == key}
+
+
+def missing_figures(content, data):
+    tasks = writing_tasks(data["paper"]["paper_key"])
+    bank = content.manifest["bank"]
+    keys = dict.fromkeys(key for q in data["questions"] for key in
+                         figure_keys(tasks.get(q["uid"], {}), material_for(data, q), bank))
+    missing = []
+    for key in keys:
+        path = content._target("bank", key)
+        if not path.is_file() or path.stat().st_size != bank[key]["bytes"]:
+            missing.append(key)
+    return missing
+
+
+class FigurePreparation(QDialog):
+    """Populate the ordinary cache before starting the exam clock."""
+    def __init__(self, window, keys):
+        super().__init__(window)
+        self.setWindowTitle("准备模考题图")
+        body = QVBoxLayout(self)
+        self.message = label("正在缓存本卷题图，尚未开始计时…")
+        body.addWidget(self.message)
+        self.cancel = button("取消", self.reject)
+        body.addWidget(self.cancel)
+        content = window.content
+
+        def prepare(progress, stop):
+            for key in keys:
+                if stop.is_set():
+                    return
+                content.fetch("bank", key, progress, stop)
+
+        self.job = Job(prepare)
+        self.job.signals.succeeded.connect(self.accept, Qt.ConnectionType.QueuedConnection)
+        self.job.signals.failed.connect(self.failed, Qt.ConnectionType.QueuedConnection)
+        self.finished.connect(lambda _: self.job.stop.set())
+        QThreadPool.globalInstance().start(self.job)
+
+    def failed(self, error):
+        self.message.setText(f"未能缓存题图。{error} 请检查本地题库压缩包或网络后再试。")
+        self.cancel.setText("返回试卷库")
 
 
 def open_exam(window, key=None):
@@ -31,10 +91,21 @@ def open_exam(window, key=None):
         return
     data = window.api.request(f"papers/{key}")
     exam = exam_of(data["paper"])
-    if exam not in ("cet4", "cet6", "kaoyan") or not complete(exam, data["questions"]):
+    if exam not in ("cet4", "cet6", "kaoyan") or not complete(exam, data["questions"]) or any(
+            not q.get("has_answer") or not question_options(q, material_for(data, q))
+            for q in data["questions"] if q["section"] not in ("writing", "translation")):
         QMessageBox.information(window, "全真模考", "本卷未收录全部题型。请选择完整卷，或使用自由研习。")
         return
     if not saved:
+        missing = missing_figures(window.content, data)
+        if missing:
+            if not choose(window, f"需先缓存 {len(missing)} 张题图。将优先读取本地题库包，缺少时从题库来源下载。继续？", "全真模考"):
+                return
+            prep = FigurePreparation(window, missing)
+            ready = prep.exec()
+            prep.deleteLater()
+            if not ready or missing_figures(window.content, data):
+                return
         plan = " · ".join(f"{name} {t//60} 分钟" for name, t in stages(exam))
         note = "请先缓存听力或准备本地音频，播放仅限一次。" if exam != "kaoyan" else data["paper"].get("coverage_note") or ""
         if not choose(window, f"{paper_title(data['paper'])}\n{plan}\n{note}\n中途退出仍计时。确认开始？", "全真模考"):
@@ -101,7 +172,7 @@ class ExamRoom(QDialog):
         body.addLayout(toolbar(button("上一题", lambda: self.step(-1)), None, button("下一题", lambda: self.step(1))))
         split.addWidget(self.panel)
         split.setSizes([145, 475, 475])
-        self.tasks = {t["uid"]: t for t in read_json(ASSETS / "writing-tasks.json", []) if t["paper_key"] == self.state["paper_key"]}
+        self.tasks = writing_tasks(self.state["paper_key"])
         self.timer = QTimer(self, interval=400)
         self.timer.timeout.connect(self.tick)
         self.phase = -1
@@ -167,18 +238,14 @@ class ExamRoom(QDialog):
                 item.widget().deleteLater()
         self.current = q = self.rows[index]
         section, uid = q["section"], q["uid"]
-        groups = self.data["sections"].get(section, {})
-        mat = groups.get(q.get("group_key") or "main") or next(iter(groups.values()), {})
+        mat = material_for(self.data, q)
         task = self.tasks.get(uid, {})
         subjective = section in ("writing", "translation")
         self.stem.setText(str(q["q_no"]) + " · " + (q.get("stem") or q["section_cn"]))
         self.material.addWidget(label(task.get("prompt") or material_text(mat, section)))
-        for source in task.get("images", []):
-            name = "kaoyan-assets/" + Path(source).name
-            if name not in self.app.content.manifest.get("bank", {}):
-                continue
+        for name in figure_keys(task, mat, self.app.content.manifest["bank"]):
             pix = QPixmap(str(self.app.content._target("bank", name)))
-            figure = label("请在写译专项中先缓存此题图。")
+            figure = label("本地题图缺失，请检查题库缓存。")
             if not pix.isNull():
                 figure.setPixmap(pix.scaledToWidth(min(405, pix.width()), Qt.TransformationMode.SmoothTransformation))
             self.material.addWidget(figure)
