@@ -837,6 +837,8 @@ def stylesheet(dark, preset=None, fonts=None):
     QWidget {{ background:{bg}; color:{ink}; font-family:{font_ui}; font-size:14px; }}
     QMainWindow, QDialog, QScrollArea {{ background:{bg}; }}
     QFrame#Sidebar {{ background:{nav}; border:0; border-right:1px solid {border}; }}
+    QStatusBar {{ background:{nav}; border-top:1px solid {border}; padding:2px 10px; }}
+    QStatusBar::item {{ border:0; }}
     QFrame#Flat {{ background:transparent; border:0; }}
     QFrame#Card, QFrame#Panel, QFrame#SidePanel, QFrame#FocusPanel {{
         background:{sheet}; border:1px solid {border}; border-radius:16px;

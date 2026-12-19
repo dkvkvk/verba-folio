@@ -29,6 +29,7 @@
   .ai-layout,
   .workshop-grid,
   .today-duo,
+  .today-focus-grid,
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }

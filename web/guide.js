@@ -174,7 +174,7 @@
       },
       {
         desktopTarget: '.nav-item[data-page="sync"]',
-        mobileTarget: "#go-sync-top",
+        mobileTarget: "#quick-sync-btn",
         preferSide: "right",
         mobileSide: "bottom",
         kicker: "三端无缝接力",

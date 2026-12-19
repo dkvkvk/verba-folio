@@ -261,83 +261,143 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val count = remember(state) { Review.mistakes(state).count { !it.mastered } }
     val context = LocalContext.current
     val today = LocalDate.now()
-    val snapshot = state.obj("snapshot")
     val status = remember(state, today, goal, date) { widgetStatus(state, goal, date, today) }
     val learned = status.words
     val streak = status.streak
     val countdown = runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(date)) }.getOrNull()
-    val cards = snapshot.rows("vocabulary")
     val tourAnchors = LocalTourAnchors.current
-    val dailyCard: @Composable (Modifier) -> Unit = { modifier ->
-        StudyCard(modifier) {
-            Text("考试倒计时", style = MaterialTheme.typography.titleLarge)
-            Box(Modifier.tourTarget(tourAnchors, "exam")) { ExamPicker(exam, model::selectExam) }
-            Text(
-                when {
-                    countdown == null -> "请选择考试日期"
-                    countdown == 0L -> "今天考试"
-                    countdown > 0 -> "距离考试还有 $countdown 天"
-                    else -> "考试日期已过 ${-countdown} 天"
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = if (countdown != null && countdown >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton({
-                val selected = runCatching { LocalDate.parse(date) }.getOrDefault(today)
-                DatePickerDialog(context, { _, year, month, day -> model.date(LocalDate.of(year, month + 1, day).toString()) },
-                    selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
-            }) { Text(date.ifBlank { "选择年 / 月 / 日" }) }
-        }
+    val countdownLabel = when {
+        countdown == null -> "设置考试日期"
+        countdown == 0L -> "今天考试 · 保持沉着"
+        countdown > 0 -> "距离考试还有 $countdown 天"
+        else -> "考试日期已过 ${-countdown} 天"
     }
-    val targetCard: @Composable (Modifier) -> Unit = { modifier ->
+    val openDatePicker = {
+        val selected = runCatching { LocalDate.parse(date) }.getOrDefault(today)
+        DatePickerDialog(
+            context,
+            { _, year, month, day -> model.date(LocalDate.of(year, month + 1, day).toString()) },
+            selected.year,
+            selected.monthValue - 1,
+            selected.dayOfMonth,
+        ).show()
+    }
+
+    val continueCard: @Composable (Modifier) -> Unit = { modifier ->
+        val recent = model.repository.header(lastPaper)
         StudyCard(modifier) {
-            Text("今日目标", style = MaterialTheme.typography.titleLarge)
-            val goalFraction by animateFloatAsState(
-                targetValue = (learned.toFloat() / goal).coerceIn(0f, 1f),
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "daily-goal-ring",
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                CircularProgressIndicator(
-                    progress = { goalFraction },
-                    modifier = Modifier.size(56.dp),
-                    strokeWidth = 5.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("$learned / $goal 词", style = MaterialTheme.typography.titleMedium)
-                    Text("连续学习 $streak 天", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("继续学习", style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        recent?.title ?: "开始一套真题练习",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        if (recent != null) "上次研习篇目 · 点击立刻接续" else "从真题文库挑选一套开始精读",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(onClick = model::resumePaper) {
+                    Text(if (lastPaper.isEmpty()) "打开试卷" else "继续")
                 }
             }
-            val recent = model.repository.header(lastPaper)
-            if (recent != null) Text(recent.title, style = MaterialTheme.typography.labelLarge)
-            Button(model::resumePaper, Modifier.fillMaxWidth()) { Text(if (lastPaper.isEmpty()) "打开试卷" else "继续上次试卷") }
-            OutlinedButton({ model.startWords() }, Modifier.fillMaxWidth()) { Text("继续背词 · " + book) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton({ model.page.value = Destination.Review }) { Text("待重做 $count 题") }
-                TextButton({ model.offline.value = true }) { Text("离线管理") }
-                TextButton({ model.pluginCenterOpen.value = true }) { Text("插件中心") }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(onClick = { model.startWords() }) { Text("继续背词 · $book") }
+                TextButton(onClick = { model.pluginCenterOpen.value = true }) { Text("插件中心") }
             }
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+    val progressCard: @Composable (Modifier) -> Unit = { modifier ->
+        val goalFraction by animateFloatAsState(
+            targetValue = (learned.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f),
+            animationSpec = spring(stiffness = Spring.StiffnessLow),
+            label = "daily-goal-bar",
+        )
+        val pct = (goalFraction * 100f).toInt()
+        StudyCard(modifier) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("今日目标", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    "$pct%",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { goalFraction },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                DashboardStat("今日背词", "$learned / $goal")
+                DashboardStat("待攻克错题", "$count 题")
+                DashboardStat("连续学习", "$streak 天")
+            }
+            if (count > 0) {
+                TextButton(
+                    onClick = { model.page.value = Destination.Review },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) { Text("去错题本复盘 →") }
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Heading("今日日课", "素笺研习 · Verba Folio") }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("素笺研习", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "${today.monthValue} 月 ${today.dayOfMonth} 日 · 专注眼前的这一轮",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedButton(
                 onClick = { model.openTour() },
                 modifier = Modifier.testTag("open-tour"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) { Text("使用指引") }
         }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.tourTarget(tourAnchors, "exam")) { ExamPicker(exam, model::selectExam) }
+            AssistChip(
+                onClick = openDatePicker,
+                label = { Text(countdownLabel) },
+            )
+        }
         RoundLauncher(model, Modifier.tourTarget(tourAnchors, "round"))
-        if (expanded) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            dailyCard(Modifier.weight(1f)); targetCard(Modifier.weight(1f))
-        } else { dailyCard(Modifier); targetCard(Modifier) }
+        if (expanded) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                continueCard(Modifier.weight(1f))
+                progressCard(Modifier.weight(1f))
+            }
+        } else {
+            continueCard(Modifier)
+            progressCard(Modifier)
+        }
         if (enabledPlugins.isNotEmpty()) {
             StudyCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("已启用扩展插件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text("已启用扩展", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton({ model.pluginCenterOpen.value = true }) { Text("管理全部") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -349,39 +409,13 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 }
             }
         }
-        StudyCard {
-            Text("近 7 天待复习词卡", style = MaterialTheme.typography.titleLarge)
-            val loads = (0L..6L).map { day ->
-                val start = today.plusDays(day).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
-                val end = today.plusDays(day + 1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
-                cards.count { card -> card.num("due") < end && (day == 0L || card.num("due") >= start) }
-            }
-            val maxLoad = (loads.maxOrNull() ?: 1).coerceAtLeast(1)
-            loads.forEachIndexed { index, dayCount ->
-                val barFraction by animateFloatAsState(
-                    targetValue = dayCount.toFloat() / maxLoad,
-                    animationSpec = spring(stiffness = Spring.StiffnessLow),
-                    label = "load-bar-$index",
-                )
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (index == 0) "今天" else today.plusDays(index.toLong()).toString().substring(5),
-                        Modifier.width(51.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    LinearProgressIndicator(
-                        progress = { barFraction },
-                        modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    Text(
-                        dayCount.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (dayCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+    }
+}
+
+@Composable
+private fun DashboardStat(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

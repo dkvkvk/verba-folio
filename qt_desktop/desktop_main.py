@@ -1190,10 +1190,14 @@ class Window(QMainWindow):
         sidebar_body.addWidget(self.selector)
         sidebar_body.addSpacing(8)
         self.navigation = {}
+        today_nav = button("今日日课", lambda: self.go("today"), "Nav")
+        today_nav.setIconSize(QSize(18, 18))
+        self.navigation["today"] = today_nav
+        sidebar_body.addWidget(today_nav)
+        sidebar_body.addSpacing(6)
         for group, entries in (
-            ("研习", (("today", "今日日课"), ("words", "拾词温故"), ("listening", "听音辨微"), ("papers", "真题文库"), ("studio", "写译专项"))),
-            ("省思", (("review", "错题拾遗"), ("study", "学情析微"), ("report", "题库总览"))),
-            ("器用", (("assistant", "AI 研习助教"), ("plugins", "插件中心"), ("settings", "书斋设置"))),
+            ("学习", (("words", "拾词温故"), ("papers", "真题文库"), ("listening", "听音辨微"), ("studio", "写译专项"))),
+            ("复盘", (("review", "错题拾遗"), ("study", "学情析微"), ("report", "题库总览"))),
         ):
             sidebar_body.addWidget(label(group, "NavGroup"))
             for key, title in entries:
@@ -1201,7 +1205,7 @@ class Window(QMainWindow):
                 nav.setIconSize(QSize(18, 18))
                 self.navigation[key] = nav
                 sidebar_body.addWidget(nav)
-            sidebar_body.addSpacing(7)
+            sidebar_body.addSpacing(6)
         self.plugin_nav_box, self.plugin_nav_layout = box("Flat", 0, 4)
         self.plugin_nav_layout.addWidget(label("扩展插件", "NavGroup"))
         self.plugin_nav_items = QVBoxLayout()
@@ -1211,23 +1215,37 @@ class Window(QMainWindow):
         self.plugin_nav_box.setVisible(False)
         self.plugin_nav_keys = []
         sidebar_body.addWidget(self.plugin_nav_box)
+        sidebar_body.addWidget(divider())
+        sidebar_body.addSpacing(4)
+        sidebar_body.addWidget(label("器用", "NavGroup"))
+        for key, title in (("assistant", "AI 研习助教"), ("plugins", "插件中心"), ("settings", "书斋设置")):
+            nav = button(title, lambda name=key: self.go(name), "Nav")
+            nav.setIconSize(QSize(18, 18))
+            self.navigation[key] = nav
+            sidebar_body.addWidget(nav)
         sidebar_body.addStretch(1)
-        side_tools = toolbar(button("命令面板", self.open_commands, "Quiet"), button("快捷键", self.show_shortcuts, "Quiet"))
-        sidebar_body.addLayout(side_tools)
+        sidebar_body.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
+
+        # Workbench native bottom status bar keeps sidebar calm and uncluttered
         self.ambient = AmbientAudio(self)
         self.ambient.changed.connect(self.refresh_ambient)
         self.ambient_button = button("专注白噪音", self.open_ambient, "Quiet")
         self.focus_dialog = None
         self.focus_button = button("番茄专注钟", self.open_focus, "Quiet")
-        sidebar_body.addLayout(toolbar(self.ambient_button, self.focus_button))
-        sidebar_body.addWidget(divider())
-        sidebar_body.addSpacing(5)
         self.status = label("词卡可离线使用", "Muted")
-        sidebar_body.addWidget(self.status)
+        self.status.setWordWrap(False)
         self.cloud_badge = label("", "Muted")
+        self.cloud_badge.setWordWrap(False)
         self.cloud_quick = button("立即同步", lambda: self.show_cloud_sync(quick=True), "Quiet")
-        sidebar_body.addWidget(self.cloud_badge)
-        sidebar_body.addWidget(self.cloud_quick)
+        status_bar = self.statusBar()
+        status_bar.setSizeGripEnabled(False)
+        status_bar.addWidget(self.status)
+        status_bar.addWidget(self.cloud_badge)
+        status_bar.addWidget(self.cloud_quick)
+        status_bar.addPermanentWidget(self.ambient_button)
+        status_bar.addPermanentWidget(self.focus_button)
+        status_bar.addPermanentWidget(button("命令面板", self.open_commands, "Quiet"))
+        status_bar.addPermanentWidget(button("快捷键", self.show_shortcuts, "Quiet"))
         self._cloud_fingerprint = None
         self._cloud_digest = ""
         self.cloud_gate = SyncGate()
@@ -1240,7 +1258,6 @@ class Window(QMainWindow):
         sync_timer.setInterval(1800)
         sync_timer.timeout.connect(self.poll_cloud_sync)
         sync_timer.start()
-        sidebar_body.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
         shell.addWidget(self.sidebar)
         self.stack = PageStack()
         self.stack.currentChanged.connect(lambda _: self.stack.updateGeometry())
@@ -1530,6 +1547,7 @@ class Window(QMainWindow):
     def apply_zen(self):
         active = self.zen and self.current == "words"
         self.sidebar.setVisible(not active)
+        self.statusBar().setVisible(not active)
         self.words.set_zen(active)
 
     def toggle_zen(self):

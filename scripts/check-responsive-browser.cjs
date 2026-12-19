@@ -24,7 +24,7 @@ const highlights = ["Public libraries", "digitizing cities", "civic workshops"].
   note: "复盘这处搭配的语境。",
 }));
 const coreViews = [
-  { name: "today", route: "today", panel: ".metrics-grid" },
+  { name: "today", route: "today", panel: ".today-focus-grid" },
   { name: "reading", route: "workbench", panel: "#passage-area", localScope: ".workbench-grid" },
   { name: "spelling", route: "vocab", click: '[data-vocab-mode="spelling"]', panel: "#vocab-input", localScope: ".vocab-card" },
   { name: "listening", route: "workbench", click: "button:has-text('逐句听写')", panel: ".listening-dictation", localScope: ".listening-panel" },

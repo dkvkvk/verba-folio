@@ -499,77 +499,91 @@
       ["错题与错词", `${questions} 道待攻克错题 · ${errors} 个待攻克错词`, questions ? "重练错题" : errors ? "打开错词本" : "查看错题"],
       ["真题与写译", practice ? "今天已完成练习" : "完成一套真题或一篇写译", "进入案台"],
     ];
+    const activeDraft = [...(state.webRecords.compositions || [])]
+      .filter((row) => !row.completed_at && String(row.draft || "").trim())
+      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
+    const featuredPaper = papers.find((p) => p.paper_key === state.activePaperKey) || papers[0];
+    const enabledPlugins = pluginManager.enabledPlugins();
+    const monthDay = `${today.getMonth() + 1} 月 ${today.getDate()} 日`;
     root.innerHTML = `
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">今日日课</h1>
-          <p class="page-sub">素笺研习 · 网页端与 Windows 桌面端通过 GitHub 私密仓库/Gist 无缝接力。</p>
+      <header class="today-header-minimal">
+        <div class="row space-between today-header-top">
+          <div>
+            <h1 class="page-title">今日日课</h1>
+            <p class="page-sub">${monthDay} · 保持节奏，专注眼前的这一轮学习。</p>
+          </div>
+          <span id="sprint-countdown" class="countdown-pill" role="status">${countdown}</span>
         </div>
-        <div class="row">
-          <button class="btn-secondary" id="go-sync-top">云端同步</button>
-          <button class="btn-primary" id="go-practice-top">进入研习案台</button>
-        </div>
-      </div>
-
-      <section class="card round-launch" data-smart-round aria-label="今日智能一轮"></section>
-      <div class="today-duo">
-        <section class="card sprint-card">
-          <div><h2 class="card-title">考试倒计时</h2><p id="sprint-countdown" class="countdown-callout" role="status">${countdown}</p></div>
+        <div class="today-countdown-strip">
           <div class="row sprint-fields">
-            <label for="sprint-target">目标考试</label>
+            <label for="sprint-target" class="muted">目标考试</label>
             <select id="sprint-target" class="select-control">
               ${Object.entries(tools.EXAMS).map(([id, title]) =>
                 `<option value="${id}" ${target === id ? "selected" : ""}>${title}</option>`).join("")}
             </select>
-            <label for="sprint-date">考试日期</label>
+            <label for="sprint-date" class="muted">考试日期</label>
             ${window.VerbaDateField.markup("sprint-date", examDate, escapeHtml)}
           </div>
+        </div>
+      </header>
+
+      <section class="card round-launch" data-smart-round aria-label="今日智能一轮"></section>
+
+      <div class="today-focus-grid">
+        <section class="card today-continue-card">
+          <div class="row space-between">
+            <h2 class="card-title">继续学习</h2>
+            <button class="btn-quiet" type="button" id="go-papers-all">全部真题 →</button>
+          </div>
+          <div class="today-continue-list">
+            ${activeDraft ? `
+              <div class="today-continue-item">
+                <div>
+                  <span class="plugin-badge">未完成写译草稿</span>
+                  <strong class="today-continue-title">${escapeHtml(activeDraft.paper_key || "写译练习")}</strong>
+                  <div class="muted">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
+                </div>
+                <button class="btn-secondary" type="button" id="resume-draft-btn">继续写译</button>
+              </div>` : ""}
+            ${featuredPaper ? `
+              <div class="today-continue-item">
+                <div>
+                  <span class="plugin-badge">${featuredPaper.paper_key === state.activePaperKey ? "上次研习" : "重点推荐"}</span>
+                  <strong class="today-continue-title">${escapeHtml(featuredPaper.title)}</strong>
+                  <div class="muted">${featuredPaper.count ?? featuredPaper.questions.length + (featuredPaper.tasks?.length || 0)} 道题 · 支持分大题精读与全真模考</div>
+                </div>
+                <button class="btn-secondary open-paper-btn" id="go-practice-top" data-paper="${escapeHtml(featuredPaper.paper_key)}">打开案台</button>
+              </div>` : `<button class="btn-secondary" id="go-practice-top" type="button">进入研习案台</button>`}
+          </div>
+          ${enabledPlugins.length ? `
+            <div class="today-plugins-shelf">
+              <div class="muted today-shelf-label">已挂载扩展</div>
+              <div class="row">
+                ${enabledPlugins.slice(0, 5).map((p) =>
+                  `<button class="btn-quiet" type="button" data-today-plugin="${escapeHtml(p.id)}">${escapeHtml(p.tabTitle || p.name)}</button>`).join("")}
+              </div>
+            </div>` : ""}
         </section>
-        <div class="card daily-goal-card">
-          <h2 class="card-title">今日目标与专注</h2>
-          <label for="daily-goal-progress" class="goal-summary">${goalCaption} ${words} / ${goal} 词 · 连续 ${scores.studyStreak(study, today)} 天</label>
-          <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
-          <p id="today-focus" class="muted">${focusSummary(study)}</p>
-        </div>
-      </div>
-      <section class="card sprint-card">
-        <div class="row space-between">
-          <h2 class="card-title">今日三步日课</h2>
-          <button class="btn-quiet" type="button" data-today-analytics>查看备考准备度</button>
-        </div>
-        <ul class="sprint-list">
-          ${tasks.map(([title, detail, action], i) => `<li class="row space-between" data-step="${i}" data-done="${done[i]}">
-            <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
-              <div><strong>${title}</strong><div class="muted">${detail}</div></div></div>
-            <button class="btn-secondary" data-sprint-action="${i}">${action}</button></li>`).join("")}
-        </ul>
-        ${topTags.length ? `<div class="row sprint-tags" aria-label="按标签复习到期词卡">${topTags.map(([tag, count]) =>
-          `<button class="btn-secondary" type="button" data-due-tag="${escapeHtml(tag)}">${escapeHtml(tag)} · ${count}</button>`).join("")}</div>` : ""}
-      </section>
 
-      <div class="metrics-grid">
-        <div class="metric-card"><div class="metric-value">${s.due}</div><div class="metric-label">待温故词卡</div></div>
-        <div class="metric-card"><div class="metric-value">${s.cards}</div><div class="metric-label">词本总词量</div></div>
-        <div class="metric-card"><div class="metric-value">${s.attempts}</div><div class="metric-label">累计作答题数</div></div>
-        <div class="metric-card"><div class="metric-value">${s.acc}</div><div class="metric-label">正确率</div></div>
-      </div>
-
-      <div class="card">
-        <h2 class="card-title">推荐研习篇目</h2>
-        <div class="paper-rec-list">
-        ${papers
-          .map(
-            (p) => `
-          <div class="row space-between paper-rec-row">
-            <div>
-              <strong>${escapeHtml(p.title)}</strong>
-              <div class="muted">${p.count ?? p.questions.length + (p.tasks?.length || 0)} 道题</div>
-            </div>
-            <button class="btn-primary open-paper-btn" data-paper="${escapeHtml(p.paper_key)}">打开案台</button>
-          </div>`
-          )
-          .join("")}
-        </div>
+        <section class="card today-progress-card">
+          <div class="row space-between">
+            <h2 class="card-title">今日进度</h2>
+            <button class="btn-quiet" type="button" data-today-analytics>学情析微 →</button>
+          </div>
+          <div class="daily-goal-compact">
+            <label for="daily-goal-progress" class="goal-summary">${goalCaption} ${words} / ${goal} 词 · 连续 ${scores.studyStreak(study, today)} 天</label>
+            <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
+            <p id="today-focus" class="muted">${focusSummary(study)}</p>
+          </div>
+          <ul class="sprint-list sprint-list-compact">
+            ${tasks.map(([title, detail, action], i) => `<li class="row space-between" data-step="${i}" data-done="${done[i]}">
+              <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
+                <div><strong>${title}</strong><div class="muted">${detail}</div></div></div>
+              <button class="btn-quiet" data-sprint-action="${i}">${action}</button></li>`).join("")}
+          </ul>
+          ${topTags.length ? `<div class="row sprint-tags" aria-label="按标签复习到期词卡">${topTags.slice(0, 5).map(([tag, count]) =>
+            `<button class="btn-quiet" type="button" data-due-tag="${escapeHtml(tag)}">${escapeHtml(tag)} · ${count}</button>`).join("")}</div>` : ""}
+        </section>
       </div>
     `;
     window.VerbaSmartRound.mount(root.querySelector("[data-smart-round]"), {
@@ -615,11 +629,18 @@
     root.querySelectorAll("[data-due-tag]").forEach((button) => {
       button.onclick = () => openReviewQueue({ tag: button.dataset.dueTag });
     });
-    document.getElementById("go-sync-top").onclick = () => navigate("sync");
-    document.getElementById("go-practice-top").onclick = () => navigate("workbench");
+    const allPapersBtn = root.querySelector("#go-papers-all");
+    if (allPapersBtn) allPapersBtn.onclick = () => navigate("workbench");
+    const draftBtn = root.querySelector("#resume-draft-btn");
+    if (draftBtn) draftBtn.onclick = () => navigate("studio");
+    root.querySelectorAll("[data-today-plugin]").forEach((btn) => {
+      btn.onclick = () => navigate(`plugin:${btn.dataset.todayPlugin}`);
+    });
     root.querySelectorAll(".open-paper-btn").forEach((btn) => {
       btn.onclick = () => openPaperCommand(paperByKey(btn.dataset.paper));
     });
+    const topPractice = root.querySelector("#go-practice-top:not(.open-paper-btn)");
+    if (topPractice) topPractice.onclick = () => navigate("workbench");
   }
 
   function exportBackup() {
@@ -941,6 +962,22 @@
     document.getElementById("menu-toggle").onclick = () => {
       setSidebar(!document.getElementById("sidebar").classList.contains("open"));
     };
+    const COLLAPSE_KEY = "verba_folio_sidebar_collapsed_v1";
+    const collapseBtn = document.getElementById("sidebar-collapse-btn");
+    const expandBtn = document.getElementById("sidebar-expand-btn");
+    const applySidebarCollapsed = (collapsed) => {
+      document.documentElement.toggleAttribute("data-sidebar-collapsed", collapsed);
+      if (collapseBtn) collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+      if (expandBtn) expandBtn.hidden = !collapsed;
+      try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch {}
+    };
+    if (collapseBtn && expandBtn) {
+      let initialCollapsed = false;
+      try { initialCollapsed = localStorage.getItem(COLLAPSE_KEY) === "1"; } catch {}
+      applySidebarCollapsed(initialCollapsed);
+      collapseBtn.onclick = () => applySidebarCollapsed(true);
+      expandBtn.onclick = () => applySidebarCollapsed(false);
+    }
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       navigate("sync");
       const sync = window.VerbaSync;

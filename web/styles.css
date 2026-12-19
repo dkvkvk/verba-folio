@@ -2294,3 +2294,150 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 @media (max-width: 860px) {
   .plugin-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- v4.4 Subtraction Home & Collapsible Study Sidebar ---- */
+.sidebar-collapse-btn {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.sidebar-collapse-btn:hover {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.sidebar-expand-btn {
+  position: sticky;
+  top: 10px;
+  margin: 12px 0 -4px 20px;
+  z-index: 20;
+  width: fit-content;
+}
+.sidebar-expand-btn[hidden] { display: none; }
+@media (min-width: 921px) {
+  html[data-sidebar-collapsed] .sidebar { display: none; }
+}
+@media (max-width: 920px) {
+  .sidebar-collapse-btn, .sidebar-expand-btn { display: none !important; }
+}
+.nav-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 10px 6px 4px;
+}
+.today-header-minimal {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.today-header-top {
+  align-items: flex-start;
+  gap: 12px;
+}
+.countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.today-countdown-strip {
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.today-countdown-strip .sprint-fields {
+  gap: 10px;
+  font-size: 13px;
+}
+.today-countdown-strip .select-control,
+.today-countdown-strip .date-field {
+  font-size: 13px;
+}
+.today-focus-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.today-continue-card,
+.today-progress-card {
+  margin-bottom: 0;
+}
+.today-continue-list {
+  display: grid;
+  gap: 12px;
+}
+.today-continue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.today-continue-item > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.today-continue-item button {
+  flex-shrink: 0;
+}
+.today-continue-title {
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.today-plugins-shelf {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+.today-shelf-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.daily-goal-compact {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.daily-goal-compact label { font-weight: 600; font-size: 13.5px; }
+.daily-goal-compact progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--accent-soft);
+  accent-color: var(--accent);
+}
+.daily-goal-compact progress::-webkit-progress-bar { background: var(--accent-soft); }
+.daily-goal-compact progress::-webkit-progress-value { background: var(--accent); border-radius: 12px; }
+.daily-goal-compact progress::-moz-progress-bar { background: var(--accent); border-radius: 12px; }
+.daily-goal-compact #today-focus { margin: 0; font-size: 12.5px; }
+.sprint-list-compact { margin: 0; }
+.sprint-list-compact li { padding-block: 8px; }
