@@ -1,10 +1,5 @@
 package io.github.dkvkvk.verbafolio.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -82,21 +77,17 @@ internal fun ReviewPage(model: FolioModel) {
                     FilterChip(panel == name, { panel = if (panel == name) "" else name }, { Text(name) })
                 }
             }
-            AnimatedContent(
-                targetState = panel,
-                transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(100)) },
-                label = "review-panel",
-            ) { activePanel ->
-                if (activePanel.isNotEmpty()) {
-                    Column(Modifier.padding(top = 8.dp)) {
-                        if (activePanel == "模考成绩曲线") ScoreHistory(model, archive.obj("web_records"))
-                        if (activePanel == "考前速记册导出") ExamExportPanel(model, archive)
-                        if (activePanel == "智能错题组卷") DrillSetup(model)
-                        if (activePanel == "90 天研习热力图") ActivityCalendar(archive)
-                        if (activePanel == "高频错因分布") {
-                            val counts = remember(archive, mistakes) { MistakeTags.counts(archive, mistakes) }
-                            MistakeStats(counts)
-                        }
+        }
+        if (panel.isNotEmpty()) item(key = "panel-$panel") {
+            Box(Modifier.animateItem()) {
+                when (panel) {
+                    "模考成绩曲线" -> ScoreHistory(model, archive.obj("web_records"))
+                    "考前速记册导出" -> ExamExportPanel(model, archive)
+                    "智能错题组卷" -> DrillSetup(model)
+                    "90 天研习热力图" -> ActivityCalendar(archive)
+                    "高频错因分布" -> {
+                        val counts = remember(archive, mistakes) { MistakeTags.counts(archive, mistakes) }
+                        MistakeStats(counts)
                     }
                 }
             }
