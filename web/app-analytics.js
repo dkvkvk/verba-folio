@@ -72,7 +72,10 @@
             ${days.map((day, i) => `<button data-activity="${i}" data-level="${day.level}"
               aria-label="${detail(day)}" title="${detail(day)}" aria-pressed="${i === 89}">${day.day.slice(5).replace("-", "/")}</button>`).join("")}
           </div>
-          <p aria-live="polite" id="day-summary">${detail(days[89])}</p>
+          <div class="heatmap-footer">
+            <p aria-live="polite" id="day-summary">${detail(days[89])}</p>
+            <div class="heatmap-legend" aria-hidden="true"><span>少</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><span>多</span></div>
+          </div>
         </section>
         <section class="card" aria-labelledby="analytics-focus">
           <h2 class="card-title" id="analytics-focus">专注时长</h2><p>${focusSummary(study)}</p>

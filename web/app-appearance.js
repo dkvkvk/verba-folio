@@ -105,9 +105,9 @@
           <div class="form-grid">
             <label for="set-preset">视觉预设</label>
             <select id="set-preset" class="select-control">
-              <option value="oxford" ${state.preset === "oxford" ? "selected" : ""}>牛津研习 · 纸感靛蓝（方案 A）</option>
-              <option value="modern" ${state.preset === "modern" ? "selected" : ""}>晨曦极简 · 矢车菊蓝（方案 B）</option>
-              <option value="notebook" ${state.preset === "notebook" ? "selected" : ""}>青黛手账 · 鼠尾草绿（方案 C）</option>
+              <option value="oxford" ${state.preset === "oxford" ? "selected" : ""}>瓷白靛蓝 · 清雅研习（方案 A）</option>
+              <option value="modern" ${state.preset === "modern" ? "selected" : ""}>晴空碧青 · 极简通透（方案 B）</option>
+              <option value="notebook" ${state.preset === "notebook" ? "selected" : ""}>温润暖纸 · 松烟黛绿（方案 C）</option>
             </select>
 
             <label for="settings-reading-scale">阅读字号</label>

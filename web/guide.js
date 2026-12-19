@@ -107,151 +107,353 @@
   }
 
   function openWelcomeGuide(ctx) {
+    // Close mobile sidebar drawer if open before spotlighting page targets.
+    const sidebarEl = document.getElementById("sidebar");
+    if (sidebarEl?.classList.contains("open")) {
+      sidebarEl.classList.remove("open");
+      document.getElementById("menu-toggle")?.setAttribute("aria-expanded", "false");
+    }
+    // Ensure Today page is visible so on-page targets (Smart Round, Three-Step tasks) exist.
+    if (ctx && typeof ctx.navigate === "function" && !document.querySelector("[data-smart-round]")) {
+      ctx.navigate("today");
+    }
+
+    const fullCatalog = window.VerbaAssetsConfig?.papers;
+    const isMobile = () => window.innerWidth <= 920;
+    const steps = [
+      {
+        desktopTarget: "#exam-select",
+        mobileTarget: "#menu-toggle",
+        preferSide: "right",
+        mobileSide: "bottom",
+        kicker: "先选目标考试",
+        title: "在这里切换你的考试范围",
+        body: "支持四级、六级与考研英语，选好后全站题库、高频词频与日课会自动聚焦到对应考试。",
+        examPicker: true,
+      },
+      {
+        desktopTarget: "[data-smart-round]",
+        mobileTarget: "[data-smart-round]",
+        preferSide: "bottom",
+        mobileSide: "bottom",
+        kicker: "每日一键开练",
+        title: "选 10 / 15 / 20 分钟，开始「今日智能一轮」",
+        body: "不知道今天先学什么？点这里自动串联「到期词卡 → 高频错题 → 阅读或写译」三步微任务，做完直接出本轮小结。",
+      },
+      {
+        desktopTarget: '.nav-item[data-page="vocab"]',
+        mobileTarget: '[data-step="0"]',
+        preferSide: "right",
+        mobileSide: "top",
+        kicker: "背词与考频",
+        title: "「拾词温故」背词书、刷真题高频词",
+        body: "内置 12 本词书、168 套真题高频词表与 485 条熟词僻义，支持拼写、语境默写、听写与闪卡速刷。",
+        go: { label: "立刻去背词 →", page: "vocab" },
+      },
+      {
+        desktopTarget: '.nav-item[data-page="workbench"]',
+        mobileTarget: "#go-practice-top",
+        preferSide: "right",
+        mobileSide: "bottom",
+        kicker: "核心刷题区",
+        title: "「研习案台」分大题精读 + 全真模考",
+        body: fullCatalog
+          ? "168 套历年真题按大题切换作答，支持全真考场模拟、76 套听力精听与跟读、三色荧光标注，以及交卷后查看 B 站视频讲解。"
+          : "体验真题精读、分大题作答、三色荧光标注与划词收本，交卷后可查看解析与 B 站视频讲解。",
+        go: { label: "打开研习案台 →", page: "workbench" },
+      },
+      {
+        desktopTarget: '.nav-item[data-page="studio"]',
+        mobileTarget: '[data-step="1"]',
+        preferSide: "right",
+        mobileSide: "top",
+        kicker: "写译与复盘",
+        title: "「写译专项」与错因定向提分",
+        body: "491 道历年写作与翻译真题独立计时、高分表达一键插入、五维自评；错题可打错因标签定向组卷，也能在「学情析微」打印考前速记册。",
+        go: { label: "进入写译工坊 →", page: "studio" },
+      },
+      {
+        desktopTarget: '.nav-item[data-page="sync"]',
+        mobileTarget: "#go-sync-top",
+        preferSide: "right",
+        mobileSide: "bottom",
+        kicker: "三端无缝接力",
+        title: "「云端互通」与命令面板（Ctrl+K）",
+        body: "所有记录默认保存在本机；配置同步口令后可与 Windows 桌面版、Android 原生版端到端加密同步，随时可在左下角重看指引。",
+        finalActions: true,
+      },
+    ];
+
     let step = 0;
-    const total = 5;
-    const finishAndClose = (dismiss, targetPage) => {
+    const total = steps.length;
+    const trigger = document.activeElement;
+    const oldLayer = document.getElementById("verba-tour-layer");
+    if (oldLayer) oldLayer.remove();
+
+    const layer = document.createElement("div");
+    layer.id = "verba-tour-layer";
+    layer.className = "tour-layer";
+    layer.innerHTML = `
+      <div class="tour-backdrop" aria-hidden="true"></div>
+      <div class="tour-spotlight" aria-hidden="true" hidden></div>
+      <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="verba-guide-title" tabindex="-1">
+        <div class="tour-arrow" aria-hidden="true"></div>
+        <div class="tour-card-inner"></div>
+      </div>
+    `;
+    document.body.appendChild(layer);
+
+    const spotlight = layer.querySelector(".tour-spotlight");
+    const card = layer.querySelector(".tour-card");
+    const arrow = layer.querySelector(".tour-arrow");
+    const inner = layer.querySelector(".tour-card-inner");
+
+    let rafId = 0;
+    let activeTarget = null;
+
+    const cleanup = (targetPage) => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
+      document.removeEventListener("keydown", onKeyDown);
+      if (activeTarget) activeTarget.classList.remove("tour-target-elevated");
+      layer.remove();
       if (ctx && typeof ctx.markSeen === "function") ctx.markSeen();
-      dismiss();
-      if (targetPage && ctx && typeof ctx.navigate === "function") ctx.navigate(targetPage);
+      if (targetPage && ctx && typeof ctx.navigate === "function") {
+        ctx.navigate(targetPage);
+      } else if (trigger?.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
     };
 
-    const renderStep = () => {
-      const currentExam = ctx && ctx.getExam ? ctx.getExam() : "cet6";
-      const fullCatalog = window.VerbaAssetsConfig?.papers;
-      const pages = [
-        `
-          <h2 class="guide-title">欢迎使用素笺研习（网页版）</h2>
-          <p class="muted">在浏览器里背词、练习四六级和考研${fullCatalog ? "真题" : "样卷"}、使用 AI 助教。学习进度可以与 Windows 桌面版同步。</p>
-          <div class="guide-focus">
-            <strong>先选择你要准备的考试</strong>
-            <p class="muted" style="margin:4px 0 10px;">之后也可以在左侧栏顶部的「考试范围」随时切换。</p>
-            <select id="guide-exam-select" class="select-control" style="min-width:240px;">
-              <option value="cet4" ${currentExam === "cet4" ? "selected" : ""}>大学英语四级</option>
-              <option value="cet6" ${currentExam === "cet6" ? "selected" : ""}>大学英语六级</option>
-              <option value="kaoyan" ${currentExam === "kaoyan" ? "selected" : ""}>考研英语</option>
-            </select>
-          </div>
-        `,
-        `
-          <h2 class="guide-title">网页版与桌面版分工</h2>
-          <p class="muted">${fullCatalog ? "在案台选择年份和试卷即可做题。打开带录音的试卷，点击播放器即可在线精听。"
-            : "当前网页副本提供示例卷。打开案台即可体验做题和逐句听写。"}</p>
-          <div class="guide-grid">
-            ${tipCard("拾词温故", "选择精选词书即可开始练习，载入后可离线复习。", { label: "去背单词 →", page: "vocab" })}
-            ${tipCard("研习案台", fullCatalog ? "选一套试卷，即可做题、看题图、划词和写札记。听力可单套离线缓存。"
-              : "示例卷可作答、划词入本、收藏题目与写随篇札记。", { label: "打开案台 →", page: "workbench" })}
-            ${tipCard("双端接力", "通过云端互通合并网页和 Windows 桌面版的学习进度。", { label: "去云端互通 →", page: "sync" })}
-          </div>
-        `,
-        `
-          <h2 class="guide-title">认识左侧栏</h2>
-          <p class="muted">所有栏目按「研习 → 省思 → 器用」排列，点卡片右上角「前往」可直接进入对应页面；手机端可点左上角「☰ 栏目」展开。</p>
-          <div class="guide-grid">
-            ${tipCard("今日日课", "设置目标考试和日期，按三步日课温故词卡、攻克错题错词和完成实战。", { label: "前往 →", page: "today" })}
-            ${tipCard("拾词温故", "可拼写、语境默写、看词或听音选义，也可用闪卡速刷翻面自评。答对与认识计入每日词汇目标。生词本可筛选标签、批量整理并直接开始专练。形近词对比来自本机生词本与已缓存词书。", { label: "前往 →", page: "vocab" })}
-            ${tipCard("研习案台", "打开听力精听可逐句听写，核对后点漏词或拼错词收词。也可精读、作答或写札记。点击「制作试卷」可粘贴纯文本解析、增删题目并保存或导出标准 JSON。", { label: "前往 →", page: "workbench" })}
-            ${tipCard("错题拾遗", "自动汇总做错或收藏的题目，附带解析方便集中回看。", { label: "前往 →", page: "mistakes" })}
-            ${tipCard("学情析微", "查看备考准备度、每日目标达成日历与 14/30 天专注累计。学习复盘可对比近 7 天或 30 天的进度并导出 Markdown。", { label: "前往 →", page: "analytics" })}
-            ${tipCard("AI 研习助教", "配置 OpenAI 兼容接口后，选用六类学习任务。可从题卡、错题或词卡带上下文提问，按卷切换会话或停止生成。", { label: "前往 →", page: "assistant" })}
-            ${tipCard("沉浸书斋", "在研习案台或拾词温故开启，保留番茄钟和专注音。案台可调三级阅读字号，按 Ctrl+P 可打印带解析与标注的试卷。", { label: "前往案台 →", page: "workbench" })}
-            ${tipCard("云端互通", "选定云端通道后可先预览合并差异，也可在当前设备开启自动静默同步。填写可选同步口令后，云端档案会加密，其他设备需使用相同口令。", { label: "前往 →", page: "sync" })}
-            ${tipCard("书斋设置", "切换牛津 / 晨曦 / 青黛配色方案、深色护眼模式与 4 类字体搭配。", { label: "前往 →", page: "settings" })}
-          </div>
-        `,
-        `
-          <h2 class="guide-title">实用小技巧</h2>
-          <p class="muted">几个能让网页版更好用的快捷操作：</p>
-          <div class="guide-grid">
-            ${tipCard("选词秒查与荧光标注", "在研习案台选中文字。浮层可从本机词本和已缓存词书查词并试听，也可标注黄、绿、蓝三色并写随堂札记。点击已有标注可编辑，原文下方可导出精读笔记。", { label: "前往案台 →", page: "workbench" })}
-            ${tipCard("写作与翻译工坊", "打开含主观题的试卷，切换到「写作 / 翻译」可计时作答、自查、交给 AI 精批并对照参考稿。", { label: "前往案台 →", page: "workbench" })}
-            ${tipCard("命令面板", "按 Ctrl+K（macOS 用 ⌘K）可搜索试卷、栏目、词条与动作。用方向键和回车执行，按 Esc 返回。")}
-            ${tipCard("专注白噪音与番茄钟", "从栏目的专注音和番茄钟入口选好预设，再点击开始。专注自然结束后计入时长，也可按设置淡出环境音。")}
-          </div>
-        `,
-        `
-          <h2 class="guide-title">数据保存与跨端互传</h2>
-          <p class="muted">网页版默认把数据保存在当前浏览器的本地存储（localStorage）中，清除浏览器缓存前请先同步或备份。</p>
-          <div class="guide-grid">
-            ${tipCard("GitHub 云端互通", "通过私密 Gist（零配置）或私有仓库，在桌面版与网页版之间双向合并词卡与练习统计。", { label: "去配置 →", page: "sync" })}
-            ${tipCard("离线 JSON 互传", "不配置 Token 也能导出互通 JSON，或直接导入桌面版导出的备份文件。", { label: "去导出/导入 →", page: "sync" })}
-            ${tipCard("切勿混用无痕模式", "无痕/隐私窗口关闭后浏览器会清空本地数据；在公用电脑登录后请及时清理。")}
-            ${tipCard("再次查看指引", "随时可在左侧栏底部或「书斋设置」重新打开本指引与数据互传教程。", { label: "去书斋设置 →", page: "settings" })}
-          </div>
-          <div class="guide-focus">
-            <strong>准备好了？</strong>
-            <p class="muted" style="margin:4px 0 10px;">点「开始学习」进入今日日课；如果想马上和桌面版连通数据，可先看互传教程。</p>
-            <div class="row">
-              <button type="button" class="btn-secondary" id="guide-open-sync-help">查看数据互传教程</button>
-              <button type="button" class="btn-quiet" id="guide-go-sync">直接去云端互通 →</button>
-            </div>
-          </div>
-        `,
-      ];
+    const resolveTarget = (item) => {
+      const sel = isMobile() ? item.mobileTarget : item.desktopTarget;
+      let el = sel ? document.querySelector(sel) : null;
+      if (!el || !el.getClientRects().length) {
+        const fallbackSel = isMobile() ? item.desktopTarget : item.mobileTarget;
+        el = fallbackSel ? document.querySelector(fallbackSel) : null;
+      }
+      if (el && !el.getClientRects().length) el = null;
+      return el;
+    };
 
-      const dots = Array.from({ length: total }, (_, idx) =>
-        `<span class="guide-dot ${idx === step ? "active" : ""}" aria-hidden="true"></span>`
-      ).join("");
+    const position = () => {
+      const item = steps[step];
+      const target = resolveTarget(item);
+      if (activeTarget && activeTarget !== target) activeTarget.classList.remove("tour-target-elevated");
+      activeTarget = target;
 
-      const dismiss = mountModal(
-        `
-          <div class="modal-header">
-            <span class="guide-kicker">第 ${step + 1} / ${total} 步</span>
-            <button type="button" class="btn-quiet" id="guide-close-x" aria-label="关闭">✕</button>
-          </div>
-          <div class="modal-body">${pages[step]}</div>
-          <div class="modal-footer">
-            <button type="button" class="btn-quiet" id="guide-skip" ${step === total - 1 ? 'style="visibility:hidden;"' : ""}>跳过指引</button>
-            <div class="guide-dots">${dots}</div>
-            <div class="row">
-              <button type="button" class="btn-secondary" id="guide-prev" ${step === 0 ? "disabled" : ""}>上一步</button>
-              <button type="button" class="btn-primary" id="guide-next">${step === total - 1 ? "开始学习" : "下一步"}</button>
-            </div>
-          </div>
-        `,
-        () => {
-          if (ctx && typeof ctx.markSeen === "function") ctx.markSeen();
-        }
-      );
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const gap = 16;
 
-      const examEl = document.getElementById("guide-exam-select");
-      if (examEl && ctx && typeof ctx.setExam === "function") {
-        examEl.onchange = () => ctx.setExam(examEl.value);
+      if (!target) {
+        spotlight.hidden = true;
+        arrow.hidden = true;
+        card.dataset.side = "center";
+        card.style.left = Math.max(margin, (vw - card.offsetWidth) / 2) + "px";
+        card.style.top = Math.max(margin, (vh - card.offsetHeight) / 2) + "px";
+        return;
       }
 
-      document.querySelectorAll(".jump-page").forEach((btn) => {
-        btn.onclick = () => finishAndClose(dismiss, btn.dataset.go);
+      target.classList.add("tour-target-elevated");
+      const rect = target.getBoundingClientRect();
+      const pad = 6;
+      const sx = Math.max(4, rect.left - pad);
+      const sy = Math.max(4, rect.top - pad);
+      const sw = Math.min(vw - sx - 4, rect.width + pad * 2);
+      const sh = Math.min(vh - sy - 4, rect.height + pad * 2);
+
+      spotlight.hidden = false;
+      spotlight.style.left = sx + "px";
+      spotlight.style.top = sy + "px";
+      spotlight.style.width = sw + "px";
+      spotlight.style.height = sh + "px";
+
+      const cw = card.offsetWidth;
+      const ch = card.offsetHeight;
+      const preferred = isMobile() ? item.mobileSide : item.preferSide;
+
+      const fits = {
+        right: sx + sw + gap + cw + margin <= vw,
+        left: sx - gap - cw - margin >= 0,
+        bottom: sy + sh + gap + ch + margin <= vh,
+        top: sy - gap - ch - margin >= 0,
+      };
+      const order = [preferred, "right", "bottom", "top", "left"];
+      const side = order.find((s) => fits[s]) || (sy + sh / 2 < vh / 2 ? "bottom" : "top");
+
+      let left = 0;
+      let top = 0;
+      if (side === "right") {
+        left = sx + sw + gap;
+        top = sy + sh / 2 - ch / 2;
+      } else if (side === "left") {
+        left = sx - gap - cw;
+        top = sy + sh / 2 - ch / 2;
+      } else if (side === "bottom") {
+        left = sx + sw / 2 - cw / 2;
+        top = sy + sh + gap;
+      } else {
+        left = sx + sw / 2 - cw / 2;
+        top = sy - gap - ch;
+      }
+
+      left = Math.max(margin, Math.min(left, vw - cw - margin));
+      top = Math.max(margin, Math.min(top, vh - ch - margin));
+
+      card.dataset.side = side;
+      card.style.left = left + "px";
+      card.style.top = top + "px";
+
+      arrow.hidden = false;
+      arrow.style.left = "";
+      arrow.style.top = "";
+      if (side === "right" || side === "left") {
+        const targetMidY = rect.top + rect.height / 2;
+        const offsetY = Math.max(22, Math.min(ch - 22, targetMidY - top));
+        arrow.style.top = offsetY + "px";
+      } else {
+        const targetMidX = rect.left + rect.width / 2;
+        const offsetX = Math.max(24, Math.min(cw - 24, targetMidX - left));
+        arrow.style.left = offsetX + "px";
+      }
+    };
+
+    const schedulePosition = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(position);
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cleanup();
+      } else if (event.key === "ArrowRight" && document.activeElement?.tagName !== "SELECT") {
+        event.preventDefault();
+        if (step + 1 < total) { step += 1; renderStep(); }
+      } else if (event.key === "ArrowLeft" && document.activeElement?.tagName !== "SELECT") {
+        event.preventDefault();
+        if (step > 0) { step -= 1; renderStep(); }
+      }
+    };
+
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, true);
+    document.addEventListener("keydown", onKeyDown);
+
+    const renderStep = () => {
+      const item = steps[step];
+      const currentExam = ctx && ctx.getExam ? ctx.getExam() : "cet6";
+      const pct = Math.round(((step + 1) / total) * 100);
+      const dots = Array.from({ length: total }, (_, idx) =>
+        `<button type="button" class="guide-dot ${idx === step ? "active" : ""}" data-tour-dot="${idx}" aria-label="跳到第 ${idx + 1} 步"></button>`
+      ).join("");
+
+      const examBlock = item.examPicker ? `
+        <div class="tour-exam-picker">
+          <div class="tour-exam-pills" role="group" aria-label="快速选择考试">
+            ${[["cet4", "大学英语四级"], ["cet6", "大学英语六级"], ["kaoyan", "考研英语"]].map(([id, name]) =>
+              `<button type="button" class="tour-exam-pill ${currentExam === id ? "active" : ""}" data-tour-exam="${id}">${name}</button>`
+            ).join("")}
+          </div>
+          <select id="guide-exam-select" class="select-control" aria-label="考试范围" hidden>
+            <option value="cet4" ${currentExam === "cet4" ? "selected" : ""}>大学英语四级</option>
+            <option value="cet6" ${currentExam === "cet6" ? "selected" : ""}>大学英语六级</option>
+            <option value="kaoyan" ${currentExam === "kaoyan" ? "selected" : ""}>考研英语</option>
+          </select>
+        </div>
+      ` : "";
+
+      const extraAction = item.go ? `
+        <div class="tour-quick-jump">
+          <button type="button" class="guide-inline-link jump-page" data-go="${escapeHtml(item.go.page)}">${escapeHtml(item.go.label)}</button>
+        </div>
+      ` : item.finalActions ? `
+        <div class="row tour-quick-jump">
+          <button type="button" class="btn-secondary" id="guide-open-sync-help">查看数据互传教程</button>
+          <button type="button" class="guide-inline-link" id="guide-go-sync">前往云端互通 →</button>
+        </div>
+      ` : "";
+
+      const dirGlyph = (side) => ({ right: "←", left: "→", bottom: "↑", top: "↓" }[side] || "✦");
+      inner.innerHTML = `
+        <div class="tour-progress"><span style="width:${pct}%"></span></div>
+        <div class="tour-head">
+          <span class="guide-kicker"><span class="tour-dir-badge" data-tour-dir aria-hidden="true">→</span>第 ${step + 1} / ${total} 步 · ${escapeHtml(item.kicker)}</span>
+          <button type="button" class="btn-quiet tour-close" id="guide-close-x" aria-label="关闭">✕</button>
+        </div>
+        <h2 class="guide-title tour-title" id="verba-guide-title">${escapeHtml(item.title)}</h2>
+        <p class="tour-body">${escapeHtml(item.body)}</p>
+        ${examBlock}
+        ${extraAction}
+        <div class="tour-footer">
+          <button type="button" class="btn-quiet" id="guide-skip" ${step === total - 1 ? 'style="visibility:hidden;"' : ""}>跳过指引</button>
+          <div class="guide-dots">${dots}</div>
+          <div class="row tour-nav-btns">
+            <button type="button" class="btn-secondary" id="guide-prev" ${step === 0 ? "disabled" : ""}>上一步</button>
+            <button type="button" class="btn-primary" id="guide-next">${step === total - 1 ? "开始学习" : "下一步 →"}</button>
+          </div>
+        </div>
+      `;
+
+      const target = resolveTarget(item);
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        if (rect.top < 20 || rect.bottom > window.innerHeight - 20) {
+          target.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+      }
+
+      position();
+      const dirBadge = inner.querySelector("[data-tour-dir]");
+      if (dirBadge) dirBadge.textContent = dirGlyph(card.dataset.side);
+
+      inner.querySelectorAll("[data-tour-exam]").forEach((btn) => {
+        btn.onclick = () => {
+          const val = btn.dataset.tourExam;
+          if (ctx && typeof ctx.setExam === "function") ctx.setExam(val);
+          const sel = document.getElementById("guide-exam-select");
+          if (sel) sel.value = val;
+          renderStep();
+        };
       });
 
-      document.getElementById("guide-close-x").onclick = () => finishAndClose(dismiss);
-      document.getElementById("guide-skip").onclick = () => finishAndClose(dismiss);
-      document.getElementById("guide-prev").onclick = () => {
-        if (step > 0) {
-          step -= 1;
+      inner.querySelectorAll("[data-tour-dot]").forEach((dot) => {
+        dot.onclick = () => {
+          step = Number(dot.dataset.tourDot);
           renderStep();
-        }
+        };
+      });
+
+      inner.querySelectorAll(".jump-page").forEach((btn) => {
+        btn.onclick = () => cleanup(btn.dataset.go);
+      });
+
+      inner.querySelector("#guide-close-x").onclick = () => cleanup();
+      inner.querySelector("#guide-skip").onclick = () => cleanup();
+      inner.querySelector("#guide-prev").onclick = () => {
+        if (step > 0) { step -= 1; renderStep(); }
       };
-      document.getElementById("guide-next").onclick = () => {
-        if (step + 1 < total) {
-          step += 1;
-          renderStep();
-        } else {
-          finishAndClose(dismiss);
-        }
+      inner.querySelector("#guide-next").onclick = () => {
+        if (step + 1 < total) { step += 1; renderStep(); }
+        else cleanup();
       };
 
-      const syncHelpBtn = document.getElementById("guide-open-sync-help");
+      const syncHelpBtn = inner.querySelector("#guide-open-sync-help");
       if (syncHelpBtn) {
         syncHelpBtn.onclick = () => {
-          if (ctx && typeof ctx.markSeen === "function") ctx.markSeen();
-          dismiss();
-          document.getElementById("open-guide-btn")?.focus({ preventScroll: true });
+          cleanup();
           openSyncHelp(ctx, "overview");
         };
       }
-      const goSyncBtn = document.getElementById("guide-go-sync");
+      const goSyncBtn = inner.querySelector("#guide-go-sync");
       if (goSyncBtn) {
-        goSyncBtn.onclick = () => finishAndClose(dismiss, "sync");
+        goSyncBtn.onclick = () => cleanup("sync");
       }
+
+      inner.querySelector("#guide-next")?.focus({ preventScroll: true });
     };
 
     renderStep();

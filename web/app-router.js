@@ -5,6 +5,7 @@
   function create({ state, saveState, renderers, clearPageClock, allPapersForExam,
                     leaveVocab, leaveWorkbench, applyZen }) {
     function navigate(page) {
+      const changed = state.page !== page;
       if (state.page === "vocab" && page !== "vocab") leaveVocab();
       if (state.page === "workbench" && page !== "workbench") leaveWorkbench();
       state.page = page;
@@ -14,6 +15,9 @@
       });
       setSidebar(false);
       renderPage();
+      if (changed && typeof window !== "undefined" && window.scrollTo) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
     }
 
     function setExam(exam) {

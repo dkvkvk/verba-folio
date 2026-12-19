@@ -28,6 +28,7 @@
   .workbench-grid,
   .ai-layout,
   .workshop-grid,
+  .today-duo,
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -40,11 +41,12 @@
 }
 
 @media (max-width: 580px) {
-  .mobile-bar { gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
-  .mobile-bar .btn-quiet { padding-inline: 5px; white-space: nowrap; }
+  .mobile-bar { gap: 5px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
+  .mobile-bar .btn-quiet { padding-inline: 7px; min-height: 38px; border-radius: 10px; white-space: nowrap; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  .mobile-bar .mobile-tool { min-width: 38px; padding-inline: 0; }
   .mobile-brand { flex: 1; min-width: 0; font-size: 14px; text-align: center; white-space: nowrap; }
   .mobile-brand-en { display: none; }
-  .mobile-bar [data-theme-toggle] { font-size: 18px; }
+  .mobile-bar [data-theme-toggle] { min-width: 38px; padding-inline: 0; font-size: 17px; }
   .archive-counts { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .page-root, .page-root:has(.vocab-workspace) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   :is(.page-header, .card, .exam-dialog, .quick-dialog) .row > :not(input[type=checkbox],input[type=radio]) {

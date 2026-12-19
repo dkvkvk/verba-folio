@@ -509,18 +509,26 @@
       </div>
 
       <section class="card round-launch" data-smart-round aria-label="今日智能一轮"></section>
-      <section class="card sprint-card">
-        <div><h2 class="card-title">考试倒计时</h2><p id="sprint-countdown" role="status">${countdown}</p></div>
-        <div class="row sprint-fields">
-          <label for="sprint-target">目标考试</label>
-          <select id="sprint-target" class="select-control">
-            ${Object.entries(tools.EXAMS).map(([id, title]) =>
-              `<option value="${id}" ${target === id ? "selected" : ""}>${title}</option>`).join("")}
-          </select>
-          <label for="sprint-date">考试日期</label>
-          ${window.VerbaDateField.markup("sprint-date", examDate, escapeHtml)}
+      <div class="today-duo">
+        <section class="card sprint-card">
+          <div><h2 class="card-title">考试倒计时</h2><p id="sprint-countdown" class="countdown-callout" role="status">${countdown}</p></div>
+          <div class="row sprint-fields">
+            <label for="sprint-target">目标考试</label>
+            <select id="sprint-target" class="select-control">
+              ${Object.entries(tools.EXAMS).map(([id, title]) =>
+                `<option value="${id}" ${target === id ? "selected" : ""}>${title}</option>`).join("")}
+            </select>
+            <label for="sprint-date">考试日期</label>
+            ${window.VerbaDateField.markup("sprint-date", examDate, escapeHtml)}
+          </div>
+        </section>
+        <div class="card daily-goal-card">
+          <h2 class="card-title">今日目标与专注</h2>
+          <label for="daily-goal-progress" class="goal-summary">${goalCaption} ${words} / ${goal} 词 · 连续 ${scores.studyStreak(study, today)} 天</label>
+          <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
+          <p id="today-focus" class="muted">${focusSummary(study)}</p>
         </div>
-      </section>
+      </div>
       <section class="card sprint-card">
         <div class="row space-between">
           <h2 class="card-title">今日三步日课</h2>
@@ -528,18 +536,13 @@
         </div>
         <ul class="sprint-list">
           ${tasks.map(([title, detail, action], i) => `<li class="row space-between" data-step="${i}" data-done="${done[i]}">
-            <div><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
-              <strong>${title}</strong><div class="muted">${detail}</div></div>
+            <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
+              <div><strong>${title}</strong><div class="muted">${detail}</div></div></div>
             <button class="btn-secondary" data-sprint-action="${i}">${action}</button></li>`).join("")}
         </ul>
-        ${topTags.length ? `<div class="row" aria-label="按标签复习到期词卡">${topTags.map(([tag, count]) =>
+        ${topTags.length ? `<div class="row sprint-tags" aria-label="按标签复习到期词卡">${topTags.map(([tag, count]) =>
           `<button class="btn-secondary" type="button" data-due-tag="${escapeHtml(tag)}">${escapeHtml(tag)} · ${count}</button>`).join("")}</div>` : ""}
       </section>
-      <div class="card daily-goal-card">
-        <label for="daily-goal-progress">${goalCaption} ${words} / ${goal} 词 · 连续 ${scores.studyStreak(study, today)} 天</label>
-        <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
-        <p id="today-focus">${focusSummary(study)}</p>
-      </div>
 
       <div class="metrics-grid">
         <div class="metric-card"><div class="metric-value">${s.due}</div><div class="metric-label">待温故词卡</div></div>
@@ -550,10 +553,11 @@
 
       <div class="card">
         <h2 class="card-title">推荐研习篇目</h2>
+        <div class="paper-rec-list">
         ${papers
           .map(
             (p) => `
-          <div class="row space-between" style="padding:10px 0; border-bottom:1px solid var(--border);">
+          <div class="row space-between paper-rec-row">
             <div>
               <strong>${escapeHtml(p.title)}</strong>
               <div class="muted">${p.count ?? p.questions.length + (p.tasks?.length || 0)} 道题</div>
@@ -562,6 +566,7 @@
           </div>`
           )
           .join("")}
+        </div>
       </div>
     `;
     window.VerbaSmartRound.mount(root.querySelector("[data-smart-round]"), {

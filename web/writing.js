@@ -74,11 +74,11 @@
       saveState();
       const custom=rows().filter(r=>r.customPrompt).map(r=>({...r,title:"自拟题目",prompt:r.customPrompt,images:[],reference:""}));
       const all=custom.concat(tasks);
-      host.innerHTML=`<h1>写译工坊</h1><p>${stats(rows())}</p>
+      host.innerHTML=`<div class="page-header"><div><h1 class="page-title">写译工坊</h1><p class="page-sub">${stats(rows())}</p></div></div>
         <section class="card"><div class="ws-bar">${[exams,types,[...new Set(tasks.map(t=>t.year))].sort().reverse(),["未写","草稿","已自评"]].map((v,i)=>`<select aria-label="${["考试","题型","年份","状态"][i]}"><option value="">${["全部考试","全部题型","全部年份","全部状态"][i]}</option>${opts(v)}</select>`).join("")}
         <button id="ws-random">随机抽一题</button><button id="ws-new">自定义题目</button></div>
         <form id="ws-form" hidden><p>按当前考试与题型创建，未选时默认四级写作。</p><textarea required placeholder="输入题目或待翻译原文"></textarea><button>开始练习</button></form></section>
-        <p id="ws-count"></p><div class="ws-list"></div>`;
+        <p id="ws-count" class="muted"></p><div class="ws-list"></div>`;
       let selected;
       function refresh() {
         selected=all.filter(t=>[t.exam,t.type,t.year,status(get(t))].every((v,i)=>!filters[i]||v===filters[i]));
@@ -88,7 +88,7 @@
           : "暂无匹配的题目。试试清除筛选，或创建自定义题目。";
         find("random").disabled=!selected.length;
         const list=host.querySelector(".ws-list");
-        list.innerHTML=selected.map(t=>`<button class="card">${e(t.title)} · ${e(label[t.taskType]||label[t.type])}　${status(get(t))}<small>${e(t.prompt.slice(0,110))}</small></button>`).join("");
+        list.innerHTML=selected.map(t=>`<button class="card"><div class="ws-card-head"><strong>${e(t.title)} · ${e(label[t.taskType]||label[t.type])}</strong><span class="ws-status" data-state="${status(get(t))}">${status(get(t))}</span></div><small>${e(t.prompt.slice(0,220))}</small></button>`).join("");
         [...list.children].forEach((b,i)=>b.onclick=()=>edit(selected[i]));
       }
       host.querySelectorAll("select").forEach((s,i)=>{s.value=filters[i];s.onchange=()=>{filters[i]=s.value;refresh();};});
