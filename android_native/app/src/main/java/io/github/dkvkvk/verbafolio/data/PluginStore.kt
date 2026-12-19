@@ -141,7 +141,11 @@ object PluginSpecs {
             val fileSpecs = mutableListOf<PluginFileSpec>()
             var valid = true
             for (fElem in obj.items("files")) {
-                val fObj = fElem as? JsonObject ?: run { valid = false; break }
+                if (fElem !is JsonObject) {
+                    valid = false
+                    break
+                }
+                val fObj = fElem
                 val path = fObj.str("path")
                 val bytes = fObj.num("bytes").toLong()
                 val sha = fObj.str("sha256").lowercase(Locale.ROOT)
@@ -235,7 +239,13 @@ class PluginStore(
     constructor(context: Context, prefs: SharedPreferences, assets: Assets) : this(
         rootDir = File(context.filesDir, "plugins"),
         prefs = prefs,
-        bundledRegistryProvider = { runCatching { assets.asset("plugins-registry.json") }.getOrNull() },
+        bundledRegistryProvider = {
+            try {
+                assets.asset("plugins-registry.json")
+            } catch (_: Throwable) {
+                null
+            }
+        },
     )
 
     private val cacheFile = File(rootDir, "registry-cache.json")
