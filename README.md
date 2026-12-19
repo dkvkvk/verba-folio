@@ -219,7 +219,7 @@ export default { async fetch(req, env) {
 
 ## 构建与自动化流水线
 
-在已安装 Qt 依赖、JDK 17 和 Android SDK 35 的环境中，从仓库根目录执行 `node scripts/v41-interop.cjs` 和 `node scripts/v42-interop.cjs`，可复核旧版档案、三端明文与加密往返、导入预览和双向合并。脚本使用临时测试数据。
+在已安装 Qt 依赖、JDK 17 和 Android SDK 36 的环境中，从仓库根目录执行 `node scripts/v41-interop.cjs` 和 `node scripts/v42-interop.cjs`，可复核旧版档案、三端明文与加密往返、导入预览和双向合并。脚本使用临时测试数据。
 
 - [Web 预览验收](.github/workflows/web-preview.yml)运行脚本单测与 Playwright 桌面、移动端及离线场景。部署由 [Pages](.github/workflows/pages.yml) 单独执行。
 - [词频索引验收](.github/workflows/exam-freq.yml)用 `scripts/build-web-content.py` 的 `--include-dicts` 准备题库和词典后，运行 `python scripts/build-exam-freq.py` 离线生成索引，核对体积、摘要和仓库文件。

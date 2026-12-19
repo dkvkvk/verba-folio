@@ -1,6 +1,6 @@
 # 素笺研习 · Android 原生版 4.1.0
 
-应用 ID 为 `io.github.dkvkvk.verbafolio`。支持 Android 8.0（API 26）及以上，目标 API 35。界面由 Kotlin、Jetpack Compose、Material 3 和 Material 3 Adaptive 构建。阅读划词使用 Android 原生文本选择控件。
+应用 ID 为 `io.github.dkvkvk.verbafolio`。支持 Android 8.0（API 26）及以上，目标 API 36。界面由 Kotlin、Jetpack Compose、Material 3 和 Material 3 Adaptive 构建。阅读划词使用 Android 原生文本选择控件。
 
 ## 今日智能一轮与档案保护
 
@@ -75,7 +75,7 @@ Gradle 只收集核心词表、轻量真题目录、词书与听力清单、题�
 
 ## 本地构建
 
-使用 JDK 17，在 Android SDK 安装平台 35 和 Build Tools 35.0.0，并设置 `ANDROID_HOME` 或在 `local.properties` 中填写 SDK 路径。从仓库根目录执行以下命令。
+使用 JDK 17，在 Android SDK 安装平台 36 和 Build Tools 35.0.0，并设置 `ANDROID_HOME` 或在 `local.properties` 中填写 SDK 路径。从仓库根目录执行以下命令。
 
 ```bash
 cd android_native

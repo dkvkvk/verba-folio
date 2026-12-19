@@ -420,7 +420,9 @@ class PhoneTest {
         compose.onNodeWithText("A. one", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("交卷").performClick()
-        compose.waitUntil(12000) { model.archive.value.obj("web_records").rows("attempts").size == 2 }
+        compose.waitUntil(12000) {
+            round.submitted && model.archive.value.obj("web_records").rows("attempts").size == 2
+        }
         compose.onNodeWithText("正确答案", substring = true).assertExists()
         compose.onNodeWithTag("video-guide:" + question.uid).assertExists()
     }
