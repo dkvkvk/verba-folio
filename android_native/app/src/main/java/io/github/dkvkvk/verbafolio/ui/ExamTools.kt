@@ -71,6 +71,7 @@ internal fun ExamFrequency(model: FolioModel, snapshot: JsonObject, close: () ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExamExportPanel(model: FolioModel, archive: JsonObject, anki: Boolean = false) {
     val context = LocalContext.current
@@ -133,7 +134,7 @@ internal fun ExamExportPanel(model: FolioModel, archive: JsonObject, anki: Boole
             Checkbox(id in selected,{selected=if (it) selected+id else selected-id})
             Text(title,Modifier.padding(top=12.dp))
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (anki) Button({export("tsv")},enabled=!busy) { Text("分享 TSV") }
             else {
                 Button({export("pdf")},enabled=!busy && selected.isNotEmpty()) { Text("分享 PDF") }

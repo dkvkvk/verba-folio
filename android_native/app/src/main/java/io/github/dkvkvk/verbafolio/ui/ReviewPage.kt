@@ -56,12 +56,12 @@ internal fun ReviewPage(model: FolioModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Heading("温故复习", "待重做 ${mistakes.count { !it.mastered }} 题 · 到期 $due 词")
-            Spacer(Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                Text(Writing.stats(archive.obj("web_records")), modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Spacer(Modifier.height(6.dp))
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                Text(Writing.stats(archive.obj("web_records")), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ model.startWords(DUE) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("到期复习 · $due")
@@ -72,9 +72,18 @@ internal fun ReviewPage(model: FolioModel) {
             }
         }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (name in listOf("智能错题组卷", "90 天研习热力图", "模考成绩曲线", "考前速记册导出", "高频错因分布")) {
-                    FilterChip(panel == name, { panel = if (panel == name) "" else name }, { Text(name) })
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    for (name in listOf("智能错题组卷", "90 天研习热力图")) {
+                        FilterChip(panel == name, { panel = if (panel == name) "" else name }, { Text(name) },
+                            modifier = Modifier.height(34.dp))
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    for (name in listOf("考前速记册导出", "模考成绩曲线", "高频错因分布")) {
+                        FilterChip(panel == name, { panel = if (panel == name) "" else name }, { Text(name) },
+                            modifier = Modifier.height(34.dp))
+                    }
                 }
             }
         }
