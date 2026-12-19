@@ -3,6 +3,12 @@ package io.github.dkvkvk.verbafolio.ui
 import androidx.activity.compose.LocalActivity
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -98,7 +104,23 @@ internal fun folioColors(palette: String, dark: Boolean): ColorScheme {
 @Composable
 private fun FolioTheme(palette: String, dark: Boolean, content: @Composable () -> Unit) {
     val defaults = Typography()
-    MaterialTheme(colorScheme = remember(palette, dark) { folioColors(palette, dark) }, typography = defaults.copy(
+    val target = remember(palette, dark) { folioColors(palette, dark) }
+    val animSpec = tween<Color>(durationMillis = 220)
+    val bg by animateColorAsState(target.background, animSpec, label = "theme-bg")
+    val surface by animateColorAsState(target.surface, animSpec, label = "theme-surface")
+    val primary by animateColorAsState(target.primary, animSpec, label = "theme-primary")
+    val secondaryContainer by animateColorAsState(target.secondaryContainer, animSpec, label = "theme-container")
+    val animated = target.copy(
+        background = bg,
+        surface = surface,
+        surfaceContainer = surface,
+        surfaceContainerLow = surface,
+        primary = primary,
+        secondary = primary,
+        secondaryContainer = secondaryContainer,
+        primaryContainer = secondaryContainer,
+    )
+    MaterialTheme(colorScheme = animated, typography = defaults.copy(
         headlineMedium = defaults.headlineMedium.copy(fontFamily = FontFamily.Serif),
         titleLarge = defaults.titleLarge.copy(fontFamily = FontFamily.Serif)), content = content)
 }
@@ -141,13 +163,17 @@ fun FolioApp(model: FolioModel) {
         if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
         else if (session != null) ExamRoom(model,session)
         else if (round != null) RoundScreen(model, checkNotNull(round))
-        else savedPages.SaveableStateProvider(page.name) { when (page) {
-            Destination.Today -> Dashboard(model, expanded)
-            Destination.Workbench -> Workbench(model, expanded)
-            Destination.Words -> WordsPage(model)
-            Destination.Review -> ReviewPage(model)
-            Destination.Settings -> SettingsPage(model)
-        } }
+        else Crossfade(targetState = page, animationSpec = tween(180), label = "page-tab") { targetPage ->
+            savedPages.SaveableStateProvider(targetPage.name) {
+                when (targetPage) {
+                    Destination.Today -> Dashboard(model, expanded)
+                    Destination.Workbench -> Workbench(model, expanded)
+                    Destination.Words -> WordsPage(model)
+                    Destination.Review -> ReviewPage(model)
+                    Destination.Settings -> SettingsPage(model)
+                }
+            }
+        }
     }
     FolioTheme(palette, dark) {
         CompositionLocalProvider(LocalTourAnchors provides tourAnchors) {
@@ -258,9 +284,14 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val targetCard: @Composable (Modifier) -> Unit = { modifier ->
         StudyCard(modifier) {
             Text("今日目标", style = MaterialTheme.typography.titleLarge)
+            val goalFraction by animateFloatAsState(
+                targetValue = (learned.toFloat() / goal).coerceIn(0f, 1f),
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "daily-goal-ring",
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
                 CircularProgressIndicator(
-                    progress = { (learned.toFloat() / goal).coerceIn(0f, 1f) },
+                    progress = { goalFraction },
                     modifier = Modifier.size(56.dp),
                     strokeWidth = 5.dp,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -301,7 +332,13 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 val end = today.plusDays(day + 1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
                 cards.count { card -> card.num("due") < end && (day == 0L || card.num("due") >= start) }
             }
+            val maxLoad = (loads.maxOrNull() ?: 1).coerceAtLeast(1)
             loads.forEachIndexed { index, dayCount ->
+                val barFraction by animateFloatAsState(
+                    targetValue = dayCount.toFloat() / maxLoad,
+                    animationSpec = spring(stiffness = Spring.StiffnessLow),
+                    label = "load-bar-$index",
+                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         if (index == 0) "今天" else today.plusDays(index.toLong()).toString().substring(5),
@@ -310,7 +347,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                         color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     LinearProgressIndicator(
-                        progress = { dayCount.toFloat() / (loads.maxOrNull() ?: 1).coerceAtLeast(1) },
+                        progress = { barFraction },
                         modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )

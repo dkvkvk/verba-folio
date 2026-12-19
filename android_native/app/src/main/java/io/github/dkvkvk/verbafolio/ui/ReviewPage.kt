@@ -1,10 +1,16 @@
 package io.github.dkvkvk.verbafolio.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dkvkvk.verbafolio.domain.*
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReviewPage(model: FolioModel) {
     val archive by model.archive.collectAsStateWithLifecycle()
@@ -53,9 +60,13 @@ internal fun ReviewPage(model: FolioModel) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text(Writing.stats(archive.obj("web_records")))
             Heading("温故复习", "待重做 ${mistakes.count { !it.mastered }} 题 · 到期 $due 词")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                Text(Writing.stats(archive.obj("web_records")), modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ model.startWords(DUE) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("到期复习 · $due")
@@ -66,23 +77,22 @@ internal fun ReviewPage(model: FolioModel) {
             }
         }
         item {
-            Row {
-                for (name in listOf("智能错题组卷", "90 天研习热力图")) {
-                    TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (name in listOf("智能错题组卷", "90 天研习热力图", "模考成绩曲线", "考前速记册导出", "高频错因分布")) {
+                    FilterChip(panel == name, { panel = if (panel == name) "" else name }, { Text(name) })
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                for (name in listOf("模考成绩曲线", "考前速记册导出", "高频错因分布")) {
-                    TextButton({ panel = if (panel == name) "" else name }) { Text(name) }
+            AnimatedVisibility(visible = panel.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column(Modifier.padding(top = 8.dp)) {
+                    if (panel == "模考成绩曲线") ScoreHistory(model, archive.obj("web_records"))
+                    if (panel == "考前速记册导出") ExamExportPanel(model, archive)
+                    if (panel == "智能错题组卷") DrillSetup(model)
+                    if (panel == "90 天研习热力图") ActivityCalendar(archive)
+                    if (panel == "高频错因分布") {
+                        val counts = remember(archive, mistakes) { MistakeTags.counts(archive, mistakes) }
+                        MistakeStats(counts)
+                    }
                 }
-            }
-            if (panel == "模考成绩曲线") ScoreHistory(model,archive.obj("web_records"))
-            if (panel == "考前速记册导出") ExamExportPanel(model,archive)
-            if (panel == "智能错题组卷") DrillSetup(model)
-            if (panel == "90 天研习热力图") ActivityCalendar(archive)
-            if (panel == "高频错因分布") {
-                val counts = remember(archive, mistakes) { MistakeTags.counts(archive, mistakes) }
-                MistakeStats(counts)
             }
         }
         item {
@@ -127,22 +137,34 @@ internal fun ReviewPage(model: FolioModel) {
             val row = item.record
             val paper = model.repository.header(item.key)
             StudyCard {
-                Text(paper?.title ?: row.str("title").ifEmpty { "历史试卷" }, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(paper?.title ?: row.str("title").ifEmpty { "历史试卷" }, Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (type == "错题" && item.errors > 0) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                            Text("错 ${item.errors} 次", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
                 if (type == "摘抄") {
-                    Text(row.str("text"), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                        Text(row.str("text"), modifier = Modifier.padding(10.dp), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
                     if (row.str("note").isNotBlank()) Text(row.str("note"), color = MaterialTheme.colorScheme.primary)
                     TextButton({ model.openWrong(row, highlight = true) }) { Text("回到原文") }
                 } else {
-                    Text(item.label + (if (item.number.isEmpty()) "" else " · 第 ${item.number} 题") +
-                        if (item.errors > 0) " · 错 ${item.errors} 次" else "", style = MaterialTheme.typography.titleMedium)
-                    if (row.str("stem").isNotBlank()) Text(row.str("stem"), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(item.label + (if (item.number.isEmpty()) "" else " · 第 ${item.number} 题"),
+                        style = MaterialTheme.typography.titleMedium)
+                    if (row.str("stem").isNotBlank()) Text(row.str("stem"), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (type == "错题") VideoGuide(model, VideoTarget(item.key, paper?.title ?: item.key,
                         row.str("section_id").ifBlank { item.section }, item.label, item.uid, item.number))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (type == "错题") {
                             Button({ model.openWrong(row, redo = true) }) { Text("重做") }
-                            TextButton({ model.resolveWrong(item.uid, !item.mastered) }) {
+                            OutlinedButton({ model.resolveWrong(item.uid, !item.mastered) }) {
                                 Text(if (item.mastered) "移回错题" else "已掌握")
                             }
                         }

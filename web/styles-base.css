@@ -14,6 +14,40 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  transition: background-color 0.22s ease, color 0.18s ease;
+}
+
+@keyframes page-enter {
+  from {
+    transform: translateY(6px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+#page-root.page-enter {
+  animation: page-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes modal-pop {
+  from {
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-card {
+  animation: modal-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html, body, .card, .metric-card, .nav-item, .btn-primary, .btn-secondary, .btn-quiet, .option-btn, .tour-spotlight, .tour-card {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 * {
@@ -28,7 +62,7 @@ body {
   padding: 18px 20px;
   box-shadow: var(--shadow);
   margin-bottom: 16px;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 0.22s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.16s ease;
 }
 
 .card-title {
@@ -109,7 +143,13 @@ body {
   border-radius: var(--radius-sm);
   cursor: pointer;
   border: 1px solid var(--border);
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-quiet:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .btn-primary {

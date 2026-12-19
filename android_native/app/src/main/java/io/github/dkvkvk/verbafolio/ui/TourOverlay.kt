@@ -1,6 +1,16 @@
 package io.github.dkvkvk.verbafolio.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -171,6 +181,12 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
     val cardPos = placement.first
     val arrowSide = placement.second
     val arrowTip = placement.third
+    val glideSpec = spring<Offset>(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+    val rectSpec = spring<Rect>(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+    val animatedCardPos by animateOffsetAsState(cardPos, glideSpec, label = "tour-card-pos")
+    val animatedArrowTip by animateOffsetAsState(arrowTip, glideSpec, label = "tour-arrow-tip")
+    val animatedSpot by animateRectAsState(spotRect ?: Rect.Zero, rectSpec, label = "tour-spot")
+    val animatedProgress by animateFloatAsState((stepIndex + 1f) / TourSteps.size, tween(220), label = "tour-progress")
     val primaryColor = MaterialTheme.colorScheme.primary
     val surfaceColor = MaterialTheme.colorScheme.surface
     val scrimColor = if (dark) Color(0xCC040812) else Color(0xB00B1120)
@@ -200,10 +216,10 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
         ) {
             drawRect(scrimColor)
 
-            if (spotRect != null) {
+            if (spotRect != null && animatedSpot.width > 4f && animatedSpot.height > 4f) {
                 val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-                val topLeft = Offset(spotRect.left, spotRect.top)
-                val size = Size(spotRect.width, spotRect.height)
+                val topLeft = Offset(animatedSpot.left, animatedSpot.top)
+                val size = Size(animatedSpot.width, animatedSpot.height)
                 drawRoundRect(
                     color = Color.Transparent,
                     topLeft = topLeft,
@@ -213,8 +229,8 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
                 )
                 drawRoundRect(
                     color = primaryColor.copy(alpha = 0.28f),
-                    topLeft = Offset(spotRect.left - 2.dp.toPx(), spotRect.top - 2.dp.toPx()),
-                    size = Size(spotRect.width + 4.dp.toPx(), spotRect.height + 4.dp.toPx()),
+                    topLeft = Offset(animatedSpot.left - 2.dp.toPx(), animatedSpot.top - 2.dp.toPx()),
+                    size = Size(animatedSpot.width + 4.dp.toPx(), animatedSpot.height + 4.dp.toPx()),
                     cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
                     style = Stroke(width = 7.dp.toPx()),
                 )
@@ -233,34 +249,34 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
                 val outline = Path()
                 when (arrowSide) {
                     ArrowSide.Top -> {
-                        val baseY = cardPos.y + 1.5f
-                        path.moveTo(arrowTip.x, arrowTip.y)
-                        path.lineTo(arrowTip.x - arrowHalfPx, baseY)
-                        path.lineTo(arrowTip.x + arrowHalfPx, baseY)
+                        val baseY = animatedCardPos.y + 1.5f
+                        path.moveTo(animatedArrowTip.x, animatedArrowTip.y)
+                        path.lineTo(animatedArrowTip.x - arrowHalfPx, baseY)
+                        path.lineTo(animatedArrowTip.x + arrowHalfPx, baseY)
                         path.close()
-                        outline.moveTo(arrowTip.x - arrowHalfPx, baseY)
-                        outline.lineTo(arrowTip.x, arrowTip.y)
-                        outline.lineTo(arrowTip.x + arrowHalfPx, baseY)
+                        outline.moveTo(animatedArrowTip.x - arrowHalfPx, baseY)
+                        outline.lineTo(animatedArrowTip.x, animatedArrowTip.y)
+                        outline.lineTo(animatedArrowTip.x + arrowHalfPx, baseY)
                     }
                     ArrowSide.Bottom -> {
-                        val baseY = cardPos.y + cardSize.height - 1.5f
-                        path.moveTo(arrowTip.x, arrowTip.y)
-                        path.lineTo(arrowTip.x - arrowHalfPx, baseY)
-                        path.lineTo(arrowTip.x + arrowHalfPx, baseY)
+                        val baseY = animatedCardPos.y + cardSize.height - 1.5f
+                        path.moveTo(animatedArrowTip.x, animatedArrowTip.y)
+                        path.lineTo(animatedArrowTip.x - arrowHalfPx, baseY)
+                        path.lineTo(animatedArrowTip.x + arrowHalfPx, baseY)
                         path.close()
-                        outline.moveTo(arrowTip.x - arrowHalfPx, baseY)
-                        outline.lineTo(arrowTip.x, arrowTip.y)
-                        outline.lineTo(arrowTip.x + arrowHalfPx, baseY)
+                        outline.moveTo(animatedArrowTip.x - arrowHalfPx, baseY)
+                        outline.lineTo(animatedArrowTip.x, animatedArrowTip.y)
+                        outline.lineTo(animatedArrowTip.x + arrowHalfPx, baseY)
                     }
                     ArrowSide.Left -> {
-                        val baseX = cardPos.x + 1.5f
-                        path.moveTo(arrowTip.x, arrowTip.y)
-                        path.lineTo(baseX, arrowTip.y - arrowHalfPx)
-                        path.lineTo(baseX, arrowTip.y + arrowHalfPx)
+                        val baseX = animatedCardPos.x + 1.5f
+                        path.moveTo(animatedArrowTip.x, animatedArrowTip.y)
+                        path.lineTo(baseX, animatedArrowTip.y - arrowHalfPx)
+                        path.lineTo(baseX, animatedArrowTip.y + arrowHalfPx)
                         path.close()
-                        outline.moveTo(baseX, arrowTip.y - arrowHalfPx)
-                        outline.lineTo(arrowTip.x, arrowTip.y)
-                        outline.lineTo(baseX, arrowTip.y + arrowHalfPx)
+                        outline.moveTo(baseX, animatedArrowTip.y - arrowHalfPx)
+                        outline.lineTo(animatedArrowTip.x, animatedArrowTip.y)
+                        outline.lineTo(baseX, animatedArrowTip.y + arrowHalfPx)
                     }
                     ArrowSide.None -> Unit
                 }
@@ -271,7 +287,7 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
 
         Surface(
             modifier = Modifier
-                .offset { IntOffset(cardPos.x.roundToInt(), cardPos.y.roundToInt()) }
+                .offset { IntOffset(animatedCardPos.x.roundToInt(), animatedCardPos.y.roundToInt()) }
                 .widthIn(min = 280.dp, max = 380.dp)
                 .fillMaxWidth(0.9f)
                 .onSizeChanged { cardSize = it }
@@ -319,19 +335,26 @@ internal fun TourOverlay(model: FolioModel, anchors: SnapshotStateMap<String, Re
                 }
 
                 LinearProgressIndicator(
-                    progress = { (stepIndex + 1f) / TourSteps.size },
+                    progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Text(step.title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    step.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                if (step.showExamPicker) {
-                    ExamPicker(exam, model::selectExam)
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                    label = "tour-body",
+                ) { currentStep ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(currentStep.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            currentStep.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (currentStep.showExamPicker) {
+                            ExamPicker(exam, model::selectExam)
+                        }
+                    }
                 }
 
                 Row(

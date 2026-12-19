@@ -14,7 +14,7 @@
         btn.classList.toggle("active", btn.dataset.page === page);
       });
       setSidebar(false);
-      renderPage();
+      renderPage(changed);
       if (changed && typeof window !== "undefined" && window.scrollTo) {
         window.scrollTo({ top: 0, behavior: "instant" });
       }
@@ -52,13 +52,18 @@
       if (window.VerbaGuide) window.VerbaGuide.openSyncHelp(guideContext(), topic);
     }
 
-    function renderPage() {
+    function renderPage(animate = false) {
       if (document.body?.hasAttribute?.("data-in-exam")) return;
       window.Writing?.stop();
       clearPageClock();
       const root = document.getElementById("page-root");
       root.onpointerup = root.ondblclick = root.onkeydown = root.scanSelection = null;
       (renderers[state.page] || renderers.today)(root);
+      if (animate && root.classList) {
+        root.classList.remove("page-enter");
+        void root.offsetWidth;
+        root.classList.add("page-enter");
+      }
       applyZen();
     }
 

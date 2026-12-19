@@ -1,6 +1,6 @@
 """Interactive spotlight & directional-arrow welcome guide for 素笺研习 · Verba Folio."""
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, QTimer, QVariantAnimation, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QApplication,
@@ -50,8 +50,13 @@ class WelcomeGuide(QDialog):
         self.window = window
         self.next_action = None
         self._spotlight_rect = None
+        self._display_spot = None
         self._arrow_side = None
         self._arrow_tip = None
+        self._pulse_phase = 0
+        self._glide_anim = None
+        self._pulse_timer = QTimer(self, interval=40)
+        self._pulse_timer.timeout.connect(self._tick_pulse)
         self._step_defs = (
             dict(
                 title="第一步 · 先选你的目标考试",
@@ -308,6 +313,21 @@ class WelcomeGuide(QDialog):
         if current is not None:
             self.pages.setFixedHeight(current.sizeHint().height())
 
+    def _tick_pulse(self):
+        self._pulse_phase = (self._pulse_phase + 1) % 50
+        self.update()
+
+    def _compute_arrow_tip(self, card_x, card_y, cw, ch, spot_rect):
+        if not self._arrow_side or spot_rect is None:
+            return None
+        cx = spot_rect.center().x()
+        cy = spot_rect.center().y()
+        if self._arrow_side == "left":
+            return QPointF(card_x - _ARROW_SIZE, max(card_y + 28, min(card_y + ch - 28, cy)))
+        if self._arrow_side == "bottom":
+            return QPointF(max(card_x + 32, min(card_x + cw - 32, cx)), card_y + ch + _ARROW_SIZE)
+        return QPointF(max(card_x + 32, min(card_x + cw - 32, cx)), card_y - _ARROW_SIZE)
+
     def _layout_card_and_arrow(self, placement):
         self._sync_overlay_geometry()
         self._fit_stack_to_current()
@@ -320,14 +340,17 @@ class WelcomeGuide(QDialog):
 
         win_w, win_h = self.width(), self.height()
         spot = self._spotlight_rect
+        prev_spot = self._display_spot
+        prev_pos = self.card.pos()
 
         if spot is None:
             self._arrow_side = None
             self._arrow_tip = None
+            self._display_spot = None
             self.dir_badge.setText("✦ 导览")
             x = max(_EDGE_MARGIN, (win_w - cw) // 2)
             y = max(_EDGE_MARGIN, (win_h - ch) // 2)
-            self.card.move(x, y)
+            self.card.move(int(x), int(y))
             return
 
         padded = spot.adjusted(-_SPOT_PAD, -_SPOT_PAD, _SPOT_PAD, _SPOT_PAD)
@@ -346,26 +369,62 @@ class WelcomeGuide(QDialog):
         if chosen == "right":
             x = min(win_w - cw - _EDGE_MARGIN, padded.right() + _CARD_GAP)
             y = max(_EDGE_MARGIN, min(win_h - ch - _EDGE_MARGIN, cy - ch // 2))
-            tip_y = max(y + 28, min(y + ch - 28, cy))
             self._arrow_side = "left"
-            self._arrow_tip = QPointF(x - _ARROW_SIZE, tip_y)
             self.dir_badge.setText("← 指向左侧")
         elif chosen == "top":
             x = max(_EDGE_MARGIN, min(win_w - cw - _EDGE_MARGIN, cx - cw // 2))
             y = max(_EDGE_MARGIN, padded.top() - _CARD_GAP - ch)
-            tip_x = max(x + 32, min(x + cw - 32, cx))
             self._arrow_side = "bottom"
-            self._arrow_tip = QPointF(tip_x, y + ch + _ARROW_SIZE)
             self.dir_badge.setText("↓ 指向下方")
         else:
             x = max(_EDGE_MARGIN, min(win_w - cw - _EDGE_MARGIN, cx - cw // 2))
             y = min(win_h - ch - _EDGE_MARGIN, padded.bottom() + _CARD_GAP)
-            tip_x = max(x + 32, min(x + cw - 32, cx))
             self._arrow_side = "top"
-            self._arrow_tip = QPointF(tip_x, y - _ARROW_SIZE)
             self.dir_badge.setText("↑ 指向上方")
 
-        self.card.move(int(x), int(y))
+        target_pos = QPoint(int(x), int(y))
+        target_spot = QRectF(padded)
+        if self._glide_anim is not None:
+            self._glide_anim.stop()
+            self._glide_anim = None
+
+        app = QApplication.instance()
+        animate = (
+            self.isVisible()
+            and prev_spot is not None
+            and app is not None
+            and app.platformName() != "offscreen"
+        )
+        if animate:
+            start_spot = QRectF(prev_spot)
+            start_pos = QPoint(prev_pos)
+            anim = QVariantAnimation(self)
+            anim.setDuration(220)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+            def on_step(t):
+                lerp_rect = QRectF(
+                    start_spot.left() + (target_spot.left() - start_spot.left()) * t,
+                    start_spot.top() + (target_spot.top() - start_spot.top()) * t,
+                    start_spot.width() + (target_spot.width() - start_spot.width()) * t,
+                    start_spot.height() + (target_spot.height() - start_spot.height()) * t,
+                )
+                px = round(start_pos.x() + (target_pos.x() - start_pos.x()) * t)
+                py = round(start_pos.y() + (target_pos.y() - start_pos.y()) * t)
+                self._display_spot = lerp_rect
+                self.card.move(px, py)
+                self._arrow_tip = self._compute_arrow_tip(px, py, cw, ch, lerp_rect)
+                self.update()
+
+            anim.valueChanged.connect(on_step)
+            self._glide_anim = anim
+            anim.start()
+        else:
+            self._display_spot = target_spot
+            self.card.move(target_pos)
+            self._arrow_tip = self._compute_arrow_tip(target_pos.x(), target_pos.y(), cw, ch, target_spot)
 
     # ----- painting & events -----------------------------------------------------------------------------------
     def paintEvent(self, event):
@@ -382,15 +441,20 @@ class WelcomeGuide(QDialog):
         full = QPainterPath()
         full.addRect(QRectF(self.rect()))
 
-        if self._spotlight_rect is not None:
-            cut = QRectF(self._spotlight_rect.adjusted(-_SPOT_PAD, -_SPOT_PAD, _SPOT_PAD, _SPOT_PAD))
+        active_spot = self._display_spot or (
+            QRectF(self._spotlight_rect.adjusted(-_SPOT_PAD, -_SPOT_PAD, _SPOT_PAD, _SPOT_PAD))
+            if self._spotlight_rect is not None else None
+        )
+        if active_spot is not None:
+            cut = active_spot
             hole = QPainterPath()
             hole.addRoundedRect(cut, 14, 14)
             painter.fillPath(full.subtracted(hole), scrim)
 
+            wave = abs(self._pulse_phase - 25) / 25.0
             halo = QColor(accent)
-            halo.setAlpha(72)
-            painter.setPen(QPen(halo, 7))
+            halo.setAlpha(int(48 + 44 * wave))
+            painter.setPen(QPen(halo, 6.5 + 2.5 * wave))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(cut.adjusted(-1, -1, 1, 1), 15, 15)
 
@@ -426,6 +490,15 @@ class WelcomeGuide(QDialog):
     def showEvent(self, event):
         super().showEvent(event)
         self._refresh_spotlight()
+        app = QApplication.instance()
+        if app is not None and app.platformName() != "offscreen":
+            self._pulse_timer.start()
+
+    def hideEvent(self, event):
+        self._pulse_timer.stop()
+        if self._glide_anim is not None:
+            self._glide_anim.stop()
+        super().hideEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:

@@ -2,8 +2,10 @@ package io.github.dkvkvk.verbafolio.ui
 
 import androidx.core.content.edit
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -11,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,10 +65,14 @@ internal fun ListeningPanel(model: FolioModel, paper: Paper) {
                     })
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f)) {
+                    Text(status, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (track != null) TextButton(model::cacheAudio, enabled = cached == null && job?.active != true,
-                    contentPadding = PaddingValues(horizontal = 5.dp)) { Text(cacheTitle) }
-                if (!full) TextButton({ expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("精听") }
+                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text(cacheTitle) }
+                if (!full) FilledTonalButton({ expanded = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("精听") }
             }
             if (track != null && (full || state.ready)) {
                 var seek by remember { mutableStateOf<Float?>(null) }
@@ -79,8 +86,10 @@ internal fun ListeningPanel(model: FolioModel, paper: Paper) {
         }
     }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) { controls(false) }
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surface) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { controls(false) }
     }
     if (!expanded) return
     ModalBottomSheet(
@@ -94,22 +103,29 @@ internal fun ListeningPanel(model: FolioModel, paper: Paper) {
             .padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             controls(true)
             if (track != null) {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (speed in listOf(.75f, 1f, 1.25f, 1.5f)) {
-                        FilterChip(state.speed == speed, { model.player.speed(speed) }, { Text("$speed×") })
+                StudyCard {
+                    Text("倍速与 A–B 精听复读", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (speed in listOf(.75f, 1f, 1.25f, 1.5f)) {
+                            FilterChip(state.speed == speed, { model.player.speed(speed) }, { Text("$speed×") })
+                        }
                     }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton({ model.player.seek(state.position - 3000) }, enabled = state.ready) { Text("−3 秒") }
-                    TextButton({ model.player.seek(state.position + 3000) }, enabled = state.ready) { Text("+3 秒") }
-                    TextButton({ model.player.repeat(state.position, -1) }, enabled = state.ready) {
-                        Text(if (state.a < 0) "设 A" else "A " + timer(state.a))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton({ model.player.seek(state.position - 3000) }, enabled = state.ready,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { Text("−3 秒") }
+                        OutlinedButton({ model.player.seek(state.position + 3000) }, enabled = state.ready,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { Text("+3 秒") }
+                        FilledTonalButton({ model.player.repeat(state.position, -1) }, enabled = state.ready,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(if (state.a < 0) "设 A" else "A " + timer(state.a))
+                        }
+                        FilledTonalButton({ model.player.repeat(state.a, state.position) },
+                            enabled = state.ready && state.a >= 0 && state.position >= state.a + 300,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(if (state.b < 0) "设 B" else "B " + timer(state.b))
+                        }
+                        if (state.a >= 0) TextButton({ model.player.repeat(-1, -1) }) { Text("清除复读") }
                     }
-                    TextButton({ model.player.repeat(state.a, state.position) },
-                        enabled = state.ready && state.a >= 0 && state.position >= state.a + 300) {
-                        Text(if (state.b < 0) "设 B" else "B " + timer(state.b))
-                    }
-                    if (state.a >= 0) TextButton({ model.player.repeat(-1, -1) }) { Text("清除复读") }
                 }
                 key(track?.filename, cached) { Shadowing(model.player) }
                 if (job?.state == WorkInfo.State.FAILED && cached == null)
@@ -181,14 +197,18 @@ private fun Dictation(model: FolioModel, paper: Paper) {
         TextButton({ checked = !checked }) { Text(if (checked) "收起原句" else if (input.isBlank()) "查看原句" else "核对听写") }
         if (checked) {
             val diff = remember(input) { Listening.dictation(lines[line], input) }
-            Text(lines[line])
-            if (input.isNotBlank()) {
-                Text("匹配度 ${diff.percent}%", color = MaterialTheme.colorScheme.primary)
-                if (diff.missed.isNotEmpty()) {
-                    Text("漏写与错写 · 点词收录", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        diff.missed.forEach { word ->
-                            AssistChip({ model.collect(word, lines[line]) }, { Text("+ $word") })
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(lines[line], style = MaterialTheme.typography.bodyMedium)
+                    if (input.isNotBlank()) {
+                        Text("匹配度 ${diff.percent}%", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        if (diff.missed.isNotEmpty()) {
+                            Text("漏写与错写 · 点词收录", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                diff.missed.forEach { word ->
+                                    AssistChip({ model.collect(word, lines[line]) }, { Text("+ $word") })
+                                }
+                            }
                         }
                     }
                 }

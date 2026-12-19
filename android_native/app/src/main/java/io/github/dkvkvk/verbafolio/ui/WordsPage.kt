@@ -3,6 +3,15 @@ package io.github.dkvkvk.verbafolio.ui
 import androidx.core.content.edit
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
@@ -189,8 +199,13 @@ internal fun WordsPage(model: FolioModel) {
                     Button({ resume() }) { Text("继续背词") }
                 }
                 else -> {
+                    val progressFraction by animateFloatAsState(
+                        targetValue = (current + 1f) / pool.size,
+                        animationSpec = tween(220),
+                        label = "word-progress",
+                    )
                     LinearProgressIndicator(
-                        progress = { (current + 1f) / pool.size },
+                        progress = { progressFraction },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
@@ -277,16 +292,34 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
         result = ok
         model.review(word, ok, typed.length, diff, mode)
     }
+    val dragX = remember { Animatable(0f) }
+    val dragScope = rememberCoroutineScope()
     val swipe = if (spelling || mode == "释义" && word.meaning.isNotBlank()) Modifier else
-        Modifier.pointerInput(revealed, result, busy) {
-            var total = 0f
-            detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
-                if (kotlin.math.abs(total) > 70.dp.toPx()) {
-                    if (result != null && !busy) { pulse(); next() }
-                    else if (revealed) rate(total > 0) else { pulse(); revealed = true }
+        Modifier
+            .graphicsLayer {
+                translationX = dragX.value
+                rotationZ = (dragX.value / 42f).coerceIn(-7f, 7f)
+            }
+            .pointerInput(revealed, result, busy) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragCancel = {
+                        dragScope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)) }
+                    },
+                    onDragEnd = {
+                        val delta = total
+                        dragScope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)) }
+                        if (kotlin.math.abs(delta) > 70.dp.toPx()) {
+                            if (result != null && !busy) { pulse(); next() }
+                            else if (revealed) rate(delta > 0) else { pulse(); revealed = true }
+                        }
+                    },
+                ) { _, delta ->
+                    total += delta
+                    dragScope.launch { dragX.snapTo(total.coerceIn(-180f, 180f)) }
                 }
-            }) { _, delta -> total += delta }
-        }
+            }
     StudyCard(swipe) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -355,25 +388,35 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                                 Modifier.padding(horizontal = 14.dp, vertical = 13.dp))
                         }
                     }
-                } else if (!revealed) {
-                    if (context != null) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(context.str("sentence"), modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Button({ pulse(); revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("显示释义") }
                 } else {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(prompt, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.titleMedium)
-                    }
-                    if (result == null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton({ rate(false) }, Modifier.weight(1f), enabled = !busy) { Text("还不熟") }
-                            Button({ rate(true) }, Modifier.weight(1f), enabled = !busy) { Text("记得") }
+                    AnimatedContent(
+                        targetState = revealed,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
+                        label = "flashcard-reveal",
+                    ) { shown ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!shown) {
+                                if (context != null) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                    Text(context.str("sentence"), modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Button({ pulse(); revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("显示释义") }
+                            } else {
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Text(prompt, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.titleMedium)
+                                }
+                                if (result == null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OutlinedButton({ rate(false) }, Modifier.weight(1f), enabled = !busy) { Text("还不熟") }
+                                        Button({ rate(true) }, Modifier.weight(1f), enabled = !busy) { Text("记得") }
+                                    }
+                                    Text("左滑还不熟 · 右滑记得", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                                }
+                            }
                         }
-                        Text("左滑还不熟 · 右滑记得", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     }
                 }
             }

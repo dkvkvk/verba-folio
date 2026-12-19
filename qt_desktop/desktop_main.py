@@ -8,9 +8,9 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QLockFile, QSize, QThreadPool, QTimer, Qt, QUrl, Slot
+from PySide6.QtCore import QEasingCurve, QEvent, QLockFile, QPropertyAnimation, QSize, QThreadPool, QTimer, Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QRawFont, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
     QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QScrollArea, QSlider, QTextEdit,
     QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
@@ -419,14 +419,18 @@ class Review(QWidget):
             search.setAccessibleName(f"搜索{title}")
             actions = []
             if index == 0:
+                filter_card, filter_body = box("Card", 12, 8)
                 filters = toolbar(self.kind, self.paper_filter, self.section, search, self.pending, self.bound_only)
                 filters.setStretch(3, 1)
-                body.addLayout(filters)
+                filter_body.addLayout(filters)
+                body.addWidget(filter_card)
                 actions = [self.wrong_order, button("重做当前错题", lambda: self.redo(True), "Primary"),
                            button("重做选中", lambda: self.redo(False)), button("设为已掌握", lambda: self.mark_selected(True)),
                            button("恢复", lambda: self.mark_selected(False)), button("导出 Markdown", self.export_wrong)]
             else:
-                body.addWidget(search)
+                search_card, search_body = box("Card", 12, 8)
+                search_body.addWidget(search)
+                body.addWidget(search_card)
             if index == 1:
                 actions += [button("重做选中", lambda: self.redo(False), "Primary"), button("取消选中收藏", self.remove_favorite)]
             if index == 2:
@@ -1068,6 +1072,49 @@ class Preferences(QWidget):
 
 class PageStack(QStackedWidget):
     """A hidden table or editor must not impose its minimum geometry on the homepage."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._fade_anim = None
+        self._fade_widget = None
+
+    def setCurrentWidget(self, widget):
+        prev = self.currentWidget()
+        if self._fade_anim is not None:
+            self._fade_anim.stop()
+            self._fade_anim = None
+        if self._fade_widget is not None:
+            self._fade_widget.setGraphicsEffect(None)
+            self._fade_widget = None
+        super().setCurrentWidget(widget)
+        app = QApplication.instance()
+        if (
+            prev is not None
+            and prev is not widget
+            and widget is not None
+            and self.isVisible()
+            and app is not None
+            and app.platformName() != "offscreen"
+        ):
+            effect = QGraphicsOpacityEffect(widget)
+            effect.setOpacity(0.55)
+            widget.setGraphicsEffect(effect)
+            anim = QPropertyAnimation(effect, b"opacity", self)
+            anim.setDuration(150)
+            anim.setStartValue(0.55)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._fade_widget = widget
+            self._fade_anim = anim
+
+            def finish():
+                if self._fade_widget is widget:
+                    widget.setGraphicsEffect(None)
+                    self._fade_widget = None
+                    self._fade_anim = None
+
+            anim.finished.connect(finish)
+            anim.start()
 
     def minimumSizeHint(self):
         page = self.currentWidget()
