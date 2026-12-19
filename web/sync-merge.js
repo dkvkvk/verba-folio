@@ -176,7 +176,7 @@
       const a = rank(row);
       const b = prior && rank(prior);
       const index = b ? a.findIndex((value, i) => value !== b[i]) : -1;
-      const winner = !prior || (index >= 0 && compare(a[index], b[index]) > 0) ? row : prior;
+      const winner = !prior || (index >= 0 ? compare(a[index], b[index]) > 0 : winsTie(row, prior)) ? row : prior;
       const completed = Math.max(prior?.completed_at ?? -1, row.completed_at ?? -1);
       rows.set(key(row), completed < 0 ? winner : { ...winner, completed_at: completed });
     }
@@ -201,6 +201,11 @@
 
   const NATIVE_TABLES = ["sessions", "wrong_book", "favorites", "notes", "text_marks", "manual_fixes"];
   const nativeStamp = (value) => (Date.parse(value) || 0) / 1000;
+  // The desktop database validates UUIDs. Older peers renumbered text marks
+  // like session ids, so match the original span and keep its UUID when present.
+  const markKey = row => JSON.stringify([row.paper_key, row.section, row.passage_index,
+    row.start_offset, row.end_offset, row.text, row.created_at]);
+  const markRank = row => (typeof row.id === "string" ? "1" : "0") + String(row.id);
   function mergeNativeStudy(left, right) {
     if (left?.format !== "cet6-backup" || right?.format !== "cet6-backup") return right || left || null;
     const sessions = new Map();
@@ -232,8 +237,12 @@
         for (const original of study[table] || []) {
           const row = { ...original };
           const key = table === "manual_fixes" ? JSON.stringify([row.uid, row.field]) :
-            table === "text_marks" ? JSON.stringify([row.uid, row.paper_key, row.text, row.created_at]) : row.uid;
+            table === "text_marks" ? markKey(row) : row.uid;
           const prior = records.get(key);
+          if (table === "text_marks") {
+            if (!prior || markRank(row) > markRank(prior)) records.set(key, row);
+            continue;
+          }
           if (table === "wrong_book") {
             row.session_id = ids.get(refs[side].get(row.session_id)) ?? null;
             row.first_wrong_at ??= null;
@@ -250,26 +259,42 @@
           if (!prior || nativeStamp(row.updated_at || row.created_at) > nativeStamp(prior.updated_at || prior.created_at)) records.set(key, row);
         }
       });
-      merged[table] = Array.from(records.values(), (row, index) => table === "text_marks" ? { ...row, id: index + 1 } : row);
+      merged[table] = Array.from(records.values());
+      if (table === "text_marks") merged[table].sort((a, b) => markKey(a) < markKey(b) ? -1 : Number(markKey(a) > markKey(b)));
     }
     return merged;
   }
 
+  // Legacy records may share a timestamp. Prefer a deletion, then the more
+  // complete record, and finally the same UTF-16 ordering on all clients.
+  function winsTie(a, b) {
+    const deleted = Number(!!a.deleted) - Number(!!b.deleted);
+    const fields = Object.keys(a).length - Object.keys(b).length;
+    if (deleted || fields) return (deleted || fields) > 0;
+    return JSON.stringify(stableRecord(a)) > JSON.stringify(stableRecord(b));
+  }
+
+  const stamp = row => [row.updated_at, row.reviewed_at, row.submitted_at].find(n => n && Number.isFinite(n)) || 0;
+  const bookmarkId = row => row.uid || row.paper_key + "::" + (row.q_no ?? "");
   function mergeByKey(a, b, keyFn) {
     const map = new Map();
     [...(a || []), ...(b || [])].forEach((item) => {
       if (!item || typeof item !== "object") return;
       const k = keyFn(item);
       const prev = map.get(k);
+      if (prev === item) return;
       if (!prev) {
         map.set(k, item);
         return;
       }
-      const prevTs = Number(prev.updated_at || prev.reviewed_at || prev.submitted_at || 0);
-      const nextTs = Number(item.updated_at || item.reviewed_at || item.submitted_at || 0);
-      map.set(k, nextTs >= prevTs ? { ...prev, ...item } : prev);
+      const delta = stamp(item) - stamp(prev);
+      const newer = delta ? delta > 0 : winsTie(item, prev);
+      map.set(k, newer ? { ...prev, ...item } : { ...item, ...prev });
     });
-    return Array.from(map.values());
+    const compare = (x, y) => x === y ? 0 : x > y ? 1 : -1;
+    return Array.from(map.values()).sort((x, y) => stamp(x) - stamp(y) ||
+      compare(x.uid || x.paper_key, y.uid || y.paper_key) ||
+      compare(String(x.q_no ?? ""), String(y.q_no ?? "")) || compare(x.chosen || "", y.chosen || ""));
   }
 
   function mergeState(localSnap, localWebRecords, remotePayload, fromCloud = true) {
@@ -304,12 +329,12 @@
       ...window.VerbaMistakeTags.merge([aWeb.mistakeTags, bWeb.mistakeTags]),
       ...(examSims.length ? { examSims } : {}),
       videoLinks: window.VerbaVideo.merge([...aWeb.videoLinks, ...bWeb.videoLinks]),
-      bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, (x) => x.uid || `${x.paper_key}::${x.q_no}`),
+      bookmarks: mergeByKey(aWeb.bookmarks, bWeb.bookmarks, bookmarkId),
       notes: mergeByKey(aWeb.notes, bWeb.notes, (x) => x.uid || x.paper_key),
       attempts: mergeByKey(
         aWeb.attempts,
         bWeb.attempts,
-        (x) => `${x.uid || ""}::${x.submitted_at || ""}::${x.chosen || ""}`
+        (x) => JSON.stringify([x.uid, x.submitted_at || 0, x.chosen])
       ),
       mastery: mergeMastery(aWeb.mastery, bWeb.mastery),
       compositions: mergeCompositions(aWeb.compositions, bWeb.compositions),
@@ -338,8 +363,7 @@
     return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableRecord(value[key])]));
   }
 
-  function diffSyncPreview(snapshot, records, remote) {
-    const merged = mergeState(snapshot, records, remote);
+  function diffSyncPreview(snapshot, records, remote, merged = mergeState(snapshot, records, remote)) {
     const summarize = (snap, web) => Object.fromEntries(Object.entries(previewFields).filter(
       ([field]) => field === "mistakeTags" ? !!merged.web_records.mistakeTags :
         field !== "examSims" || merged.web_records.examSims?.length).map(([field, key]) => {
@@ -366,8 +390,82 @@
     };
   }
 
+  // A wrong question can occur in both the desktop archive and web attempts.
+  // Keep its identity even after mastery so a resolution counts as an update.
+  function wrongIndex(snapshot, records) {
+    const rows = new Map();
+    const native = snapshot.study?.wrong_book || [];
+    for (const item of native) {
+      const { session_id, ...detail } = item;
+      rows.set(item.uid, { detail: { first_wrong_at: null, last_wrong_at: null, ...detail } });
+    }
+    for (const attempt of records.attempts) {
+      if (Number(attempt.is_correct) || (!attempt.chosen && !attempt.sim_id)) continue;
+      const entry = rows.get(attempt.uid) || {};
+      entry.count = (entry.count || 0) + 1;
+      entry.last = Math.max(entry.last || 0, attempt.submitted_at || 0);
+      rows.set(attempt.uid, entry);
+    }
+    const nativeMastery = native.map(row => {
+      const time = row.updated_at || row.last_wrong_at;
+      return { uid: row.uid, resolved: Boolean(row.resolved), updated_at: typeof time === "number" ? time : nativeStamp(time) };
+    });
+    for (const row of mergeMastery(records.mastery, nativeMastery)) {
+      if (rows.has(row.uid)) rows.get(row.uid).mastery = row;
+    }
+    return rows;
+  }
+
+  function archiveOverview(snapshot, records, lastSyncAt = 0) {
+    const web = normalizeWebRecords(records);
+    const live = rows => rows.filter(row => !row.deleted).length;
+    return {
+      vocabulary: snapshot.vocabulary.length,
+      wrong: [...wrongIndex(snapshot, web).values()].filter(row => !row.mastery?.resolved).length,
+      mistakeTags: live(Object.values(web.mistakeTags || {})),
+      compositions: web.compositions.filter(row => row.draft.trim()).length, examSims: web.examSims.length,
+      videoLinks: live(web.videoLinks), highlights: live(web.highlights) + (snapshot.study?.text_marks?.length || 0),
+      bytes: new TextEncoder().encode(JSON.stringify({snapshot, web_records:web})).byteLength,
+      lastSyncAt,
+    };
+  }
+
+  function previewBackup(snapshot, records, remote) {
+    const merged = mergeState(snapshot, records, remote);
+    const { incoming } = diffSyncPreview(snapshot, records, remote, merged);
+    const before = normalizeWebRecords(records);
+    const after = merged.web_records;
+    const changes = (a, b) => {
+      const result = { added: 0, updated: 0 };
+      for (const [key, row] of b) {
+        if (!a.has(key)) result.added++;
+        else if (JSON.stringify(stableRecord(a.get(key))) !== JSON.stringify(stableRecord(row))) result.updated++;
+      }
+      return result;
+    };
+    incoming.wrong = changes(wrongIndex(snapshot, before), wrongIndex(merged.snapshot, after));
+    for (const field of ["bookmarks", "notes", "attempts"]) {
+      const index = rows => new Map(rows.map(row => [field === "attempts"
+        ? JSON.stringify([row.uid, row.submitted_at || 0, row.chosen])
+        : field === "bookmarks" ? bookmarkId(row) : row.uid || row.paper_key, row]));
+      incoming[field] = changes(index(before[field]), index(after[field]));
+    }
+    const deleted = {};
+    for (const key of ["videoLinks", "highlights", "mistakeTags"]) {
+      const rows = group => Object.values(group[key] || {});
+      const previous = new Set(rows(before).map(previewFields[key]));
+      const live = new Set(rows(before).filter(row => !row.deleted).map(previewFields[key]));
+      deleted[key] = rows(after).filter(row => row.deleted && live.has(previewFields[key](row))).length;
+      // A tombstone received by a peer that never held the item has no visible addition.
+      if (incoming[key]) incoming[key].added = rows(after).filter(row => !row.deleted && !previous.has(previewFields[key](row))).length;
+    }
+    incoming.highlights.added += Math.max(0, (merged.snapshot.study?.text_marks?.length || 0) -
+      (snapshot.study?.text_marks?.length || 0));
+    return { merged, incoming, deleted };
+  }
+
   window.VerbaSyncMerge = {
     NATIVE_TABLES, normalizeSnapshot, normalizeWebRecords, mergeMastery, mergeCompositions, mergeHighlights,
-    mergeState, wordContexts, diffSyncPreview,
+    mergeState, wordContexts, diffSyncPreview, archiveOverview, previewBackup,
   };
 })();

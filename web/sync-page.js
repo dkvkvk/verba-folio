@@ -5,6 +5,36 @@
   const modes = { gist: "GitHub 私密 Gist", repo: "GitHub 私有仓库", webdav: "WebDAV",
     gitee_repo: "Gitee 私有仓库", custom_http: "自定义 HTTP" };
 
+  const categories = { vocabulary: "词卡", wrong: "待攻克错题", mistakeTags: "错因标注",
+    compositions: "写译习作", examSims: "全真模考", videoLinks: "视频绑定", highlights: "高亮摘抄" };
+
+  function refreshOverview(state) {
+    const panel = document.getElementById("archive-overview");
+    if (!panel) return;
+    const data = window.VerbaSync.archiveOverview(state.snapshot, state.webRecords, state.cloud.lastSyncAt);
+    const size = data.bytes < 1024 ** 2 ? (data.bytes / 1024).toFixed(1) + " KiB" : (data.bytes / 1024 ** 2).toFixed(1) + " MiB";
+    const last = data.lastSyncAt ? new Date(data.lastSyncAt * 1000).toLocaleString("zh-CN") : "尚未同步";
+    for (const key of Object.keys(categories)) panel.querySelector("[data-count=" + key + "]").textContent = data[key];
+    panel.querySelector("[data-size]").textContent = size;
+    panel.querySelector("[data-last]").textContent = last;
+  }
+
+  function confirmImport(file, input, {incoming, deleted, merged}) {
+    const names = { ...categories, wrong: "错题", mastery: "掌握状态", attempts: "作答记录", notes: "笔记", bookmarks: "收藏" };
+    const details = Object.entries(names).flatMap(([key, label]) => {
+      const {added = 0, updated = 0} = incoming[key] || {};
+      if (!added && !updated && !["vocabulary", "wrong", "compositions", "examSims"].includes(key)) return [];
+      const removed = deleted[key] ? "（含移除 " + deleted[key] + "）" : "";
+      return [[label, "新增 " + added + " · 更新 " + updated + removed]];
+    });
+    const sessions = merged.snapshot.study?.sessions?.length;
+    if (sessions) details.push(["桌面练习", "合并后共 " + sessions + " 次"]);
+    return window.VerbaExperience.ask({
+      title: "导入前变更预览", message: "将合并「" + file.name + "」。同一条记录按同步规则保留较新的内容。取消后本机档案不变。",
+      details, confirmLabel: "确认合并", trigger: input,
+    });
+  }
+
   function createController(state, { saveState, applyAppearance, updateSyncBadge }) {
     const sync = window.VerbaSync;
     const c = state.cloud;
@@ -21,6 +51,7 @@
         throw error;
       }
       applyAppearance();
+      refreshOverview(state);
     }
 
     async function synchronize(cfg, initialRemote, stillCurrent = () => true) {
@@ -36,6 +67,7 @@
       c.lastSyncAt = Math.floor(Date.now() / 1000);
       sync.markSynced(c, sync.cloudTarget(cfg), revision, c.lastSyncAt);
       c.autoError = "";
+      refreshOverview(state);
       return true;
     }
 
@@ -85,6 +117,14 @@
         </div>
       </div>
 
+      <section id="archive-overview" class="card" aria-label="本机学习档案概览">
+        <h2 class="card-title">本机学习档案概览</h2>
+        <dl class="archive-counts">
+          ${Object.entries(categories).map(([key, name]) => `<div><dt>${name}</dt><dd data-count="${key}"></dd></div>`).join("")}
+          <div><dt>档案估算体积</dt><dd data-size></dd></div>
+        </dl>
+        <small class="muted">最近同步 <time data-last></time> · 体积不含题库和音频缓存</small>
+      </section>
       <div class="sync-guide-strip">
         <div>
           <strong>第一次在多端同步？</strong>
@@ -150,18 +190,19 @@
           <h2 class="card-title">离线文件互传（兼容桌面端 JSON 备份）</h2>
           <button id="sync-file-help-btn" class="btn-quiet" type="button">文件互传注意事项</button>
         </div>
-        <p class="muted">如暂不配置 Token，也可直接导出互通 JSON 或导入 Windows 桌面端「导出备份」的 .json 文件（所有导入均为合并）。</p>
+        <p class="muted">无需登录，可导入三端导出的明文或加密 JSON。选好文件后先预览变更，确认合并才会保存。</p>
         <div class="row">
           <button id="export-json-btn" class="btn-secondary">导出本地备份 JSON</button>
           <button id="export-encrypted-json-btn" class="btn-secondary" type="button">加密导出备份 JSON</button>
           <label class="btn-secondary cloud-backup-import">
-            导入桌面端备份 JSON
+            导入本地备份 JSON
             <input id="import-json-input" type="file" accept=".json" />
           </label>
         </div>
       </div>
     `;
 
+    refreshOverview(state);
     document.getElementById("open-sync-help-page-btn").onclick = () => openSyncHelp("overview");
     document.getElementById("sync-strip-cloud-btn").onclick = () => openSyncHelp("cloud");
     document.getElementById("sync-strip-file-btn").onclick = () => openSyncHelp("file");
@@ -243,6 +284,7 @@
     };
     const controls = ["verify", "pull", "push", "sync", "preview", "confirm"].map((id) => find(`cloud-${id}-btn`));
     const run = (work, persistInputs = true) => async () => {
+      if (!navigator.onLine) { setStatus("当前离线，请联网后重试。现在可以使用下方的 JSON 文件互传。"); return; }
       if (!syncController.gate.begin()) { setStatus("正在同步，请稍候。"); return; }
       [modeField, ...controls, ...Object.values(fields).map(find)].forEach((el) => { el.disabled = true; });
       try {
@@ -362,16 +404,23 @@
             title: "解密学习备份",
             message: "请输入导出备份时设置的口令。",
             label: "备份口令",
-            confirmLabel: "解密并导入",
+            confirmLabel: "解密并预览",
             trigger: input,
           });
           if (passphrase === null) { setStatus("已取消备份导入。"); return; }
         }
         const parsed = await window.VerbaSync.parseBackupAsync(text, passphrase);
+        if (!input.isConnected) return;
+        const version = progressVersion();
         const before = state.snapshot, records = state.webRecords;
-        const merged = window.VerbaSync.mergeState(before, records, parsed);
-        const cards = new Map(before.vocabulary.map((card) => [window.VerbaVocabCore.wordKey(card.term), JSON.stringify(card)]));
-        const changed = merged.snapshot.vocabulary.filter((card) => cards.get(window.VerbaVocabCore.wordKey(card.term)) !== JSON.stringify(card)).length;
+        const plan = sync.previewBackup(before, records, parsed);
+        if (!await confirmImport(file, input, plan)) { setStatus("已取消备份导入。"); return; }
+        if (!input.isConnected || version !== progressVersion() || syncController.gate.busy) {
+          setStatus("本地记录已变化或正在同步，请重新选择文件预览。");
+          return;
+        }
+        const { merged, incoming } = plan;
+        const changed = incoming.vocabulary.added + incoming.vocabulary.updated;
         state.snapshot = merged.snapshot;
         state.webRecords = merged.web_records;
         try { saveState(); } catch (error) {
@@ -381,6 +430,8 @@
           throw error;
         }
         applyAppearance();
+        refreshOverview(state);
+        cancelPreview();
         setStatus(`已合并导入备份 · 新增或更新 ${changed} 张词卡 · 桌面练习 ${state.snapshot.study?.sessions.length || 0} 次 · 网页作答 ${state.webRecords.attempts.length} 次 · 掌握状态 ${state.webRecords.mastery.length} 条`);
       } catch (err) {
         setStatus(`导入失败：${err.message}`);
@@ -388,5 +439,5 @@
     };
   }
 
-  root.VerbaSyncPage = { render, createController };
+  root.VerbaSyncPage = { render, createController, refreshOverview };
 })(window);

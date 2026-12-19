@@ -5,7 +5,7 @@
   function create(dependencies) {
     const writing = root.VerbaWorkbenchWriting.create(dependencies, root.VerbaWorkbenchReading.elapsedLabel);
     const reading = root.VerbaWorkbenchReading.create(dependencies, writing);
-    return { ...reading, clearClock: writing.clearClock };
+    return { ...reading, clearClock: writing.clearClock, updateDraft: writing.updateDraft };
   }
 
   root.VerbaWorkbenchPage = { create };

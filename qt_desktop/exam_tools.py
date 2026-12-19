@@ -14,7 +14,7 @@ from exam_room import show_report
 from runtime import exam_of, read_json, write_json
 from sprint import wrong_rows
 from sprint_widgets import load_question
-from ui import ChoiceBox, block_text, button, label, material_for, question_options, toolbar
+from ui import ChoiceBox, block_text, button, fit_dialog, label, material_for, question_options, toolbar, wrap_list
 from vocab_dicts import dictionary_words, local_book_id
 
 
@@ -109,8 +109,10 @@ class FrequencyDialog(QDialog):
         super().__init__(vocab)
         self.vocab = vocab
         self.setWindowTitle("真题高频词")
-        self.resize(900,680)
+        fit_dialog(self, 900, 680)
         body = QVBoxLayout(self)
+        body.setContentsMargins(18, 16, 18, 16)
+        body.setSpacing(12)
         self.exam = picker(EXAMS, "考试类别")
         self.years = picker({0:"全部年份",3:"近 3 年",5:"近 5 年"}, "年份窗口")
         self.minimum = QSpinBox()
@@ -122,7 +124,7 @@ class FrequencyDialog(QDialog):
         self.summary = label("", "Muted")
         body.addWidget(self.summary)
         self.list = QListWidget()
-        self.list.setWordWrap(True)
+        wrap_list(self.list)
         self.list.setSpacing(7)
         body.addWidget(self.list)
         self.limit = picker({n:f"Top {n}" for n in (50,100,200)}, "词数")
@@ -200,7 +202,10 @@ class BookletDialog(QDialog):
         super().__init__(window)
         self.app = window
         self.setWindowTitle("考前速记册导出")
+        fit_dialog(self, 568, 404)
         body = QVBoxLayout(self)
+        body.setContentsMargins(18, 16, 18, 16)
+        body.setSpacing(12)
         self.exam = picker(EXAMS,"考试类别")
         self.exam.setCurrentIndex(max(0,self.exam.findData(getattr(window, "exam", "cet6"))))
         self.days = picker({0:"全部",7:"近 7 天",30:"近 30 天"},"汇编范围")

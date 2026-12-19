@@ -166,8 +166,9 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
         val wide = maxWidth >= 800.dp
+        val draftLines = if (maxHeight < 450.dp) 4 else 7
         val source: @Composable () -> Unit = {
             Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")], color = MaterialTheme.colorScheme.primary)
             Text(prompt, style = MaterialTheme.typography.bodyLarge)
@@ -195,7 +196,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                     style = MaterialTheme.typography.titleMedium)
                 if(target!=null) LinearProgressIndicator({ (report.count.toFloat()/target.last).coerceAtMost(1f) }, Modifier.fillMaxWidth())
                 if (!review) {
-                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=7,maxLines=14,
+                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=draftLines, maxLines=14,
                         label = { Text("我的习作") }, placeholder = { Text("从第一句开始…") })
                     Tools {
                         OutlinedButton({ bank = true }) { Text("高分表达") }
@@ -260,7 +261,7 @@ private fun PhraseSheet(guide: JsonObject, exam: String, close: ()->Unit, insert
     var group by remember { mutableStateOf("全部分类") }
     val phrases=guide.rows("phrases")
     ModalBottomSheet(onDismissRequest=close) {
-        LazyColumn(Modifier.fillMaxWidth().imePadding().padding(16.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             item {
                 OutlinedTextField(search,{search=it},label={Text("搜索表达")})
                 Pick(group,listOf("全部分类")+phrases.map{it.str("group")}.distinct()){group=it}

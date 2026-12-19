@@ -2,7 +2,7 @@ name: CET Practice Desktop Setup
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'refactor/**']
     paths:
       - 'qt_desktop/**'
       - 'backend/app/**'
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cet-qt-desktop
+  group: cet-qt-desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,6 +70,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_polish.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $base = [double](python -c "from PySide6.QtWidgets import QApplication; a=QApplication([]); print(a.primaryScreen().devicePixelRatio())")
+          foreach ($scale in 1.25, 1.5, 2.0) {
+            $env:QT_SCALE_FACTOR = ($scale / $base).ToString('0.########',[cultureinfo]::InvariantCulture)
+            python qt_desktop/check_round.py
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Remove-Item -LiteralPath Env:QT_SCALE_FACTOR
           python qt_desktop/check_video_guides.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python qt_desktop/check_vocabulary.py

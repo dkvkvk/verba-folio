@@ -21,7 +21,7 @@
     dialog.querySelector(first)?.focus({ preventScroll: true });
   }
 
-  function ask({ title, message, label, confirmLabel = "确认", trigger = document.activeElement }) {
+  function ask({ title, message, label, details, confirmLabel = "确认", trigger = document.activeElement }) {
     if (document.querySelector("dialog[open]")) return Promise.resolve(null);
     const dialog = document.createElement("dialog");
     dialog.className = "quick-dialog";
@@ -34,6 +34,18 @@
       </form>`;
     dialog.querySelector("h2").textContent = title;
     dialog.querySelector("p").textContent = message;
+    if (details) {
+      dialog.classList.add("merge-preview");
+      const list = document.createElement("dl");
+      list.className = "merge-details";
+      for (const [field, value] of details) {
+        const term = document.createElement("dt"), count = document.createElement("dd");
+        term.textContent = field;
+        count.textContent = value;
+        list.append(term, count);
+      }
+      dialog.querySelector("p").after(list);
+    }
     dialog.querySelector("label").hidden = !label;
     dialog.querySelector("label span").textContent = label || "";
     const input = dialog.querySelector("input");

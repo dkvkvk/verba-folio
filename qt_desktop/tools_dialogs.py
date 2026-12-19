@@ -2,6 +2,7 @@
 import hashlib
 import os
 import subprocess
+import time
 
 from PySide6.QtCore import QThreadPool, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -165,6 +166,8 @@ class LanDialog(BackgroundDialog):
     def apply_records(self):
         try:
             sessions, words = merge_snapshot(self.window, self.incoming)
+            self.window.prefs["last_lan_sync"] = int(time.time())
+            self.window.save_prefs()
         except (ValueError, OSError, RuntimeError) as error:
             self.status.setText(str(error))
             return

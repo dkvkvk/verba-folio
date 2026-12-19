@@ -157,6 +157,16 @@ class TodayPage(QWidget):
         intro.addWidget(self.caption)
         body.addWidget(header)
 
+        quick, actions = box("Card", 18, 10)
+        actions.addWidget(label("今日智能一轮", "Heading"))
+        actions.addWidget(label("词卡温故 → 错题小练 → 写译或阅读", "Muted"))
+        self.round_buttons = [button(f"{minutes} 分钟", lambda value=minutes: self.start_round(value),
+                                     "Primary" if minutes == 15 else "AccentSoft") for minutes in (10, 15, 20)]
+        actions.addLayout(toolbar(*self.round_buttons, None))
+        self.round_summary = label("", "RowTitle")
+        actions.addWidget(self.round_summary)
+        body.addWidget(quick)
+
         sprint, sprint_body = box("Card", 18, 8)
         self.countdown = label("", "RowTitle")
         self.target = ChoiceBox()
@@ -182,7 +192,7 @@ class TodayPage(QWidget):
         body.addWidget(goal)
 
         plan, plan_body = box("Card", 20, 13)
-        plan_body.addWidget(label("本轮复习", "Heading"))
+        plan_body.addWidget(label("单项复习", "Heading"))
         self.budget = SegmentedOptions((("10 分钟", 10), ("20 分钟", 20)))
         self.budget.setAccessibleName("本轮复习时长")
         self.budget.currentIndexChanged.connect(lambda _: self.refresh())
@@ -223,11 +233,28 @@ class TodayPage(QWidget):
         body.addLayout(toolbar(button("AI 安排计划", self.open_coach, "AccentSoft"), self.audio_button, None))
         body.addStretch(1)
         self.rendered_day = date.today()
-        rollover = QTimer(self)
-        rollover.setInterval(60_000)
-        rollover.timeout.connect(lambda: self.window.study_action(self.refresh)
-                                 if self.isVisible() and date.today() != self.rendered_day else None)
-        rollover.start()
+        self.rollover = QTimer(self, interval=60_000)
+        self.rollover.timeout.connect(lambda: self.window.study_action(self.refresh)
+                                      if date.today() != self.rendered_day else None)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.rollover.start()
+
+    def hideEvent(self, event):
+        self.rollover.stop()
+        super().hideEvent(event)
+
+    def start_round(self, minutes):
+        from round_dialog import RoundDialog
+        def work():
+            dialog = RoundDialog(self.window, minutes)
+            try:
+                dialog.exec()
+            finally:
+                dialog.deleteLater()
+                self.refresh()
+        self.window.study_action(work)
 
     def update_countdown(self, value):
         left = exam_countdown(value, date.today())
@@ -256,6 +283,10 @@ class TodayPage(QWidget):
         reviewed = sum(word.get("reviewed_at", 0) > 0
                        and datetime.fromtimestamp(word["reviewed_at"]).date() == today for word in self.window.book.items.values())
         self.rendered_day = today
+        last = self.window.prefs.get("today_round", {})
+        finished_round = last.get("day") == today.isoformat()
+        self.round_summary.setText("今日已完成 · " + last["summary"] if finished_round else "")
+        self.round_summary.setVisible(finished_round)
         records = loaded_web_records(self.window)
         wrong_rows, wrong = wrong_status(self.window, records)
         self.wrong = sorted((row for row in wrong_rows if not wrong[row["uid"]]),
@@ -276,7 +307,7 @@ class TodayPage(QWidget):
         self.word_errors = sum(not row["cleared"] for row in error_words(study.data, list(self.window.book.items.values())))
         pending_count = sum(not resolved for resolved in wrong.values())
         sessions = self.window.api.request("history")["history"] if self.window.api.client else []
-        practice = completed_practice(records["attempts"], sessions, records["compositions"], today)
+        practice = finished_round or completed_practice(records["attempts"], sessions, records["compositions"], today)
         done = daily_checklist(words=words, goal=goal, due=due, cards=len(self.window.book.items),
                                questions=pending_count, errors=self.word_errors, practice=practice)
         for (step, title), checked in zip(self.steps, done):

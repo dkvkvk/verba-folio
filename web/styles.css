@@ -239,7 +239,14 @@
   border-radius: 12px; font-size: .92rem;
 }
 .mistake-tags .input-control { width: 100%; margin-top: 8px; }
-.mistake-tags label { cursor: pointer; }
+.mistake-tags label {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 34px;
+  padding: 4px 10px; cursor: pointer; border-radius: 12px;
+  background: var(--surface-alt); color: var(--text); border: 1px solid transparent;
+}
+.mistake-tags input[type=checkbox] { margin: 0; accent-color: var(--accent); }
+.mistake-tags label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.mistake-tags label:has(:disabled) { cursor: default; background: var(--surface); color: var(--muted); }
 .cause-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; }
 .cause-grid progress { display: block; width: 100%; height: .7rem; accent-color: var(--accent); }
 @media print { .mistake-tags, .structure-toggle, .update-notice { display: none; } }
@@ -1481,6 +1488,20 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .cloud-token-links { grid-column: 2; }
 .cloud-auto-sync { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
 .cloud-actions { margin-top: 12px; }
+.archive-counts {
+  display: grid; gap: 12px 18px; grid-template-columns: repeat(4,minmax(0,1fr));
+  padding-block: 12px; border-block: 1px solid var(--border);
+}
+.archive-counts dt { font-size: .92rem; color: var(--muted); }
+.archive-counts dd { font-size: 1.3rem; color: var(--accent); font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
+.merge-preview { overflow-wrap: anywhere; }
+.merge-preview p { margin: 0; }
+.merge-details {
+  display: grid; grid-template-columns: fit-content(40%) minmax(0,1fr);
+  gap: 8px 12px; padding-block: 12px; border-block: 1px solid var(--border);
+}
+.merge-details dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.merge-preview .row { justify-content: flex-end; }
 .cloud-backup-heading { margin-bottom: 8px; }
 .cloud-backup-heading .card-title { margin: 0; }
 .cloud-backup-import { position: relative; display: inline-flex; cursor: pointer; }

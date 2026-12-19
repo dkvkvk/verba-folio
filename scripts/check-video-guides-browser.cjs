@@ -87,12 +87,22 @@ const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
     await page.context().setOffline(true);
     try {
       assert.equal(await page.evaluate(async () => (await (await fetch("./video-guides.json")).json()).version), 1);
+      await panel.getByText("去 B 站搜索").click();
+      await panel.locator("small[role=status]").filter({hasText:"联网后"}).waitFor();
+      assert.equal(page.context().pages().length, 1);
     } finally { await page.context().setOffline(false); }
     await panel.getByText("管理绑定").click();
     await panel.locator("input").fill("https://m.bilibili.com/video/BV0000000009/?p=3&t=1m5s");
     await panel.getByText("保存绑定").click();
     const external = panel.getByText("在 B 站打开");
     assert.match(await external.getAttribute("href"), /BV0000000009\/\?p=3&t=65$/);
+    await page.context().setOffline(true);
+    try {
+      await external.click();
+      await panel.getByText("播放讲解").click();
+      await panel.locator("small[role=status]").filter({hasText:"仍可在本机编辑"}).waitFor();
+      assert.equal(page.context().pages().length, 1);
+    } finally { await page.context().setOffline(false); }
     assert.equal(await page.locator("iframe").count(), 0);
     assert.equal(playerRequests, 0);
     await panel.getByText("播放讲解").click();

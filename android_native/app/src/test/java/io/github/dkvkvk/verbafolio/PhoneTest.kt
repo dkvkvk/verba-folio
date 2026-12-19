@@ -4,13 +4,15 @@ import android.graphics.Bitmap
 import androidx.core.view.drawToBitmap
 import androidx.core.view.allViews
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import io.github.dkvkvk.verbafolio.data.OfflineQueue
+import io.github.dkvkvk.verbafolio.data.Crypto
+import io.github.dkvkvk.verbafolio.data.status
 import io.github.dkvkvk.verbafolio.data.Resource
 import kotlinx.coroutines.runBlocking
 import androidx.work.testing.SynchronousExecutor
@@ -30,9 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.*
 
 // Robolectric does not launch AndroidX Startup's provider on every host.
 class TestApp : android.app.Application() {
@@ -86,6 +86,121 @@ class PhoneTest {
         }
         output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         Assert.assertTrue(bitmap.width > 0 && bitmap.height > 0)
+    }
+
+    private fun selectBackup(archive: JsonObject, password: String = "", entered: String = password) {
+        val file = File(compose.activity.application.filesDir, "preview-test.json")
+        val payload = if (password.isEmpty()) archive else Crypto.encrypt(archive, password)
+        file.writeBytes(Crypto.bytes(payload, Crypto.BACKUP_LIMIT))
+        compose.runOnIdle { model.import(android.net.Uri.fromFile(file), entered) }
+        compose.waitUntil(15000) { !model.loading.value }
+        compose.waitForIdle()
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun previewRequiresConfirmationAndRejectsStaleStateAndWrongPassword() {
+        compose.runOnIdle { model.page.value = Destination.Settings }
+        compose.onNodeWithTag("touch-feedback").performScrollTo().assertIsOn().performClick().assertIsOff()
+        Assert.assertFalse(model.prefs.getBoolean("touch-feedback", true))
+        compose.onNodeWithText("本机学习档案概览").performScrollTo().assertIsDisplayed()
+        val original = model.archive.value
+        selectBackup(roundArchive())
+        Assert.assertEquals("明文备份 · preview-test.json", model.preview.value?.source)
+        compose.onNodeWithText("明文备份 · preview-test.json").assertExists()
+        compose.onNodeWithText("词卡 · 新增 1 · 更新 0").assertExists()
+        compose.onNodeWithText("取消").performClick()
+        Assert.assertEquals(original, model.archive.value)
+        selectBackup(roundArchive(), "preview-secret", "wrong")
+        compose.onNodeWithText("确认合并").assertDoesNotExist()
+        Assert.assertEquals(original, model.archive.value)
+        selectBackup(roundArchive(), "preview-secret")
+        compose.onNodeWithText("加密备份 · preview-test.json").assertExists()
+        compose.onNodeWithText("口令错误，或加密档案已经损坏。").assertDoesNotExist()
+        compose.runOnIdle { model.collect("another", definition = "另一个") }
+        compose.waitUntil(10000) { model.archive.value != original }
+        compose.onNodeWithText("确认合并").performClick()
+        compose.waitUntil(10000) { !model.loading.value }
+        Assert.assertEquals("another", model.archive.value.obj("snapshot").rows("vocabulary").single().str("term"))
+        selectBackup(roundArchive(), "preview-secret")
+        compose.onNodeWithText("预览后本机档案已变化，请重新选择文件。").assertDoesNotExist()
+        capture("archive-preview", sheet = true)
+        compose.onNodeWithText("确认合并").performClick()
+        compose.waitUntil(10000) { model.archive.value.obj("snapshot").rows("vocabulary").size == 2 }
+        compose.onNodeWithText("确认合并").assertDoesNotExist()
+        selectBackup(roundArchive())
+        compose.onNodeWithText("词卡 · 新增 0 · 更新 0").assertExists()
+        compose.onNodeWithText("取消").performClick()
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun smartRoundCompletesThreeTasksInPlaceAndUpdatesWidget() {
+        val key = "cet4-2025-12-1"
+        val fixture = File("../.tooling/fixtures/content/papers/$key.json")
+        Assume.assumeTrue(fixture.isFile)
+        val app = compose.activity.application
+        val cache = File(app.filesDir, "papers-sections-1").apply { mkdirs() }
+        fixture.copyTo(File(cache, "$key.json"), overwrite = true)
+        File(cache, "$key.ready").writeText("ok")
+        val question = model.repository.open(key, localOnly = true).parts.first { it.type == "reading1" }.items.first()
+        val archive = roundArchive {
+            putJsonArray("attempts") {
+                addJsonObject {
+                    put("uid", question.uid); put("paper_key", key); put("answer", question.answer)
+                    put("chosen", question.options.first { it.key != question.answer }.key); put("submitted_at", 10)
+                }
+            }
+            putJsonArray("compositions") {
+                addJsonObject {
+                    put("paper_key", key); put("uid", "$key:writing:1"); put("draft", "First draft")
+                    put("customPrompt", "Our library"); put("type", "writing"); put("updated_at", 12)
+                }
+            }
+        }
+        compose.runOnIdle { model.selectExam("cet4"); model.page.value = Destination.Settings }
+        selectBackup(archive)
+        compose.onNodeWithText("确认合并").performClick()
+        compose.waitUntil(10000) { Review.mistakes(model.archive.value).size == 1 }
+        compose.runOnIdle { model.page.value = Destination.Today; model.mode.value = "dark" }
+        compose.onNodeWithTag("round-10").performScrollTo().performClick()
+        compose.waitUntil(15000) { model.rounds.active.value != null }
+        val run = checkNotNull(model.rounds.active.value)
+        Assert.assertEquals(1, run.plan.mistakes.size)
+        compose.onNodeWithText("翻看释义").performScrollTo().performClick()
+        compose.onNodeWithText("记得").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("继续下一项").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("继续下一项").performClick()
+        compose.onNodeWithTag("round-option-" + question.answer).performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("继续下一项").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("继续下一项").performClick()
+        compose.onNodeWithTag("round-draft").performTextReplacement("Second draft")
+        compose.onNodeWithText("完成练习").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("本轮小结").fetchSemanticsNodes().isNotEmpty() && !run.busy }
+        compose.onNodeWithText("温故 1 词 · 客观题正确率 100%（1/1）", substring = true).assertIsDisplayed()
+        capture("smart-round")
+        compose.waitUntil(10000) { model.archive.value.obj("web_records").rows("compositions").single().num("completed_at") > 0 }
+        val updated = model.archive.value
+        Assert.assertEquals("Second draft", updated.obj("web_records").rows("compositions").single().str("draft"))
+        Assert.assertTrue(Review.mistakes(updated).single().mastered)
+        Assert.assertTrue(updated.obj("snapshot").rows("vocabulary").single().num("due") > 0)
+        Assert.assertTrue(app.status(updated).target.startsWith("今日一轮已完成"))
+        compose.onNodeWithText("返回今日日课").performClick()
+        compose.onNodeWithText("今日已完成 · 用时", substring = true).assertExists()
+    }
+
+    @Test fun offlineFirstLaunchCanCompleteARecommendedReading() {
+        compose.onNodeWithTag("round-15").performScrollTo().performClick()
+        compose.waitUntil(15000) { model.rounds.active.value != null }
+        val run = checkNotNull(model.rounds.active.value)
+        Assert.assertTrue(run.plan.focus is RoundFocus.ReadingText)
+        repeat(run.plan.cards.size) {
+            compose.onNodeWithText("翻看释义").performScrollTo().performClick()
+            compose.onNodeWithText("还不熟").performScrollTo().performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("还不熟").fetchSemanticsNodes().isEmpty() }
+        }
+        if (run.plan.cards.isNotEmpty()) compose.onNodeWithText("继续下一项").performClick()
+        compose.onNodeWithText("完成阅读").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("本轮小结").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("客观题正确率 —", substring = true).assertExists()
     }
 
     private fun studio(wide: Boolean) {

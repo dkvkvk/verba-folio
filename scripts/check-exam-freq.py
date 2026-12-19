@@ -17,6 +17,13 @@ def paper(key, passage, options=()):
 
 
 class FrequencyIndexTest(unittest.TestCase):
+    def test_dictionary_priority_is_case_sensitive_on_all_platforms(self):
+        with TemporaryDirectory() as path:
+            for name, gloss in [("common5000", "普通"), ("Oxford5000", "牛津")]:
+                Path(path, name + ".json").write_text(
+                    json.dumps([{"name": "work", "trans": [gloss]}]), encoding="utf-8")
+            self.assertEqual(builder["dictionary"](Path(path))["work"][0], "牛津")
+
     def test_lemma_needs_a_dictionary_candidate(self):
         for word, expected in [("Studies", "study"), ("studied", "study"), ("WALKING", "walk"),
                                ("planning", "plan"), ("prepared", "prepare"), ("changes", "change"),

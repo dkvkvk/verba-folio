@@ -93,6 +93,7 @@ internal fun DrillSetup(model: FolioModel) {
 
 @Composable
 internal fun DrillScreen(model: FolioModel, round: DrillRound) {
+    val pulse = touchPulse(model)
     val row = round.rows[round.index]
     val q = row.question
     val elapsed by produceState(SystemClock.elapsedRealtime(), round) {
@@ -152,7 +153,7 @@ internal fun DrillScreen(model: FolioModel, round: DrillRound) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (round.index < round.rows.lastIndex) OutlinedButton({ round.move(round.index + 1) }) { Text("下一题") }
-            if (!round.submitted) Button({ model.submitDrill(round) }, enabled = !round.saving) { Text("交卷") }
+            if (!round.submitted) Button({ pulse(); model.submitDrill(round) }, enabled = !round.saving) { Text("交卷") }
         }
     }
 }

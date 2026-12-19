@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [main]
+    branches: [main, 'refactor/**']
     paths:
       - 'android_native/**'
       - 'web/collocations.json'
@@ -127,24 +127,22 @@ jobs:
               if test.find("skipped") is not None:
                   print("Skipped:", test.get("classname"), test.get("name"))
           xml = Path("app/build/reports/lint-results-debug.xml")
-          errors = 0
-          if xml.is_file():
-              levels = collections.Counter(i.get("severity") for i in ET.parse(xml).iter("issue"))
-              errors = levels["Error"] + levels["Fatal"]
-              summary.append(f"Android Lint: {errors} errors, {levels['Warning']} warnings")
-          else:
-              summary.append("Android Lint: lintDebug passed, see HTML report")
+          if not xml.is_file():
+              raise SystemExit("Missing Android Lint XML report")
+          levels = collections.Counter(i.get("severity") for i in ET.parse(xml).iter("issue"))
+          errors = levels["Error"] + levels["Fatal"]
+          summary.append(f"Android Lint: {errors} errors, {levels['Warning']} warnings")
           log = (Path(os.environ["RUNNER_TEMP"]) / "gradle-check.log").read_text(errors="replace")
           warnings = [line for line in log.splitlines() if re.search(
-              r"^(w: .*\.kt[s]?:.*deprecat|.*\.java:\d+: warning: .*deprecat|Note: .*uses or overrides a deprecated API)", line, re.I)]
-          summary.append(f"Compiler deprecation warnings: {len(warnings)}")
+              r"^(w: |warning: |.*\.java:\d+: warning: |Note: .*uses or overrides a deprecated API)", line, re.I)]
+          summary.append(f"Compiler warnings: {len(warnings)}")
           for line in summary + warnings:
               print(line)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for line in summary:
                   print("-", line, file=out)
-          if failed or errors or warnings:
-              raise SystemExit("Resolve test, lint or compiler deprecation issues")
+          if failed or errors or levels["Warning"] or warnings:
+              raise SystemExit("Resolve test failures, lint issues or compiler warnings")
           PY
       - name: Upload Android test results and rendered screens
         if: always()

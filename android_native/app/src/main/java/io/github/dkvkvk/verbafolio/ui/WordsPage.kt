@@ -253,6 +253,7 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
     val busy by model.reviewing.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val spelling = mode == "拼写" || mode == "听写"
+    val pulse = touchPulse(model)
     val diff = remember(typed) { if (spelling) Listening.spelling(word.term, typed) else null }
     val context = entry?.rows("contexts")?.firstOrNull()
     val chunk = remember(word, words) {
@@ -263,6 +264,7 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
     fun rate(ok: Boolean) {
         if (result != null || busy) return
         focus.clearFocus()
+        pulse()
         result = ok
         model.review(word, ok, typed.length, diff, mode)
     }
@@ -271,8 +273,8 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
             var total = 0f
             detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
                 if (kotlin.math.abs(total) > 70.dp.toPx()) {
-                    if (result != null && !busy) next()
-                    else if (revealed) rate(total > 0) else revealed = true
+                    if (result != null && !busy) { pulse(); next() }
+                    else if (revealed) rate(total > 0) else { pulse(); revealed = true }
                 }
             }) { _, delta -> total += delta }
         }
@@ -328,7 +330,7 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                     }
                 } else if (!revealed) {
                     if (context != null) Text(context.str("sentence"), maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    Button({ revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("显示释义") }
+                    Button({ pulse(); revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("显示释义") }
                 } else {
                     Text(prompt, style = MaterialTheme.typography.titleMedium)
                     if (result == null) {

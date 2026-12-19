@@ -14,7 +14,7 @@ from cloud_sync import loaded_web_records, merge_web_records, web_records_path
 from exam_kit import DIMENSIONS, ExamClock, breakdown, complete, objective, stages, total
 from runtime import ASSETS, exam_of, paper_title, read_json, write_json
 from sprint_widgets import load_question
-from ui import ChoiceBox, Job, button, choose, label, material_for, material_text, question_options, scroll_body, toolbar
+from ui import ChoiceBox, Job, button, choose, fit_dialog, label, material_for, material_text, question_options, scroll_body, toolbar, wrap_list
 from video_dialog import video_button
 
 
@@ -136,8 +136,10 @@ class ExamRoom(QDialog):
         self.interrupted = False
         self.player = self.output = None
         self.setWindowTitle("全真模考 · " + paper_title(self.paper))
-        self.resize(1120, 760)
+        fit_dialog(self, 1120, 760)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(10)
         self.remaining = label("", "Heading")
         self.warning = label("", "Muted")
         self.next = button("提前进入下一阶段", self.early, "Primary")
@@ -145,16 +147,19 @@ class ExamRoom(QDialog):
         self.parts = ChoiceBox()
         self.parts.setAccessibleName("阶段内题型")
         self.parts.currentIndexChanged.connect(self.select_part)
-        layout.addLayout(toolbar(self.remaining, self.warning, None, self.parts, self.next))
+        layout.addLayout(toolbar(self.remaining, None, self.parts, self.next))
+        layout.addWidget(self.warning)
         self.play = button("播放听力 · 仅一次", self.listen)
         layout.addWidget(self.play)
         split = QSplitter()
+        split.setChildrenCollapsible(False)
         layout.addWidget(split, 1)
         self.listing = QListWidget()
         self.listing.setMaximumWidth(165)
         self.listing.currentRowChanged.connect(self.select_question)
         split.addWidget(self.listing)
         self.scroll, self.material = scroll_body()
+        self.material.setContentsMargins(14, 10, 14, 14)
         split.addWidget(self.scroll)
         self.panel = QWidget()
         body = QVBoxLayout(self.panel)
@@ -163,7 +168,7 @@ class ExamRoom(QDialog):
         self.options = QListWidget()
         self.options.itemClicked.connect(self.choose)
         self.options.itemActivated.connect(self.choose)
-        self.options.setWordWrap(True)
+        wrap_list(self.options)
         body.addWidget(self.options)
         self.editor = QPlainTextEdit()
         self.editor.setPlaceholderText("请输入写作或翻译内容")
@@ -177,9 +182,22 @@ class ExamRoom(QDialog):
         self.timer.timeout.connect(self.tick)
         self.phase = -1
         self.current = None
-        self.timer.start()
         self.persist()
-        QTimer.singleShot(0, self.tick)
+        self.initial_tick = QTimer(self, interval=0, singleShot=True)
+        self.initial_tick.timeout.connect(self.tick)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.report and not self.interrupted:
+            self.timer.start()
+            self.initial_tick.start()
+
+    def hideEvent(self, event):
+        self.initial_tick.stop()
+        self.timer.stop()
+        if self.player:
+            self.player.stop()
+        super().hideEvent(event)
 
     def persist(self):
         try:
@@ -361,9 +379,6 @@ class ExamRoom(QDialog):
             return
         if not self.report and self.persist():
             self.interrupted = True
-            self.timer.stop()
-            if self.player:
-                self.player.stop()
             super().reject()
 
 
@@ -381,8 +396,9 @@ def grade_questions(window, data):
 def show_report(window, record, rows=None):
     dialog = QDialog(window)
     dialog.setWindowTitle("全真模考成绩单")
-    dialog.resize(960, 720)
+    fit_dialog(dialog, 960, 720)
     layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(18, 16, 18, 16)
     score = label("", "Title")
     layout.addWidget(score)
     sections = label("")

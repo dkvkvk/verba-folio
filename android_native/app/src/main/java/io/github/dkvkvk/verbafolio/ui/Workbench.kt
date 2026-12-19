@@ -68,6 +68,7 @@ internal fun Workbench(model: FolioModel, expanded: Boolean) {
 
 @Composable
 private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
+    val pulse = touchPulse(model)
     val partId by model.part.collectAsStateWithLifecycle()
     val section = paper.parts.find { it.id == partId } ?: paper.parts.first()
     val archive by model.archive.collectAsStateWithLifecycle()
@@ -185,7 +186,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                         }
                         if (redoUid.isEmpty() && pager.currentPage == section.items.lastIndex) {
                             val next = paper.parts.getOrNull(paper.parts.indexOf(section) + 1)
-                            if (next != null) TextButton({ go(next) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            if (next != null) TextButton({ go(next) }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)) {
                                 Text("下一大题 · " + next.title)
                             }
                         }
@@ -214,6 +215,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
         AlertDialog(onDismissRequest = { submit = "" }, title = { Text(if (all) "提交整卷？" else "提交本大题？") },
             text = { Text((if (missing > 0) "还有 $missing 道客观题未答。" else "") + "提交后显示答案与解析，写作和翻译单独自评。") },
             confirmButton = { TextButton({
+                pulse()
                 model.submit(parts.mapTo(mutableSetOf(), Part::id))
                 submit = ""
                 report = all
@@ -288,6 +290,7 @@ private fun AnswerSheet(model: FolioModel, paper: Paper, choices: Map<String, St
 
 @Composable
 private fun QuestionCard(header: PaperHeader, part: Part, question: Question, choices: Map<String, String>, grade: Boolean, redo: Boolean, model: FolioModel) {
+    val pulse = touchPulse(model)
     var retried by rememberSaveable(question.uid, redo) { mutableStateOf("") }
     val reveal = grade || retried.isNotEmpty()
     val scroll = rememberScrollState()
@@ -335,6 +338,7 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
             Surface(selected = selected, onClick = {
                 if (redo) {
                     retried = option.key
+                    pulse()
                     model.redo(question, option.key)
                 } else model.answer(question, option.key)
             }, enabled = !reveal && assigned == null,
@@ -626,11 +630,14 @@ internal fun PaperImage(model: FolioModel, name: String, load: (() -> Unit)? = m
                     val width = constraints.maxWidth.toFloat()
                     val height = constraints.maxHeight.toFloat()
                     val fit = minOf(width / image.width, height / image.height)
-                    val transform = rememberTransformableState { factor, delta, _ ->
+                    val transform = rememberTransformableState { centroid, factor, delta, _ ->
+                        val previous = zoom
                         zoom = (zoom * factor).coerceIn(1f, 6f)
+                        val anchor = if (centroid == Offset.Unspecified) Offset.Zero else centroid - Offset(width / 2, height / 2)
+                        val shifted = anchor + (pan - anchor) * (zoom / previous) + delta
                         val x = ((image.width * fit * zoom - width) / 2).coerceAtLeast(0f)
                         val y = ((image.height * fit * zoom - height) / 2).coerceAtLeast(0f)
-                        pan = Offset((pan.x + delta.x).coerceIn(-x, x), (pan.y + delta.y).coerceIn(-y, y))
+                        pan = Offset(shifted.x.coerceIn(-x, x), shifted.y.coerceIn(-y, y))
                     }
                     Image(image, "放大的真题附图", Modifier.fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (zoom > 1f) reset() else zoom = 2.5f }) }
@@ -649,6 +656,7 @@ internal fun PaperImage(model: FolioModel, name: String, load: (() -> Unit)? = m
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Subjective(paper: String, part: Part, records: Map<String, JsonObject>, model: FolioModel) {
     val state = rememberLazyListState()
@@ -658,7 +666,8 @@ private fun Subjective(paper: String, part: Part, records: Map<String, JsonObjec
         if (index >= 0) state.scrollToItem(index)
         model.targetQuestion.value = ""
     }
-    LazyColumn(Modifier.widthIn(max = 780.dp).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.widthIn(max = 780.dp).fillMaxWidth().imePadding(), state = state,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(part.items, key = { it.uid }) { question ->
             val record = records[question.uid]
             var draft by rememberSaveable(paper, question.uid) { mutableStateOf(record?.str("draft").orEmpty()) }
@@ -673,7 +682,7 @@ private fun Subjective(paper: String, part: Part, records: Map<String, JsonObjec
                 OutlinedTextField(draft, {
                     draft = it
                     model.saveDraft(question, draft, checks.toSet())
-                }, label = { Text("我的作答") }, modifier = Modifier.fillMaxWidth().testTag("draft"), minLines = 7)
+                }, label = { Text("我的作答") }, modifier = Modifier.fillMaxWidth().testTag("draft"), minLines = 5, maxLines = 12)
                 Text("${Regex("\\S+").findAll(draft).count()} 词 · ${draft.length} 字符")
                 listOf("回应题目要求", "表达准确、连贯", "检查拼写和标点").forEachIndexed { index, title ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -684,7 +693,7 @@ private fun Subjective(paper: String, part: Part, records: Map<String, JsonObjec
                         Text(title)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button({ model.saveDraft(question, draft, checks.toSet(), true) }, enabled = draft.isNotBlank()) { Text("完成练习") }
                     if (question.explanation.isNotBlank()) TextButton({ reference = !reference }) { Text("参考作答") }
                 }

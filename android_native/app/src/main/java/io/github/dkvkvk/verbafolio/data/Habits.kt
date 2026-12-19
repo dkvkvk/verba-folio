@@ -22,13 +22,16 @@ private fun Context.todayIntent() = PendingIntent.getActivity(this, 39,
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-private fun Context.status(payload: JsonObject): WidgetStatus {
+internal fun Context.status(payload: JsonObject): WidgetStatus {
     val exam = prefs().getString("exam", "cet6").orEmpty()
     val settings = payload.obj("snapshot").obj("vocab_study").obj("settings")
     val goal = settings.obj("daily_goal").num("value").toInt().takeIf { it in 5..200 } ?: prefs().getInt("daily-goal", 20)
     val date = if (settings.obj("exam_target").str("value").startsWith(exam)) settings.obj("exam_date").str("value")
         else prefs().getString("exam-date-$exam", "").orEmpty()
-    return widgetStatus(payload, goal, date)
+    val status = widgetStatus(payload, goal, date)
+    return if (prefs().getString("round-day", "") == LocalDate.now().toString())
+        status.copy(finished = true, target = "今日一轮已完成 · " + status.target)
+    else status
 }
 
 class VerbaStatusWidgetProvider : AppWidgetProvider() {

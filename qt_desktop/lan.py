@@ -19,6 +19,7 @@ import ssl
 import tempfile
 import threading
 import time
+import uuid
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -163,6 +164,27 @@ def current_snapshot(window, *, include_manual_fixes=False):
     return snapshot
 
 
+def mark_key(row):
+    return json.dumps([row.get(key) for key in ("paper_key", "section", "passage_index", "start_offset",
+                                               "end_offset", "text", "created_at")],
+                      ensure_ascii=False, separators=(",", ":"))
+
+
+def incoming_marks(existing, incoming):
+    """Restore numeric legacy ids without duplicating an already imported desktop span."""
+    seen = {mark_key(row) for row in existing}
+    result = []
+    for row in incoming:
+        key = mark_key(row)
+        if key in seen:
+            continue
+        seen.add(key)
+        if type(row.get("id")) is int and row["id"] > 0:
+            row = dict(row, id=str(uuid.uuid5(uuid.NAMESPACE_URL, "verba-folio:text-mark:" + key)))
+        result.append(row)
+    return result
+
+
 def merge_snapshot(window, snapshot, *, allow_word_only=False, include_manual_fixes=False):
     preview = copy(window.book)
     preview.merge(snapshot["vocabulary"], save=False, synchronize=True)
@@ -176,6 +198,9 @@ def merge_snapshot(window, snapshot, *, allow_word_only=False, include_manual_fi
             raise RuntimeError("先在此电脑准备相同的题库，再合并练习记录。")
         if not include_manual_fixes:
             study = {**study, "manual_fixes": []}
+        if study.get("text_marks"):
+            existing = window.api.request("backup/export").get("text_marks", [])
+            study = {**study, "text_marks": incoming_marks(existing, study["text_marks"])}
         result = window.api.request("backup/import", "POST", params={"merge": "true", "sync": "true"}, data={"data": study})
         count = result["imported"]["sessions"]
     scores_changed = scores != window.book.study.data

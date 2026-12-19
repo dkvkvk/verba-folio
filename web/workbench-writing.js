@@ -152,6 +152,7 @@
 
     return {
       render: renderWorkshop,
+      updateDraft: (draft, patch, options) => updateWorkshop(draft, draft, patch, options),
       select(uid) { workshopTask = uid; },
       overview(paper, tasks, title) {
         return `<section class="card workshop-overview"><h2 class="card-title">${escapeHtml(title)}</h2>

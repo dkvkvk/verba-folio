@@ -3,7 +3,7 @@ plugins {
     kotlin("android")
     kotlin("plugin.compose")
     kotlin("plugin.serialization")
-    kotlin("kapt")
+    id("com.google.devtools.ksp")
 }
 
 val studyAssets = tasks.register<Copy>("collectStudyAssets") {
@@ -27,7 +27,7 @@ android {
         versionName = "4.1.0"
     }
     buildTypes.getByName("release") {
-        ndk.abiFilters += "arm64-v8a"
+        ndk.abiFilters += setOf("arm64-v8a", "x86_64")
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -66,24 +66,31 @@ tasks.named("preBuild").configure { dependsOn(studyAssets) }
 kotlin { jvmToolchain(17) }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.05.01"))
-    implementation("androidx.activity:activity-compose:1.10.1")
+    // Pin the API 35-compatible lines, including during transitive version resolution.
+    // Activity 1.11 and Media3 1.10 need API 36. Compose UI 1.12, Adaptive 1.3 and
+    // Lifecycle 2.11 need API 37 and AGP 9.1.
+    fun api35(module: String, release: String) = create(module) {
+        version { strictly(release) }
+        because("Keep this dependency compatible with compileSdk 35 and AGP 8.9")
+    }
+    implementation(platform(api35("androidx.compose:compose-bom", "2026.06.01")))
+    implementation(api35("androidx.activity:activity-compose", "1.10.1"))
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material3.adaptive:adaptive:1.1.0")
+    implementation(api35("androidx.compose.material3.adaptive:adaptive", "1.2.0"))
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
-    implementation("androidx.room:room-runtime:2.7.1")
-    implementation("androidx.room:room-ktx:2.7.1")
-    kapt("androidx.room:room-compiler:2.7.1")
-    implementation("androidx.media3:media3-exoplayer:1.6.1")
-    implementation("androidx.media3:media3-session:1.6.1")
+    implementation(api35("androidx.lifecycle:lifecycle-viewmodel-compose", "2.10.0"))
+    implementation(api35("androidx.lifecycle:lifecycle-runtime-compose", "2.10.0"))
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+    implementation(api35("androidx.media3:media3-exoplayer", "1.9.3"))
+    implementation(api35("androidx.media3:media3-session", "1.9.3"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-    testImplementation("androidx.work:work-testing:2.10.1")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    testImplementation("androidx.work:work-testing:2.12.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.14.1")

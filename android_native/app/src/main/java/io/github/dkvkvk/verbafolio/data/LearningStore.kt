@@ -66,6 +66,11 @@ class LearningStore(context: Context) : java.io.Closeable {
         updated
     }
     suspend fun merge(other: JsonObject) = mutate { SyncMerge.merge(it, other) }
+    internal suspend fun confirm(preview: ImportPreview) = mutate { current ->
+        // Keep the comparison and the write in a single Room transaction.
+        check(current == preview.before) { "预览后本机档案已变化，请重新选择文件。" }
+        preview.merged
+    }
     fun wire(payload: JsonObject) = JsonObject(payload + mapOf(
         "lan_format" to JsonPrimitive(SyncMerge.SNAPSHOT), "client" to JsonPrimitive("android"),
         "version" to JsonPrimitive(BuildConfig.VERSION_NAME), "user" to JsonPrimitive(""), "updated_at" to JsonPrimitive(System.currentTimeMillis() / 1000)))

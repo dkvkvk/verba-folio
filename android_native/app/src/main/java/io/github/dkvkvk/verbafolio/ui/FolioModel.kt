@@ -4,6 +4,7 @@ import androidx.core.content.edit
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dkvkvk.verbafolio.data.*
@@ -58,6 +59,13 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val part = MutableStateFlow("")
     val targetQuestion = MutableStateFlow("")
     val loading = MutableStateFlow(false)
+    internal val preview = MutableStateFlow<ImportPreview?>(null)
+    internal val lastSyncAt = MutableStateFlow(prefs.getLong("last-sync-at", 0))
+    internal val haptics = MutableStateFlow(prefs.getBoolean("touch-feedback", true))
+    internal fun touchFeedback(enabled: Boolean) {
+        haptics.value = enabled
+        prefs.edit { putBoolean("touch-feedback", enabled) }
+    }
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val repository = PaperRepository(app, assets)
     internal val readings = ReadingLibrary(java.io.File(app.filesDir, "personal-readings"))
@@ -111,6 +119,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     private val pendingDrafts = mutableMapOf<String, Job>()
 
     internal val hall = ExamController(this, store, viewModelScope)
+    internal val rounds = RoundController(this, store, viewModelScope)
     internal val examAssets = ExamAssets(assets)
     internal val chunks by lazy { Collocations.parse(assets.asset("collocations.json")) }
     internal fun studyChunks(mode: String) {
@@ -585,16 +594,50 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         }
         messages.tryEmit("备份已保存。")
     } }
-    fun import(uri: Uri, passphrase: String) { run {
-        val data = withContext(Dispatchers.IO) {
-            val buffer = ByteArrayOutputStream()
-            (resolver.openInputStream(uri) ?: error("无法打开备份。")).use { it.copyBounded(buffer, Crypto.BACKUP_LIMIT.toLong()) }
-            Crypto.decrypt(Crypto.parse(buffer.toByteArray()), passphrase)
+    private fun backupName(uri: Uri): String {
+        val displayName = if (uri.scheme == "content") runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+            }
+        }.getOrNull() else uri.lastPathSegment
+        return displayName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[\\p{Cc}\\p{Cf}]"), "").trim().take(200)
+    }
+
+    fun import(uri: Uri, passphrase: String) {
+        if (loading.value || preview.value != null) return
+        loading.value = true
+        run {
+            try {
+                preview.value = withContext(Dispatchers.IO) {
+                    val buffer = ByteArrayOutputStream()
+                    (resolver.openInputStream(uri) ?: error("无法打开备份。")).use {
+                        it.copyBounded(buffer, Crypto.BACKUP_LIMIT.toLong())
+                    }
+                    val wire = Crypto.parse(buffer.toByteArray())
+                    val data = Crypto.decrypt(wire, passphrase)
+                    val format = if (wire.str("format") == Crypto.FORMAT) "加密备份" else "明文备份"
+                    val source = backupName(uri).let { if (it.isEmpty()) format else "$format · $it" }
+                    ArchiveHealth.preview(store.snapshot(), data).copy(source = source)
+                }
+            } finally { loading.value = false }
         }
-        store.merge(data); messages.tryEmit("学习记录已合并。")
-    } }
+    }
+    internal fun finishImport(confirmed: Boolean) {
+        val pending = preview.value ?: return
+        preview.value = null
+        if (!confirmed) return
+        loading.value = true
+        run {
+            try {
+                store.confirm(pending)
+                messages.tryEmit("学习记录已合并。")
+            } finally { loading.value = false }
+        }
+    }
     fun sync(mode: String, target: String, user: String, token: String, passphrase: String) {
-        if (loading.value) return
+        if (loading.value || preview.value != null) return
         if (passphrase.isBlank()) { messages.tryEmit("请填写与其他设备相同的同步口令。"); return }
         loading.value = true
         run {
@@ -611,6 +654,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                     provider.push(Crypto.encrypt(merged, passphrase, Crypto.CLOUD_LIMIT), remote)
                 }
                 if (mode == "gist" && locator.isNotBlank()) { gist.value = locator; prefs.edit { putString("gist", locator) } }
+                lastSyncAt.value = System.currentTimeMillis()
+                prefs.edit { putLong("last-sync-at", lastSyncAt.value) }
                 messages.tryEmit("加密同步完成。")
             } finally { loading.value = false }
         }

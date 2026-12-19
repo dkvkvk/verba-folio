@@ -93,7 +93,7 @@
       state, saveState, permitted: reviewAllowed,
     });
   }
-  const { recordAnswer, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
+  const { recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
     mountVideo, mountMistakeTags, reviewAllowed,
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
@@ -130,6 +130,7 @@
   const examHost = {
     refresh: () => renderPage(),
     suspend: () => {
+      document.querySelector("dialog.smart-round[open]")?.close();
       workbenchPage.leave();
       workbenchPage.clearClock();
       window.Writing?.stop();
@@ -192,7 +193,11 @@
         assistant: renderAssistant, settings: renderSettings,
         sync: (root) => window.VerbaSyncPage.render(root,
           { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController,
-            progressVersion: () => `${state.cloud.revision || 0}:${storageMergeCount}` }),
+            progressVersion: () => {
+              // A second tab's write may be visible before its storage event arrives.
+              mergeSavedProgress(undefined, true);
+              return `${state.cloud.revision || 0}:${storageMergeCount}`;
+            } }),
       },
     });
 
@@ -373,15 +378,17 @@
     const target = sync.cloudTarget(sync.cloudConfig(state.cloud));
     const pending = sync.hasUnsynced(state.cloud, target);
     const offline = !navigator.onLine;
+    const connection = navigator.connection;
+    const weak = !offline && (["slow-2g", "2g"].includes(connection?.effectiveType) || connection?.rtt >= 800);
     const failed = Boolean(target && state.cloud.autoSync && state.cloud.autoError === target);
-    const text = offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : pending ? "有未同步变更"
+    const text = offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本地学习 · 未配置云端";
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
       const badge = document.getElementById(id);
       if (badge.textContent !== text) badge.textContent = text;
       badge.classList.toggle("sync-pending", pending || failed);
     }
-    document.getElementById("mobile-sync-badge").hidden = !pending && !offline && !failed;
+    document.getElementById("mobile-sync-badge").hidden = !pending && !offline && !weak && !failed;
     document.querySelector("#sidebar [data-quick-sync]").hidden = (!pending && !failed) || offline;
   }
 
@@ -481,7 +488,7 @@
       for (const tag of card.tags || []) dueTags.set(tag, (dueTags.get(tag) || 0) + 1);
     }
     const topTags = [...dueTags].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 8);
-    const practice = tools.completedPractice(state.webRecords.attempts, state.snapshot.study?.sessions || [],
+    const practice = !!window.VerbaSmartRound.lastRound(day) || tools.completedPractice(state.webRecords.attempts, state.snapshot.study?.sessions || [],
       state.webRecords.compositions, allPapers(), day, scores.localDay);
     const done = tools.checklist({ words, goal, due: s.due, cards: s.cards, questions, errors, practice });
     const tasks = [
@@ -501,6 +508,7 @@
         </div>
       </div>
 
+      <section class="card round-launch" data-smart-round aria-label="今日智能一轮"></section>
       <section class="card sprint-card">
         <div><h2 class="card-title">考试倒计时</h2><p id="sprint-countdown" role="status">${countdown}</p></div>
         <div class="row sprint-fields">
@@ -556,6 +564,14 @@
           .join("")}
       </div>
     `;
+    window.VerbaSmartRound.mount(root.querySelector("[data-smart-round]"), {
+      state, allPapers, reviewAllowed, currentMistakes, recordAnswer, setMastery, mountMistakeTags, renderPage,
+      escapeHtml, showToast, mergeSavedProgress, saveState: saveInMemoryOnFailure, flushSave,
+      updateDraft: workbenchPage.updateDraft,
+      rateWord: (card, grade, polysemy) => polysemy
+        ? vocabularyPage.recordQuick(card, grade, "polysemy", [])
+        : vocabularyPage.recordQuick(card, grade, skills.PERSONAL_BOOK),
+    });
     root.querySelector("#sprint-target").onchange = (event) => {
       skills.setSetting(state.snapshot.vocab_study ||= scores.normalize({}), "exam_target", event.target.value);
       saveState();
@@ -803,6 +819,7 @@
     if (storageExport) storageExport.onclick = exportBackup;
     syncController.schedule();
     window.addEventListener("offline", updateSyncBadge);
+    navigator.connection?.addEventListener?.("change", updateSyncBadge);
     document.addEventListener("click", (event) => {
       if (event.target.closest("[data-zen-toggle]")) toggleZen();
     });
@@ -839,7 +856,11 @@
     document.addEventListener("visibilitychange", refreshDay);
     window.addEventListener("storage", (event) => {
       window.ExamRoom.watch(event, examHost);
-      if (event.key === STORAGE_KEY && mergeSavedProgress(event) && state.page === "today") renderPage();
+      if (event.key === window.VerbaSmartRound.summaryKey && state.page === "today") renderPage();
+      if (event.key === STORAGE_KEY && mergeSavedProgress(event)) {
+        if (state.page === "today") renderPage();
+        if (state.page === "sync") window.VerbaSyncPage.refreshOverview(state);
+      }
     });
     appearance.bindTheme();
     document.querySelectorAll("[data-theme-toggle]").forEach((button) => { button.onclick = cycleTheme; });

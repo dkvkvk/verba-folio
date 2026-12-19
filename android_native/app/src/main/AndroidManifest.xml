@@ -9,7 +9,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:label="素笺研习" android:icon="@mipmap/folio_icon" android:roundIcon="@mipmap/folio_icon"
-        android:theme="@style/Theme.Folio" android:allowBackup="false" android:usesCleartextTraffic="false">
+        android:theme="@style/Theme.Folio" android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false">
         <receiver android:name=".data.VerbaStatusWidgetProvider" android:exported="false" android:label="今日研习">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/status_widget" />

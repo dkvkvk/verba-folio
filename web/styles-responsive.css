@@ -40,16 +40,37 @@
 }
 
 @media (max-width: 580px) {
-  .mobile-bar { gap: 4px; padding-inline: 10px; }
+  .mobile-bar { gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; }
   .mobile-bar .btn-quiet { padding-inline: 5px; white-space: nowrap; }
-  .mobile-brand { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .mobile-brand { flex: 1; min-width: 0; font-size: 14px; text-align: center; white-space: nowrap; }
   .mobile-brand-en { display: none; }
   .mobile-bar [data-theme-toggle] { font-size: 18px; }
+  .archive-counts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .page-root, .page-root:has(.vocab-workspace) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  :is(.page-header, .card, .exam-dialog, .quick-dialog) .row > :not(input[type=checkbox],input[type=radio]) {
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  }
+  .cloud-actions, .mistake-tags .row { gap: 8px; }
+  .mistake-tags label, .cloud-actions button, .cloud-backup-import, dialog button, .vocab-sheet-actions button { min-height: 42px; }
+  .vocab-sheet-actions { max-width: 55%; justify-content: end; }
+  .vocab-sheet-list { max-height: 55dvh; overscroll-behavior: contain; }
+  .quick-dialog, .exam-dialog, .vocab-sheet {
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-wrap: anywhere; overscroll-behavior: contain;
+    scroll-padding-block: 14px;
+  }
+  .quick-dialog[open] { grid-template-columns: minmax(0,1fr); }
+  .chunk-card[open] { grid-template-rows: auto auto minmax(0,1fr) auto auto; }
+  .chunk-card dl { overflow-y: auto; overscroll-behavior: contain; }
+  .chunk-card dd[lang=en] { font: 1.15rem/1.6 var(--font-reading); }
+  .merge-preview .highlight-editor-form { grid-template-rows: auto auto minmax(0,1fr) auto; min-height: 0; }
+  .merge-details { overflow-y: auto; margin: 4px 0; }
+  .merge-preview p { max-height: 22dvh; overflow-y: auto; }
   .page-root > .card, .workbench-grid .card { padding: 14px; }
   .listening-panel :is(button, select), .phrasebook-card button { min-height: 40px; }
   .sprint-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
   .sprint-fields > :is(select, .date-field) { width: 100%; min-width: 0; }
-  .vocab-sheet { max-height: calc(100dvh - 28px); }
   .vocab-sheet-main { flex-basis: 0; }
   .vocab-sheet-actions button { padding-inline: 8px; white-space: nowrap; }
   .vocab-card-top { gap: 4px; }
@@ -58,7 +79,7 @@
   .qwerty-row { gap: 3px; }
   .qwerty-key { min-width: 22px; height: 34px; font-size: 11.5px; border-radius: 7px; }
   .qwerty-key small { font-size: 8.5px; }
-  .page-root:has(.vocab-workspace) { padding: 12px 12px 22px; }
+  .page-root:has(.vocab-workspace) { padding: 12px 12px calc(22px + env(safe-area-inset-bottom)); }
   .vocab-workspace .page-header { margin-bottom: 10px; gap: 8px; }
   .vocab-workspace .page-title { font-size: 24px; }
   .vocab-workspace .page-sub { font-size: 12.5px; margin-top: 2px; }
@@ -82,6 +103,10 @@
   .vocab-slot { min-width: 1.02em; height: 1.48em; font-size: clamp(14px, 4.2vw, 19px); }
   #vocab-feedback { min-height: 1.2em; margin: 6px 0 8px; font-size: 13px; }
   .vocab-report-metrics > div { padding: 9px; }
+}
+
+@media (max-width: 399px) {
+  .mobile-brand { display: none; }
 }
 
 @media (max-width: 560px) {
@@ -165,6 +190,12 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
 .exam-items label:has(input:checked) { background:var(--accent-soft); }
 .exam-prompt textarea { width:100%; min-height:35vh; resize:vertical; font:inherit; margin:14px 0; }
 .exam-history { max-height:210px; overflow:auto; display:grid; }
+.exam-history, .exam-dialog [data-entries] { overflow-wrap: anywhere; }
+.exam-dialog [data-entries] article small { color: var(--muted); }
+.exam-dialog :is(h2,h3) { line-height: 1.45; }
+.exam-dialog .row > label, .card:has([data-print]) label { color: var(--text); }
+.card:has([data-print]) .row + .row { margin-top: 12px; }
+.exam-dialog [data-entries] article .exam-text { margin-block: 8px; }
 @media(min-width:800px) {
   .exam-material, .exam-material + .exam-items { max-height:60dvh; overflow:auto; padding-right:10px; }
 }

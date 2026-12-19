@@ -71,13 +71,13 @@ class UpdaterTest {
         val sha256 = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         val sums = "$sha256  VerbaFolio-3.7.2-android-arm64.apk\n"
 
+        val dir = Files.createTempDirectory("verba-update-test").toFile()
         val server = MockWebServer()
         server.start()
         try {
             server.enqueue(MockResponse().setBody(sums))
             server.enqueue(MockResponse().setBody(Buffer().write(payload)))
 
-            val dir = Files.createTempDirectory("verba-update-test").toFile()
             val update = AppUpdate(
                 version = "3.7.2",
                 tag = "android-v3.7.2",
@@ -105,6 +105,7 @@ class UpdaterTest {
             }
             assertFalse(dir.resolve("updates/VerbaFolio-3.7.2-android-arm64.apk.part").exists())
         } finally {
+            dir.deleteRecursively()
             server.shutdown()
         }
     }

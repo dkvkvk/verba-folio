@@ -18,6 +18,9 @@ on:
       - "scripts/check-sw-update-browser.cjs"
       - "scripts/check-collocations-asset.cjs"
       - "scripts/check-v41-sync.cjs"
+      - "scripts/check-smart-round*.cjs"
+      - "scripts/check-archive*.cjs"
+      - "scripts/fixtures/v42-archive.json"
       - "scripts/fixtures/v41-mistake-tags*.json"
       - "scripts/build-web-content.py"
       - "scripts/publish-listening-tracks.py"
@@ -63,7 +66,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
       - name: Run vocabulary regression tests before deployment
-        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs
+        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs scripts/check-smart-round.cjs scripts/check-archive.cjs
 
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
@@ -78,6 +81,8 @@ jobs:
       - name: Check responsive themes, focus and text contrast
         run: |
           node scripts/check-responsive-browser.cjs
+          node scripts/check-smart-round-browser.cjs
+          node scripts/check-archive-browser.cjs
           node scripts/check-reading-browser.cjs
           node scripts/check-sw-update-browser.cjs
 

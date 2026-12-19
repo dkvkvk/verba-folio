@@ -243,5 +243,5 @@
     } catch (error) { status.textContent = error.message; }
   }
 
-  root.VerbaCollocations = { compile, match, bind, deck };
+  root.VerbaCollocations = { compile, match, bind, deck, load };
 })(typeof window === "undefined" ? globalThis : window);

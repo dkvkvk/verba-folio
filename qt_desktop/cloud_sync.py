@@ -794,6 +794,37 @@ def normalize_web_records(raw=None, *, strict=False):
     return result
 
 
+def _utf16(text):
+    return text.encode("utf-16-be", "surrogatepass")
+
+
+def _stable_record(row):
+    def canonical(value):
+        if isinstance(value, dict):
+            return {k: canonical(value[k]) for k in sorted(value, key=_utf16)}
+        if isinstance(value, list):
+            return [canonical(v) for v in value]
+        return int(value) if isinstance(value, float) and value.is_integer() else value
+    return _utf16(json.dumps(canonical(row), separators=(",", ":"), ensure_ascii=False))
+
+
+def _record_tie(row):
+    return bool(row.get("deleted")), len(row), _stable_record(row)
+
+
+def _record_time(row):
+    for key in ("updated_at", "reviewed_at", "submitted_at"):
+        value = row.get(key)
+        if type(value) in (int, float) and value and math.isfinite(value):
+            return value
+    return 0
+
+
+def _record_order(row):
+    return (_record_time(row), _utf16(str(row.get("uid") or row.get("paper_key"))),
+            _utf16(str(row.get("q_no", ""))), _utf16(str(row.get("chosen", ""))))
+
+
 def merge_compositions(left, right):
     # JavaScript compares strings by UTF-16 code units.
     def wire(text):
@@ -805,7 +836,12 @@ def merge_compositions(left, right):
     for row in left + right:
         key = (wire(row["paper_key"]), wire(row["uid"]))
         previous = records.get(key, {})
-        winner = row if not previous or rank(row) > rank(previous) else previous
+        if not previous or rank(row) > rank(previous):
+            winner = row
+        elif row != previous and rank(row) == rank(previous) and _record_tie(row) > _record_tie(previous):
+            winner = row
+        else:
+            winner = previous
         completed = max(previous.get("completed_at", -1), row.get("completed_at", -1))
         records[key] = winner if completed < 0 else {**winner, "completed_at": completed}
     return [records[key] for key in sorted(records)]
@@ -828,6 +864,8 @@ def merge_highlights(left, right):
 def merge_web_records(left, right):
     left, right = normalize_web_records(left), normalize_web_records(right)
     def index(field, row):
+        if field == "bookmarks" and not row.get("uid"):
+            return row["paper_key"] + "::" + str(row.get("q_no", ""))
         uid = row.get("uid") or row.get("paper_key")
         return (uid, row.get("submitted_at", 0), row["chosen"]) if field == "attempts" else uid
     result = {}
@@ -838,16 +876,9 @@ def merge_web_records(left, right):
         if field == "examSims":
             sims = {}
             def rank(row):
-                def canonical(value):
-                    if isinstance(value, dict):
-                        return {k: canonical(value[k]) for k in sorted(value, key=lambda s: s.encode("utf-16-be", "surrogatepass"))}
-                    if isinstance(value, list):
-                        return [canonical(v) for v in value]
-                    return int(value) if isinstance(value, float) and value.is_integer() else value
                 numeric = ("updated_at", "total", "objective", "submitted_at")
                 rest = {k: v for k, v in row.items() if k not in numeric}
-                stable = json.dumps(canonical(rest), separators=(",", ":"), ensure_ascii=False)
-                return (*[row.get(k, -1) for k in numeric], stable.encode("utf-16-be", "surrogatepass"))
+                return (*[row.get(k, -1) for k in numeric], _stable_record(rest))
             for row in left[field] + right[field]:
                 key = row["id"].encode("utf-16-be", "surrogatepass")
                 if key not in sims or rank(row) > rank(sims[key]):
@@ -868,11 +899,19 @@ def merge_web_records(left, right):
         for row in left[field] + right[field]:
             key = index(field, row)
             previous = rows.get(key, {})
-            stamp = row.get("updated_at", row.get("submitted_at", 0))
-            prior = previous.get("updated_at", previous.get("submitted_at", 0))
-            if not previous or stamp > prior or (stamp == prior and (field != "mastery" or row["resolved"])):
-                rows[key] = {**previous, **row}
-        result[field] = [rows[key] for key in sorted(rows)] if field == "mastery" else list(rows.values())
+            if not previous or previous == row:
+                rows[key] = row
+                continue
+            delta = _record_time(row) - _record_time(previous)
+            if delta:
+                newer = delta > 0
+            elif field == "mastery":
+                newer = row["resolved"]
+            else:
+                newer = _record_tie(row) > _record_tie(previous)
+            rows[key] = {**previous, **row} if newer else {**row, **previous}
+        result[field] = ([rows[key] for key in sorted(rows, key=_utf16)] if field == "mastery"
+                         else sorted(rows.values(), key=_record_order))
     return result
 
 

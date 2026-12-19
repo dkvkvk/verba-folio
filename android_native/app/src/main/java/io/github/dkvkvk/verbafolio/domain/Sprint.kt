@@ -137,7 +137,8 @@ internal fun widgetStatus(archive: JsonObject, goal: Int, target: String, today:
 internal data class DrillItem(val source: RevisionItem, val question: Question, val title: String, val context: String, val sectionId: String = question.section)
 
 internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, strategy: String, count: Int,
-    examOf: (String) -> String?, cause: String = "", load: (String) -> Paper?): List<DrillItem> {
+    examOf: (String) -> String?, cause: String = "", priorityCause: String? = null,
+    load: (String) -> Paper?): List<DrillItem> {
     val last = mutableMapOf<String, Long>()
     fun track(uid: String, time: String) { last.merge(uid, localTime(time), ::maxOf) }
     val records = archive.obj("web_records")
@@ -155,7 +156,13 @@ internal fun selectDrill(archive: JsonObject, exam: String, types: Set<String>, 
         (cause.isEmpty() || MistakeTags.read(tagged, it.uid)?.tags?.contains(cause) == true) &&
         (exam.isEmpty() || examOf(it.key) == exam) && (types.isEmpty() || sectionName(it.uid) in types) &&
             (strategy != "仅待攻克错题" || !it.mastered)
-    }.sortedWith(compareBy<RevisionItem> { if (strategy == "久未复习优先") 0 else -it.errors }
+    }.sortedWith(compareBy<RevisionItem> {
+        when {
+            priorityCause != null -> if (MistakeTags.read(tagged, it.uid)?.tags?.contains(priorityCause) == true) 0 else 1
+            strategy == "久未复习优先" -> 0
+            else -> -it.errors
+        }
+    }
         .thenBy { last[it.uid] ?: 0 }.thenBy { it.uid }).mapNotNull { source ->
         if (!cache.containsKey(source.key)) cache[source.key] = load(source.key)
         val paper = cache[source.key] ?: return@mapNotNull null

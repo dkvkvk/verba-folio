@@ -76,6 +76,16 @@
         this.el("quick-flip")?.focus({ preventScroll: true });
       },
 
+      recordQuick(card, grade, id = this.id, cards = this.snapshot.vocabulary) {
+        scores.record(this.study, this.device, id, card, grade === "known", "",
+          { reviews: Number(grade === "known") }, undefined, grade === "forgot");
+        const personal = cards.find((row) => core.wordKey(row.term) === core.wordKey(card.term));
+        if (personal) {
+          core.rateQuick(personal, grade, Date.now() / 1000);
+          Object.assign(personal, scores.projectWord(this.study, personal));
+        }
+      },
+
       gradeQuick(index) {
         const round = this.quick;
         const card = this.current();
@@ -84,13 +94,7 @@
         const grade = choosing ? (round.choices[index] === card.meaning.trim() ? "known" : "forgot")
           : ["known", "fuzzy", "forgot"][index];
         this.api.mergeSavedProgress();
-        scores.record(this.study, this.device, this.id, card, grade === "known", "",
-          { reviews: Number(grade === "known") }, undefined, grade === "forgot");
-        const personal = this.snapshot.vocabulary.find((row) => core.wordKey(row.term) === core.wordKey(card.term));
-        if (personal) {
-          core.rateQuick(personal, grade, Date.now() / 1000);
-          Object.assign(personal, scores.projectWord(this.study, personal));
-        }
+        this.recordQuick(card, grade);
         round.similarCard = grade === "forgot" ? card : null;
         if (grade === "forgot") round.wrong.push(card);
         round.index += 1;

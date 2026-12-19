@@ -930,6 +930,14 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     assert.deepEqual((await stored()).snapshot, before.snapshot);
     backup.snapshot.vocabulary.push({ term: "imported", meaning: "导入", due: 0, stage: 0 });
     await upload("#import-json-input", "desktop.json", backup);
+    const preview = page.getByRole("dialog", {name: "导入前变更预览"});
+    await preview.getByText("新增 1 · 更新 0", { exact:true }).first().waitFor();
+    assert.deepEqual((await stored()).snapshot, before.snapshot);
+    await preview.getByRole("button", {name:"取消"}).click();
+    await preview.waitFor({state:"detached"});
+    assert.deepEqual((await stored()).snapshot, before.snapshot);
+    await upload("#import-json-input", "desktop.json", backup);
+    await preview.getByRole("button", {name:"确认合并"}).click();
     await page.locator("#cloud-status-line").filter({ hasText: /已合并导入备份/ }).waitFor();
     assert.ok((await stored()).snapshot.vocabulary.some((row) => row.term === "imported"));
     await page.goto(base + "?page=workbench");
@@ -1921,7 +1929,8 @@ async function checkBackupPassphraseDialog(browser, base) {
     await page.locator("#cloud-status-line").filter({ hasText: "已取消备份导入" }).waitFor();
     await load();
     await importDialog.getByLabel("备份口令").fill(" test phrase ");
-    await importDialog.getByRole("button", { name: "解密并导入" }).click();
+    await importDialog.getByRole("button", { name: "解密并预览" }).click();
+    await page.getByRole("dialog", { name: "导入前变更预览" }).getByRole("button", {name:"确认合并"}).click();
     await page.locator("#cloud-status-line").filter({ hasText: "已合并导入备份" }).waitFor();
     assert.deepEqual(nativeDialogs, []);
     console.log("Backup: app dialogs support focused keyboard entry, cancel and encrypted export/import");
@@ -2234,6 +2243,9 @@ async function checkListeningSources(browser, base, site) {
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await status.filter({ hasText: "当前离线" }).waitFor();
+    assert.match(await status.textContent(), /请点「从本地选择音频」/);
+    await page.locator("[data-audio-retry]").click();
+    await status.filter({ hasText: "联网后点「重新加载」" }).waitFor();
     assert.equal(await page.locator("[data-audio-retry]").isVisible(), true);
     assert.equal(await page.locator("[data-audio-open]").isVisible(), true);
     assert.equal(await audio.isVisible(), false);

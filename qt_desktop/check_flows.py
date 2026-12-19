@@ -278,6 +278,62 @@ def verify_study_plans(window, app, report, paper, questions):
     return mock_sid, limits
 
 
+def verify_legacy_marks(window, backup, folder):
+    import uuid
+    from archive_health import confirm_import, preview_import
+    # Old Web/Android merges assigned numeric ids. Import the same span and
+    # an adjacent one into the real SQLite store, then re-import the old file.
+    original = backup["text_marks"][0]
+    duplicate = dict(original, id=1)
+    offset = original["end_offset"]
+    extra = dict(original, id=2, start_offset=offset, end_offset=offset + 3, text="the")
+    path = folder / "legacy-marks.json"
+    payload = {key: [] for key in ("sessions", "wrong_book", "favorites", "notes", "manual_fixes")}
+    write_json(path, dict(payload, format="cet6-backup", version=1, text_marks=[duplicate, extra]))
+    plan = preview_import(window, path)
+    assert plan.changes["highlights"]["added"] == 1
+    confirm_import(window, plan)
+    result = window.api.request("backup/export")["text_marks"]
+    assert original in result and len(result) == len(backup["text_marks"]) + 1
+    assert all(uuid.UUID(row["id"]) for row in result)
+    again = preview_import(window, path)
+    assert again.changes["highlights"]["added"] == 0
+    confirm_import(window, again)
+    assert window.api.request("backup/export")["text_marks"] == result
+
+
+def verify_round_resume(window, app):
+    from PySide6.QtWidgets import QPushButton
+    from round_dialog import RoundDialog
+    from smart_round import RoundPlan
+    api = window.api
+    window.selector.setCurrentIndex(window.selector.findData("cet4"))
+    request = {"kind": "reading", "paper_keys": ["cet4-2025-12-1"], "redraw": True}
+    sid = api.request("sessions/passage", "POST", data=request)["session_id"]
+    questions = api.request(f"sessions/{sid}")["questions"]
+    keys = {q["uid"]: api.request("questions/" + q["uid"])["answer"] for q in questions}
+    first = questions[0]["uid"]
+    api.request(f"sessions/{sid}", "PUT", data={"answers": {first: keys[first]}, "current_uid": first, "elapsed_sec": 8})
+    # Isolate step 3 without changing the profile's real vocabulary or mistakes.
+    with patch("round_dialog.plan_round", return_value=RoundPlan(10, [], [], "", None)):
+        dialog = RoundDialog(window, 10)
+    dialog.show()
+    app.processEvents()
+    assert dialog.resumed and dialog.passage["session"]["id"] == sid
+    assert dialog.answers == {first: keys[first]}
+    for q in questions[1:]:
+        next(b for b in dialog.choice_group.buttons() if b.property("answer") == keys[q["uid"]]).click()
+        button = "提交判分" if q == questions[-1] else "下一题"
+        next(b for b in dialog.scroll.widget().findChildren(QPushButton) if b.text() == button).click()
+        app.processEvents()
+    saved = api.request(f"sessions/{sid}")["session"]
+    assert saved["submitted_at"] and saved["answers"] == keys and saved["elapsed_sec"] >= 8
+    assert dialog.finished_round and dialog.answered == dialog.correct == len(questions)
+    assert "100%" in window.prefs["today_round"]["summary"]
+    dialog.accept()
+    dialog.deleteLater()
+
+
 def main():
     report = Path(sys.argv[1])
     report.mkdir(parents=True, exist_ok=True)
@@ -424,6 +480,7 @@ def main():
         restored = api.request(f"sessions/{saved['id']}")["session"]
         assert restored["session_key"] == saved["session_key"] and restored["shuffle_choices"] and restored["timer_paused"]
         assert api.request(f"sessions/{mock_id}")["session"]["mock"]["used"] == mock_limits
+        verify_legacy_marks(window, backup, Path(path))
         assert window.content.audio_path(paper["audio_path"]).is_file()
         print("Verifying interrupted transfers, an unavailable primary release and offline ZIP reading.")
         verify_recovery(window.content, paper["audio_path"], Path(path))
@@ -465,6 +522,8 @@ def main():
         room.tick()
         assert room.report["id"] in {r["id"] for r in loaded_web_records(window)["examSims"]}
         assert room.report["drafts"] and len(room.graded) == 55
+        print("Resuming an unfinished reading passage in the smart round and persisting its grade.", flush=True)
+        verify_round_resume(window, app)
         window.close()
         app.processEvents()
         from PySide6.QtTest import QTest
@@ -474,7 +533,8 @@ def main():
         "annotations": True, "backup": True, "resumed_transfer": True, "fallback_on_primary_failure": True,
         "offline_zip": True, "complete_passages": True, "stable_shuffle": True, "paused_timer": True,
         "unanswered_navigation": True, "today_review": True, "ab_dictation": True, "context_cards": True,
-        "mock_exam": True, "study_report": True, "reference_layouts": True, "paginated_library": True, "settings_tabs": True})
+        "mock_exam": True, "study_report": True, "reference_layouts": True, "paginated_library": True, "settings_tabs": True,
+        "smart_round_resume": True})
     print("Windows Qt flows passed.")
 
 

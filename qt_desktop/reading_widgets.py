@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QG
 from cloud_sync import loaded_web_records, merge_web_records, web_records_path
 from reading_core import CAUSES, KIND_LABEL, article, article_export, block_matches, blocks, new_cause, reading_time
 from runtime import write_json
-from ui import button, label, reader, set_reading_document, theme_colors, toolbar
+from ui import button, fit_dialog, label, reader, set_reading_document, theme_colors, toolbar
 from vocab_dicts import normalize_tags
 
 
@@ -29,8 +29,11 @@ class CauseEditor(QDialog):
         super().__init__(parent)
         self.app, self.uid = window, uid
         self.setWindowTitle("错因标签")
+        fit_dialog(self, 490, 340)
         prior = loaded_web_records(window).get("mistakeTags", {}).get(uid, {})
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
         layout.addWidget(label("错因标签 · 最多选 3 项", "Heading"))
         grid = QGridLayout()
         self.checks = {}
@@ -157,8 +160,10 @@ class BlockLayer(QObject):
         dialog = QDialog(self.editor)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.setWindowTitle(tag)
-        dialog.resize(450, 290)
+        fit_dialog(dialog, 490, 390)
         body = QVBoxLayout(dialog)
+        body.setContentsMargins(18, 16, 18, 16)
+        body.setSpacing(10)
         body.addWidget(label(row["expr"], "Title"))
         body.addWidget(label("常见义  " + row["common"], "Muted"))
         body.addWidget(label("考场高频义  " + row["examMeaning"], "Heading"))

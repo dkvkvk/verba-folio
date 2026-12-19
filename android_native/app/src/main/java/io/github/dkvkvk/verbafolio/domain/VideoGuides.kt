@@ -88,7 +88,7 @@ internal object VideoGuides {
             if (value.uploader.isNotEmpty()) put("uploader", value.uploader)
         }
     }
-    private fun normalize(row: JsonObject): JsonObject? {
+    internal fun normalize(row: JsonObject): JsonObject? {
         val key = row.text("key", 620)?.takeIf(keyPattern::matches) ?: return null
         val stamp = row.number("updated_at")?.takeIf { it in 0.0..4102444800.0 } ?: return null
         val deleted = (row["deleted"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: return null

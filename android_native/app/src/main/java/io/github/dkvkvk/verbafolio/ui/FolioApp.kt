@@ -16,12 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.window.core.layout.WindowWidthSizeClass
+import kotlinx.coroutines.flow.collectLatest
+import androidx.window.core.layout.WindowSizeClass
 import io.github.dkvkvk.verbafolio.data.*
 import io.github.dkvkvk.verbafolio.domain.*
 import java.time.LocalDate
@@ -30,7 +33,14 @@ import java.time.temporal.ChronoUnit
 internal val PageSpace = 18.dp
 
 @Composable
-private fun FolioTheme(palette: String, dark: Boolean, content: @Composable () -> Unit) {
+internal fun touchPulse(model: FolioModel): () -> Unit {
+    val output = LocalHapticFeedback.current
+    return remember(model, output) {
+        { if (model.haptics.value) output.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    }
+}
+
+internal fun folioColors(palette: String, dark: Boolean): ColorScheme {
     val moss = palette == "moss"
     val light = if (moss) lightColorScheme(primary = Color(0xFF365A47), onPrimary = Color.White,
         background = Color(0xFFF3F4EB), surface = Color(0xFFFDFDF5), onSurface = Color(0xFF19251D),
@@ -46,11 +56,19 @@ private fun FolioTheme(palette: String, dark: Boolean, content: @Composable () -
         onBackground = Color(0xFFF3EADB), surfaceVariant = if (moss) Color(0xFF29382F) else Color(0xFF3D3528),
         secondaryContainer = if (moss) Color(0xFF314739) else Color(0xFF4D412B),
         onSecondaryContainer = Color(0xFFF3EADB), outline = Color(0xFFAC9C84))
-    val defaults = Typography()
     val paletteColors = if (dark) night else light
-    MaterialTheme(colorScheme = paletteColors.copy(onSurfaceVariant = paletteColors.onSurface.copy(alpha = .8f),
+    return paletteColors.copy(onSurfaceVariant = paletteColors.onSurface.copy(alpha = .85f),
+        primaryContainer = paletteColors.secondaryContainer, onPrimaryContainer = paletteColors.onSecondaryContainer,
+        secondary = paletteColors.primary, onSecondary = paletteColors.onPrimary,
         surfaceContainer = paletteColors.surface, surfaceContainerHigh = paletteColors.surfaceVariant,
-        surfaceContainerLow = paletteColors.surface, outlineVariant = paletteColors.outline.copy(alpha = .45f)), typography = defaults.copy(
+        surfaceContainerLow = paletteColors.surface, surfaceContainerHighest = paletteColors.surfaceVariant,
+        outlineVariant = paletteColors.outline.copy(alpha = .45f))
+}
+
+@Composable
+private fun FolioTheme(palette: String, dark: Boolean, content: @Composable () -> Unit) {
+    val defaults = Typography()
+    MaterialTheme(colorScheme = remember(palette, dark) { folioColors(palette, dark) }, typography = defaults.copy(
         headlineMedium = defaults.headlineMedium.copy(fontFamily = FontFamily.Serif),
         titleLarge = defaults.titleLarge.copy(fontFamily = FontFamily.Serif)), content = content)
 }
@@ -70,16 +88,19 @@ fun FolioApp(model: FolioModel) {
             }
         }
     }
-    val width = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass
-    val compact = width == WindowWidthSizeClass.COMPACT
-    val expanded = width == WindowWidthSizeClass.EXPANDED
+    val size = currentWindowAdaptiveInfo().windowSizeClass
+    val compact = !size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val expanded = size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(model) { model.messages.collect { snackbar.showSnackbar(it) } }
+    val preview by model.preview.collectAsStateWithLifecycle()
+    LaunchedEffect(model) { model.messages.collectLatest { snackbar.showSnackbar(it) } }
+    LaunchedEffect(preview != null) { if (preview != null) snackbar.currentSnackbarData?.dismiss() }
     val paper by model.paper.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
     val drill by model.drill.collectAsStateWithLifecycle()
     val hall by model.hall.view.collectAsStateWithLifecycle()
-    val immersive = hall != null || (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
+    val round by model.rounds.active.collectAsStateWithLifecycle()
+    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
@@ -87,6 +108,7 @@ fun FolioApp(model: FolioModel) {
         val session = hall
         if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
         else if (session != null) ExamRoom(model,session)
+        else if (round != null) RoundScreen(model, checkNotNull(round))
         else savedPages.SaveableStateProvider(page.name) { when (page) {
             Destination.Today -> Dashboard(model, expanded)
             Destination.Workbench -> Workbench(model, expanded)
@@ -96,7 +118,8 @@ fun FolioApp(model: FolioModel) {
         } }
     }
     FolioTheme(palette, dark) {
-        Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
+        Scaffold(containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { if (preview == null) SnackbarHost(snackbar) },
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (compact && !immersive) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -106,7 +129,7 @@ fun FolioApp(model: FolioModel) {
                     }
                 }
             }) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (!compact && !immersive) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(12.dp))
                     Destination.entries.forEachIndexed { index, item ->
@@ -114,7 +137,7 @@ fun FolioApp(model: FolioModel) {
                             icon = { Icon(icons[index], null) }, label = { Text(item.label) })
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().imePadding()) { body() }
+                Box(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().imePadding()) { body() }
             }
         }
     }
@@ -198,6 +221,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Heading("今日日课", "素笺研习 · Verba Folio")
+        RoundLauncher(model)
         if (expanded) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             dailyCard(Modifier.weight(1f)); targetCard(Modifier.weight(1f))
         } else { dailyCard(Modifier); targetCard(Modifier) }

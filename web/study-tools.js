@@ -265,7 +265,8 @@
       reading: "仔细阅读" })[uid.split(/:+/)[1]] || "其他客观题";
   }
 
-  function selectDrill(rows, records, study, { exam = "", types = [], cause = "", order = "高频错题优先", count = 10 }) {
+  function selectDrill(rows, records, study, { exam = "", types = [], cause = "", order = "高频错题优先", count = 10,
+                                               includeUnanswered = false }) {
     const errors = new Map(), last = new Map();
     const track = (uid, time) => last.set(uid, Math.max(last.get(uid) || 0, activityTime(time) || 0));
     for (const row of study?.wrong_book || []) {
@@ -279,7 +280,7 @@
       } catch { /* Older sessions may contain only totals. */ }
     }
     for (const row of records.attempts) {
-      if (!row.chosen && !(cause && row.is_correct === 0)) continue;
+      if (!row.chosen && !((cause || includeUnanswered) && Number(row.is_correct) === 0)) continue;
       track(row.uid, row.submitted_at);
       if (!Number(row.is_correct)) errors.set(row.uid, (errors.get(row.uid) || 0) + 1);
     }

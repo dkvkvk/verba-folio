@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 
 from practice import Audio, Practice, QuestionDetail
 from esq import ESQPackage, JsonPaperPackage
-from cloud_sync import (build_sync_payload, cloud_profile, cloud_target, export_local_backup, import_local_backup,
+from archive_health import DETAILS, LABELS, confirm_import, overview_text, preview_import
+from cloud_sync import (build_sync_payload, cloud_profile, cloud_target, export_local_backup,
                         is_encrypted_backup, loaded_web_records, set_review_mastery, sync_digest, web_records_path,
                         apply_remote_payload, pull_remote, push_remote, SyncGate, validate_cloud_config)
 from onboarding import WelcomeGuide, guide_pending, mark_guide_seen
@@ -752,6 +753,36 @@ class Report(QWidget):
         dialog.exec()
 
 
+class ImportDialog(QDialog):
+    def __init__(self, parent, filename, plan):
+        super().__init__(parent)
+        self.setWindowTitle("导入前变更预览")
+        self.resize(480, 470)
+        body = QVBoxLayout(self)
+        body.setContentsMargins(20, 18, 20, 16)
+        body.addWidget(label("导入前变更预览", "Heading"))
+        body.addWidget(label(filename, "Muted"))
+        scroll, rows = scroll_body()
+        rows.setContentsMargins(8, 12, 8, 12)
+        rows.setSpacing(10)
+        for key, name in {**LABELS, **DETAILS}.items():
+            item = plan.changes[key]
+            if key in DETAILS and not item["added"] and not item["updated"]:
+                continue
+            removed = item.get("deleted", 0)
+            suffix = f"（含移除 {removed}）" if removed else ""
+            rows.addWidget(label(f"{name} · 新增 {item['added']} · 更新 {item['updated']}{suffix}"))
+        sessions = (plan.payload["snapshot"].get("study") or {}).get("sessions", [])
+        if sessions:
+            rows.addWidget(label(f"文件含桌面练习 {len(sessions)} 次，将去重合并。"))
+        rows.addStretch()
+        body.addWidget(scroll, 1)
+        body.addWidget(label("将按同步规则合并整份档案。取消后本机记录不变。", "Muted"))
+        cancel = button("取消", self.reject)
+        body.addLayout(toolbar(None, cancel, button("确认合并", self.accept, "Primary")))
+        cancel.setFocus()
+
+
 class Preferences(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -867,19 +898,26 @@ class Preferences(QWidget):
         content.addWidget(self.sources)
         content.addStretch(1)
         self.tabs.addTab(local, "本地资源")
-        backups, content = box("Flat", 0, 11)
-        content.setContentsMargins(0, 16, 0, 0)
+        backups, content = scroll_body()
+        content.setContentsMargins(0, 16, 8, 0)
+        content.setSpacing(11)
+        archive, details = box("Card", 16, 9)
+        details.addWidget(label("本机学习档案概览", "Heading"))
+        self.archive_summary = label("")
+        details.addWidget(self.archive_summary)
+        content.addWidget(archive)
         content.addWidget(label("学习记录", "Heading"))
         content.addWidget(label("导出练习进度、错题、收藏、笔记、标记和词卡，或通过 GitHub 私密仓库/Gist 与网页版互通。", "Muted"))
         content.addLayout(toolbar(button("导出本地备份 JSON", self.export_backup, "Primary"),
                                   button("加密导出备份 JSON", self.export_encrypted_backup),
-                                  button("导入并合并本地备份 JSON", self.import_backup),
-                                  button("局域网同步", window.show_lan), None))
-        content.addLayout(toolbar(button("云端同步（网页互通）", window.show_cloud_sync, "Primary"),
-                                  button("打开网页版「云端互通」↗", lambda: QDesktopServices.openUrl(QUrl(WEB_SYNC_URL))),
+                                  button("预览并导入备份", self.import_backup), None))
+        content.addLayout(toolbar(button("局域网同步", window.show_lan),
+                                  button("云端同步（网页互通）", window.show_cloud_sync, "Primary"),
+                                  button("打开网页版 ↗", lambda: QDesktopServices.openUrl(QUrl(WEB_SYNC_URL))),
                                   button("数据互传帮助", lambda: window.show_sync_help("overview"), "Quiet"), None))
         content.addStretch(1)
         self.tabs.addTab(backups, "备份与同步")
+        self.tabs.currentChanged.connect(self.refresh_archive)
         tools, content = box("Flat", 0, 11)
         content.setContentsMargins(0, 16, 0, 0)
         content.addWidget(label(f"素笺研习 · Verba Folio {VERSION}", "Heading"))
@@ -887,6 +925,10 @@ class Preferences(QWidget):
                                   button("使用指引", window.show_guide), None))
         content.addStretch(1)
         self.tabs.addTab(tools, "关于与更新")
+
+    def refresh_archive(self, *_):
+        if self.tabs.currentIndex() == 2:
+            self.window.study_action(lambda: self.archive_summary.setText(overview_text(self.window)))
 
     def _selected_fonts(self):
         return {role: box.currentData() or "" for role, box in self.font_choices.items()}
@@ -923,6 +965,7 @@ class Preferences(QWidget):
         self.saved.setText("已恢复跟随预设默认字体，点击「保存设置」生效。")
 
     def refresh(self):
+        self.refresh_archive()
         preset = self.window.prefs.get("preset", "oxford")
         p_idx = self.preset_choice.findData(preset)
         self.preset_choice.setCurrentIndex(p_idx if p_idx >= 0 else 0)
@@ -1010,7 +1053,15 @@ class Preferences(QWidget):
             phrase, ok = QInputDialog.getText(self, "解密学习备份", "该备份已加密，请输入备份口令：", QLineEdit.EchoMode.Password)
             if not ok or not phrase:
                 return
-        result = import_local_backup(self.window, path, passphrase=phrase)
+        plan = preview_import(self.window, path, phrase)
+        dialog = ImportDialog(self, path.name, plan)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+        finally:
+            dialog.deleteLater()
+        result = confirm_import(self.window, plan)
+        self.refresh_archive()
         QMessageBox.information(self, "学习记录", f"已合并学习档案 · 新增或更新 {result['vocab_changed']} 张词卡\n"
                                 f"桌面练习 {result['sessions']} 次 · 网页作答 {result['web_attempts']} 次 · 掌握状态 {result['mastery']} 条")
 
@@ -1312,6 +1363,8 @@ class Window(QMainWindow):
             self.save_prefs()
         self._cloud_fingerprint = None
         self.refresh_cloud_badge()
+        if self.current == "settings":
+            self.preferences.refresh_archive()
 
     def poll_cloud_sync(self):
         old_digest = self._cloud_digest
@@ -1790,8 +1843,7 @@ class Window(QMainWindow):
         elif section in {"today", "study"}:
             self.study_action(page.refresh)
         elif section == "studio":
-            if page.stack.currentWidget() is page.listing:
-                page.refresh()
+            page.resume()
         elif section != "assistant":
             page.refresh()
 

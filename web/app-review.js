@@ -379,7 +379,7 @@
       redraw();
     }
 
-    return { recordAnswer, currentMistakes, startRedo, renderMistakes,
+    return { recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes,
       drillPending: () => Boolean(drill && !drill.result) };
   }
 

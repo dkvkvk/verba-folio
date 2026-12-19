@@ -622,7 +622,8 @@
       failover?.stop();
       current = null;
       resetSource("", "");
-      mediaStatus.textContent = message;
+      mediaStatus.textContent = message === "当前离线" ? "当前离线，本套音频未缓存。请点「从本地选择音频」，或联网后点「重新加载」。"
+        : message === "当前网络较慢" ? "当前网络较慢，请点「重新加载」或选择本地音频。" : message;
       retry.hidden = !(paper.audio_url || paper.listening_file);
       openFile.hidden = false;
     }

@@ -38,7 +38,9 @@ def lemma(word, lexicon):
 
 def dictionary(folder):
     words = {}
-    for path in sorted(folder.glob("*.json")):
+    # First matching dictionary wins. WindowsPath orders filenames without case,
+    # which would give common5000 priority over several pinned dictionaries.
+    for path in sorted(folder.glob("*.json"), key=lambda p: p.name):
         for row in json.loads(path.read_text(encoding="utf-8-sig")):
             term = (row.get("name") or "").strip().lower()
             translations = row.get("trans") or []

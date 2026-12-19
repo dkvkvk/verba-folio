@@ -31,9 +31,21 @@
       const hit = video.resolve(paper, question, rows(), index);
       body.innerHTML = '<div class="muted" data-source></div><div class="row" data-actions></div>';
       const bar = body.querySelector("[data-actions]");
+      const hint = document.createElement("small");
+      hint.setAttribute("role", "status");
+      bar.after(hint);
+      const needsNetwork = event => {
+        hint.textContent = "";
+        if (navigator.onLine !== false) return false;
+        event.preventDefault();
+        hint.textContent = "当前离线。联网后再点此处打开 B 站，视频绑定仍可在本机编辑。";
+        return true;
+      };
       const link = (label, href) => {
         const a = document.createElement("a");
         Object.assign(a, { textContent: label, href, target: "_blank", rel: "noopener noreferrer", className: "btn-quiet" });
+        a.addEventListener("click", needsNetwork);
+        a.addEventListener("auxclick", needsNetwork);
         bar.append(a);
       };
       const button = (label, run) => {
@@ -44,8 +56,8 @@
       if (hit) {
         const v = hit.clip;
         body.firstChild.textContent = [hit.label, v.title || v.bvid, v.uploader, "P" + v.p + " · " + v.t + " 秒"].filter(Boolean).join(" / ");
-        button("播放讲解", () => {
-          if (!live() || body.querySelector("iframe")) return;
+        button("播放讲解", event => {
+          if (!live() || needsNetwork(event) || body.querySelector("iframe")) return;
           const frame = document.createElement("iframe");
           frame.title = "哔哩哔哩官方播放器";
           frame.allowFullscreen = true;
@@ -106,7 +118,7 @@
       draw(null); // Search and personal links work even with a slow or unavailable index.
       readIndex().then(index => {
         availableIndex = index;
-        if (index && !body.querySelector("form,iframe")) draw(index);
+        if (index && !body.querySelector("form,iframe") && !body.querySelector("[role=status]")?.textContent) draw(index);
       });
     };
   }

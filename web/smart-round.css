@@ -1,0 +1,50 @@
+.round-launch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  border-inline-start: 4px solid var(--accent);
+}
+.round-launch .card-title { margin-bottom: 4px; font-size: 18px; }
+.round-launch [data-round-status] { color: var(--ok); }
+.round-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.round-times button { display: grid; gap: 2px; padding: 8px 12px; }
+.round-times b { font-size: 16px; }
+.round-times small { font-size: 12px; }
+.round-times button:is(:focus-visible, :hover) { color: var(--on-accent); background: var(--accent); }
+
+.quick-dialog.smart-round {
+  width: min(680px, calc(100% - 24px));
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 3vw, 24px);
+}
+.smart-round header { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.smart-round h2 { font-size: 18px; outline: 0; }
+.smart-round button { min-height: 44px; overflow-wrap: anywhere; }
+.smart-round .row button { flex: 1; }
+.smart-round header.row button { flex: none; }
+.smart-round article > .btn-primary { width: 100%; margin-top: 12px; }
+.smart-round .round-flip { width: 100%; min-height: 160px; font-size: 16px; margin: 10px 0 16px; }
+.round-flip b { display: block; font: 600 30px/1.6 var(--font-reading); margin-bottom: 8px; }
+.smart-round details { margin-block: 10px; }
+.smart-round summary { cursor: pointer; padding-block: 6px; color: var(--accent); }
+.round-passage {
+  margin-block: 8px;
+  padding: 12px;
+  max-height: min(36dvh, 380px);
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  white-space: pre-wrap;
+  font: var(--reading-size)/var(--reading-line) var(--font-reading);
+}
+.smart-round textarea { display: block; margin-top: 6px; font-size: 16px; }
+
+@media (max-width: 580px) {
+  .round-times { width: 100%; gap: 6px; }
+  .round-times button { padding-inline: 3px; }
+  .round-times small { text-wrap: balance; }
+}

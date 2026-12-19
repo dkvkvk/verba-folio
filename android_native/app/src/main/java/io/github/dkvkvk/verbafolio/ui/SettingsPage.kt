@@ -11,12 +11,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dkvkvk.verbafolio.data.AppUpdater
 import io.github.dkvkvk.verbafolio.data.UpdateUiState
+import io.github.dkvkvk.verbafolio.domain.ArchiveHealth
+import io.github.dkvkvk.verbafolio.domain.obj
+import io.github.dkvkvk.verbafolio.domain.items
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -29,6 +39,8 @@ internal fun SettingsPage(model: FolioModel) {
     val gist by model.gist.collectAsStateWithLifecycle()
     val audioBase by model.audioBase.collectAsStateWithLifecycle()
     val loading by model.loading.collectAsStateWithLifecycle()
+    val haptics by model.haptics.collectAsStateWithLifecycle()
+    val preview by model.preview.collectAsStateWithLifecycle()
     val updateState by model.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var passphrase by remember { mutableStateOf("") }
@@ -45,6 +57,21 @@ internal fun SettingsPage(model: FolioModel) {
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { model.import(it, passphrase) }
     }
+    preview?.let { plan ->
+        AlertDialog(onDismissRequest = { model.finishImport(false) }, title = { Text("导入前变更预览") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(plan.source, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("确认后按同步规则合并整份档案。取消后本机记录不变。")
+                    plan.changes.forEach { Text(it.summary) }
+                    plan.otherChanges.forEach { Text(it.summary) }
+                    val sessions = plan.merged.obj("snapshot").obj("study").items("sessions").size
+                    if (sessions > 0) Text("桌面练习 · 合并后共 $sessions 次")
+                }
+            },
+            confirmButton = { Button({ model.finishImport(true) }) { Text("确认合并") } },
+            dismissButton = { TextButton({ model.finishImport(false) }) { Text("取消") } })
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("我的", "素笺研习 · " + io.github.dkvkvk.verbafolio.BuildConfig.VERSION_NAME)
@@ -52,6 +79,10 @@ internal fun SettingsPage(model: FolioModel) {
         ReminderCard(model)
         StudyCard {
             Text("外观", style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("翻卡与判分触觉反馈", Modifier.weight(1f))
+                Switch(haptics, model::touchFeedback, Modifier.testTag("touch-feedback"))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("paper" to "暖纸", "moss" to "青苔").forEach { (key, label) ->
                     FilterChip(palette == key, { model.appearance(palette = key) }, { Text(label) })
@@ -75,14 +106,16 @@ internal fun SettingsPage(model: FolioModel) {
                 }
             }
         }
+        ArchiveCard(model)
         StudyCard {
             Text("文件备份", style = MaterialTheme.typography.titleLarge)
-            Text("填写口令可导出加密备份。导入加密备份时请输入原口令。")
+            Text("填写口令可导出加密备份。导入前请输入原口令，预览并确认后才合并。")
             OutlinedTextField(passphrase, { passphrase = it }, label = { Text("备份口令（可选）") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ export.launch("verba-folio-backup-${LocalDate.now()}.json") }) { Text("导出备份") }
-                OutlinedButton({ import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("导入备份") }
+                OutlinedButton({ import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    enabled = !loading) { Text("导入备份") }
             }
         }
         StudyCard {
@@ -151,5 +184,31 @@ internal fun SettingsPage(model: FolioModel) {
                 TextButton({ model.audioBase(optionalAudio) }) { Text("保存音频地址") }
             }
         }
+    }
+}
+
+@Composable
+private fun ArchiveCard(model: FolioModel) {
+    val state by model.archive.collectAsStateWithLifecycle()
+    val last by model.lastSyncAt.collectAsStateWithLifecycle()
+    val stats by produceState<Pair<List<Pair<String, Int>>, Int>?>(null, state) {
+        value = withContext(Dispatchers.Default) { ArchiveHealth.overview(state) to state.toString().toByteArray().size }
+    }
+    StudyCard {
+        Text("本机学习档案概览", style = MaterialTheme.typography.titleLarge)
+        val data = stats
+        if (data == null) Text("正在统计…") else {
+            val bytes = data.second
+            val size = if (bytes < 1048576) "%.1f KiB".format(bytes / 1024.0) else "%.1f MiB".format(bytes / 1048576.0)
+            val metrics = data.first.map { it.first to it.second.toString() } + ("档案估算体积" to size)
+            for (pair in metrics.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((name, value) in pair) Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Text("最近同步 · " + if (last == 0L) "尚未同步" else DateFormat.getDateTimeInstance().format(Date(last)),
+            style = MaterialTheme.typography.bodySmall)
     }
 }

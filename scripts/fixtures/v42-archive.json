@@ -1,0 +1,131 @@
+{
+  "format": "verba-folio-sync-1",
+  "snapshot": {
+    "format": "cet-lan-snapshot-1",
+    "study": null,
+    "vocabulary": [
+      {
+        "term": "address",
+        "meaning": "处理",
+        "updated_at": 10,
+        "due": 10,
+        "stage": 1,
+        "reviewed_at": 3,
+        "tags": [
+          "熟词僻义"
+        ]
+      }
+    ]
+  },
+  "web_records": {
+    "attempts": [
+      {
+        "uid": "cet6-2025-12-sample::reading::46",
+        "paper_key": "cet6-2025-12-sample",
+        "q_no": 46,
+        "chosen": "A",
+        "answer": "B",
+        "is_correct": 0,
+        "submitted_at": 3
+      }
+    ],
+    "mastery": [
+      {
+        "uid": "cet6-2025-12-sample::reading::46",
+        "resolved": false,
+        "updated_at": 3
+      }
+    ],
+    "mistakeTags": {
+      "cet6-2025-12-sample::reading::46": {
+        "uid": "cet6-2025-12-sample::reading::46",
+        "tags": [
+          "location"
+        ],
+        "note": "重读上下文",
+        "updated_at": 4100
+      },
+      "absent": {
+        "uid": "absent",
+        "tags": [],
+        "note": "",
+        "deleted": true,
+        "updated_at": 4200
+      }
+    },
+    "compositions": [
+      {
+        "paper_key": "cet6-2025-12-sample",
+        "uid": "custom-draft",
+        "type": "writing",
+        "draft": "An essay.",
+        "ai_feedback": "",
+        "rubric_checks": [],
+        "updated_at": 7,
+        "customPrompt": "Write about your library."
+      }
+    ],
+    "examSims": [
+      {
+        "id": "sim-test",
+        "paper_key": "cet6-no-local-paper",
+        "exam": "cet6",
+        "used": [
+          35,
+          1000,
+          1200
+        ],
+        "objective": 202.5,
+        "submitted_at": 40,
+        "updated_at": 40,
+        "answers": {},
+        "drafts": {
+          "essay": "This is an offline essay."
+        }
+      }
+    ],
+    "videoLinks": [
+      {
+        "key": "q:cet6-2025-12-sample::reading::46",
+        "bvid": "BV1234567890",
+        "p": 1,
+        "t": 0,
+        "updated_at": 3,
+        "deleted": false
+      },
+      {
+        "key": "q:old",
+        "deleted": true,
+        "updated_at": 4
+      }
+    ],
+    "highlights": [
+      {
+        "id": "text",
+        "paper_key": "cet6-2025-12-sample",
+        "target": "passage",
+        "start": 0,
+        "end": 6,
+        "text": "Public",
+        "color": "yellow",
+        "note": "摘抄",
+        "deleted": false,
+        "updated_at": 8
+      }
+    ],
+    "notes": [
+      {
+        "uid": "cet6-2025-12-sample::reading::46",
+        "note": "注意前文",
+        "updated_at": 5
+      }
+    ],
+    "bookmarks": [
+      {
+        "uid": "cet6-2025-12-sample::reading::46",
+        "paper_key": "cet6-2025-12-sample",
+        "updated_at": 6
+      }
+    ]
+  }
+}

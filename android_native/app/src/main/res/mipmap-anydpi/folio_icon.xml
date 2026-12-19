@@ -4,4 +4,5 @@
     <foreground>
         <inset android:drawable="@drawable/folio_icon_art" android:inset="16%" />
     </foreground>
+    <monochrome android:drawable="@drawable/folio_monochrome" />
 </adaptive-icon>

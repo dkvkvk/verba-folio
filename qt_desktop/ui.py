@@ -217,6 +217,24 @@ def reader():
     return view
 
 
+def fit_dialog(dialog, width, height):
+    """All sizes here are logical pixels, including the screen's work area."""
+    parent = dialog.parentWidget().window()
+    screen = parent.screen().availableGeometry()
+    available = parent.size()
+    if QApplication.platformName() != "offscreen":
+        available = available.boundedTo(screen.size())
+    dialog.resize(min(width, max(320, available.width() - 32)), min(height, max(300, available.height() - 56)))
+
+
+def wrap_list(view):
+    view.setWordWrap(True)
+    view.setTextElideMode(Qt.TextElideMode.ElideNone)
+    view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    view.setResizeMode(QListView.ResizeMode.Adjust)
+    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+
+
 def scroll_body():
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
@@ -549,7 +567,7 @@ THEME_PRESETS = {
             border_strong="#CFC7B8",
             ink="#1F232C",
             ink_soft="#363D4B",
-            mute="#6B717E",
+            mute="#555E6C",
             disabled="#9AA0AC",
             accent="#254D8E",
             accent_hover="#1E427C",
@@ -578,9 +596,9 @@ THEME_PRESETS = {
             border_strong="#434B5D",
             ink="#ECEEF3",
             ink_soft="#D5D9E2",
-            mute="#939BAD",
+            mute="#AEBBD0",
             disabled="#677084",
-            accent="#7BA5EC",
+            accent="#8EB7F9",
             accent_hover="#90B5F2",
             press="#6492E3",
             on="#111827",
@@ -616,7 +634,7 @@ THEME_PRESETS = {
             border_strong="#C5D0D8",
             ink="#1A2228",
             ink_soft="#33414A",
-            mute="#60707C",
+            mute="#506470",
             disabled="#93A0AA",
             accent="#1B5E63",
             accent_hover="#154C50",
@@ -645,7 +663,7 @@ THEME_PRESETS = {
             border_strong="#3C4B57",
             ink="#EAEFF2",
             ink_soft="#CBD5DC",
-            mute="#8899A6",
+            mute="#ACBDC9",
             disabled="#5E6E7A",
             accent="#5CC6BD",
             accent_hover="#74D3CB",
@@ -683,7 +701,7 @@ THEME_PRESETS = {
             border_strong="#D1C2AC",
             ink="#26211B",
             ink_soft="#423A31",
-            mute="#756A5D",
+            mute="#65594B",
             disabled="#A69B8E",
             accent="#3B6248",
             accent_hover="#2F513B",
@@ -712,7 +730,7 @@ THEME_PRESETS = {
             border_strong="#4E453D",
             ink="#F2ECE4",
             ink_soft="#D8CFC4",
-            mute="#9E9386",
+            mute="#C0B2A2",
             disabled="#70665B",
             accent="#8FC09A",
             accent_hover="#A4CEAD",
@@ -990,6 +1008,11 @@ def stylesheet(dark, preset=None, fonts=None):
     QScrollBar::handle:vertical:hover {{ background:{mute}; }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; height:0; }}
+    QScrollBar:horizontal {{ background:transparent; height:8px; margin:0 4px; }}
+    QScrollBar::handle:horizontal {{ background:{border_strong}; min-width:24px; border-radius:4px; }}
+    QScrollBar::handle:horizontal:hover {{ background:{mute}; }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+    QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background:transparent; width:0; }}
     QSplitter::handle {{ background:{bg}; width:8px; }}
     """.format(
         **theme_colors(dark, preset),

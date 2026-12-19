@@ -7,15 +7,15 @@ import time
 import uuid
 from collections import Counter
 
-from PySide6.QtCore import Qt, QSize, QThreadPool, QTimer
+from PySide6.QtCore import Qt, QSize, QSignalBlocker, QThreadPool, QTimer
 from PySide6.QtGui import QPixmap, QIcon
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
     QProgressBar, QPushButton, QScrollArea, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records, merge_web_records, web_records_path
 from runtime import ASSETS, read_json, write_json
-from ui import Job, button, label
+from ui import Job, button, fit_dialog, label, scroll_body, wrap_list
 
 GUIDE = read_json(ASSETS / "writing-guide.json", {})
 EXAMS = {"cet4": "四级", "cet6": "六级", "kaoyan": "考研"}
@@ -157,11 +157,13 @@ class Studio(QWidget):
         self.year = combo(["全部年份", *years])
         self.status = combo(["全部状态", "未写", "草稿", "已自评"])
         self.draw = button("随机抽一题", lambda: self.start(random.choice(self.filtered)))
-        row(layout, self.exam, self.kind, self.year, self.status, self.draw, button("自定义题目", self.custom))
+        row(layout, self.exam, self.kind, self.year, self.status)
+        row(layout, self.draw, button("自定义题目", self.custom))
         self.empty = label("没有匹配的草稿或题目。清除筛选或自拟题目，输入后会自动保存。", "Muted")
         self.empty.setWordWrap(True)
         layout.addWidget(self.empty)
         self.list = QListWidget()
+        wrap_list(self.list)
         layout.addWidget(self.list)
         self.list.itemClicked.connect(lambda item: self.start(self.filtered[self.list.row(item)]))
         for control in (self.exam, self.kind, self.year, self.status):
@@ -174,7 +176,9 @@ class Studio(QWidget):
         records = loaded_web_records(self.app)
         self.summary.setText(stats(records))
         self.saved = {(r["paper_key"], r["uid"]): r for r in records["compositions"]}
-        custom = [dict(r, title="自拟题目", prompt=r["customPrompt"]) for r in self.saved.values() if r.get("customPrompt")]
+        custom = [dict(r, title="自拟题目", prompt=r["customPrompt"],
+                       exam=r.get("exam") or next((exam for exam in EXAMS if r["paper_key"].startswith(exam)), "cet4"),
+                       taskType=r.get("taskType") or r["type"]) for r in self.saved.values() if r.get("customPrompt")]
         self.filtered = []
         self.list.clear()
         for t in custom + self.tasks:
@@ -202,6 +206,23 @@ class Studio(QWidget):
         merged = merge_web_records(loaded_web_records(self.app), {"compositions": [self.record]})
         write_json(web_records_path(self.app), merged)
 
+    def resume(self):
+        if self.stack.currentWidget() is self.listing:
+            self.refresh()
+            return
+        # A smart round or backup import may have edited the active draft while away.
+        key = self.record["paper_key"], self.record["uid"]
+        current = next((row for row in loaded_web_records(self.app)["compositions"]
+                        if (row["paper_key"], row["uid"]) == key), None)
+        if current is None or current == self.record:
+            return
+        self.saved[key] = current
+        self.record = dict(current)
+        if self.editor.toPlainText() != current["draft"]:
+            with QSignalBlocker(self.editor):
+                self.editor.setPlainText(current["draft"])
+        self.update_counts()
+
     def start(self, task):
         if self.stack.count() > 1:
             old = self.stack.widget(1)
@@ -219,6 +240,7 @@ class Studio(QWidget):
         row(layout, button("← 写译专项", self.refresh), label(task["title"]+" · "+TYPES[task["type"]], "Heading"),
             self.timer, button("重置", self.reset))
         split = QSplitter()
+        split.setChildrenCollapsible(False)
         layout.addWidget(split)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -238,12 +260,11 @@ class Studio(QWidget):
         panel = QVBoxLayout(self.bank)
         self.query = QLineEdit(placeholderText="搜索英文或中文")
         self.group = combo(["全部分类", *dict.fromkeys(p["group"] for p in GUIDE["phrases"])])
-        row(panel, self.query, self.group)
+        panel.addWidget(self.query)
+        panel.addWidget(self.group)
         self.phrases = QListWidget()
         self.phrases.setMinimumHeight(330)
-        self.phrases.setWordWrap(True)
-        self.phrases.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.phrases.setTextElideMode(Qt.ElideNone)
+        wrap_list(self.phrases)
         panel.addWidget(self.phrases)
         self.query.textChanged.connect(self.filter_phrases)
         self.group.currentIndexChanged.connect(self.filter_phrases)
@@ -274,7 +295,7 @@ class Studio(QWidget):
 
     def zoom(self, path):
         dialog = QDialog(self)
-        dialog.resize(900,650)
+        fit_dialog(dialog, 900, 650)
         scroll = QScrollArea()
         picture = QLabel()
         picture.setPixmap(QPixmap(str(path)).scaledToWidth(1100,Qt.SmoothTransformation))
@@ -354,12 +375,18 @@ class Studio(QWidget):
         self.save(completed_at=time.time())
         dialog = QDialog(self)
         dialog.setWindowTitle("完成与复盘")
-        dialog.resize(1120,790)
-        layout = QVBoxLayout(dialog)
+        fit_dialog(dialog, 980, 760)
+        outer = QVBoxLayout(dialog)
+        scroll, layout = scroll_body()
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        outer.addWidget(scroll)
         _, _, summary, notes = check(self.record["draft"], self.task)
         layout.addWidget(plain(summary + "\n" + " · ".join(notes)))
         mine = QPlainTextEdit(self.record["draft"], readOnly=True)
         ref = QPlainTextEdit(self.task.get("reference") or "暂无参考作答", readOnly=True)
+        mine.setMinimumHeight(155)
+        ref.setMinimumHeight(155)
         row(layout, mine, ref)
         def collect():
             term = ref.textCursor().selectedText().strip()
@@ -396,7 +423,14 @@ class Studio(QWidget):
             values = [c.currentIndex() for c in scores]
             self.save(rubric=values,selfScore=sum(values),scoreHistory=self.record.get("scoreHistory",[])+[sum(values)])
             calculate()
-        row(layout, *[w for i,c in enumerate(scores) for w in (plain(GUIDE["dimensions"][i]),c)],total,button("记录自评",rate))
+        grid = QGridLayout()
+        for i, control in enumerate(scores):
+            name = GUIDE["dimensions"][i]
+            control.setAccessibleName(name)
+            grid.addWidget(plain(name), 0, i)
+            grid.addWidget(control, 1, i)
+        layout.addLayout(grid)
+        row(layout, total, button("记录自评", rate))
         calculate()
         layout.addWidget(history)
         note = QPlainTextEdit(self.record.get("reflection",""))
@@ -419,5 +453,6 @@ class Studio(QWidget):
             compare()
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(dialog.reject)
-        layout.addWidget(close)
+        outer.addWidget(close)
         dialog.exec()
+        dialog.deleteLater()

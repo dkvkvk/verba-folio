@@ -2,6 +2,12 @@
 
 应用 ID 为 `io.github.dkvkvk.verbafolio`。支持 Android 8.0（API 26）及以上，目标 API 35。界面由 Kotlin、Jetpack Compose、Material 3 和 Material 3 Adaptive 构建。阅读划词使用 Android 原生文本选择控件。
 
+## 今日智能一轮与档案保护
+
+- 在首页选 10、15 或 20 分钟，按顺序温故词卡或熟词僻义、重练薄弱错题、续写草稿或完成一篇阅读。优先使用本机已有内容，尚未下载题库时也有离线短文。完成后显示用时、词数和客观题正确率，并刷新今日状态与桌面小组件。
+- 阅读和写译底部操作区会避让软键盘与系统导航栏。翻卡、滑卡和判分的轻触觉反馈默认开启，可在「我的 → 外观 → 翻卡与判分触觉反馈」关闭。
+- 「我的」中可查看本机档案概览。导入明文或加密 JSON 时先校验并预览变更，确认后才在 Room 事务中合并。若预览期间档案已变化，重新选择文件即可获取最新摘要。
+
 ## 精读与定向复习
 
 - 真题判分后，在原文开启「熟词僻义 / 搭配」，点下划线看常见义、考场高频义与例句，可带原句和分类标签收入词本。长按仍可查义、三色标注。作答中和全真考场不显示提示；「背词 → 熟词僻义与搭配」可独立刷闪卡或测释义。本地词块来自共享的 `web/collocations.json`，首次使用才加载；规则只提示可能考义，不替代语境判断。
@@ -73,13 +79,13 @@ Gradle 只收集核心词表、轻量真题目录、词书与听力清单、题�
 
 ```bash
 cd android_native
-./gradlew testDebugUnitTest
+./gradlew testDebugUnitTest lintDebug
 ./gradlew assembleRelease assembleDebug
 ```
 
-Windows PowerShell 使用 `.\gradlew.bat testDebugUnitTest assembleRelease assembleDebug`。无生产密钥时，可安装的包为 `app/build/outputs/apk/debug/app-debug.apk`。
+Windows PowerShell 使用 `.\gradlew.bat testDebugUnitTest lintDebug assembleRelease assembleDebug`。无生产密钥时，可安装的包为 `app/build/outputs/apk/debug/app-debug.apk`。
 
-正式构建启用 R8 和资源压缩，面向 arm64-v8a。Debug 构建保留模拟器所需架构。
+Room 使用 KSP 生成代码。CI 同时检查编译警告和 Android Lint 错误、警告。正式构建启用 R8 和资源压缩，包含 arm64-v8a 和 x86_64。Debug 构建保留模拟器所需架构。
 
 ### 完整素材回归
 

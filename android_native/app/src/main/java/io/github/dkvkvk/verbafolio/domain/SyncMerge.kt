@@ -51,10 +51,20 @@ object SyncMerge {
         if (compareRank(rank(b), rank(a)) > 0) b else a
     private fun stamp(row: JsonObject) = sequenceOf("updated_at", "reviewed_at", "submitted_at")
         .map { row.num(it) }.firstOrNull { it != 0.0 } ?: 0.0
-    private fun lww(a: JsonObject, b: JsonObject) = if (stamp(b) >= stamp(a)) JsonObject(a + b) else a
+    private fun tieRank(row: JsonObject) = listOf(JsonPrimitive(row.str("deleted") == "true"),
+        JsonPrimitive(row.size), stable(row))
+    private fun lww(a: JsonObject, b: JsonObject): JsonObject {
+        if (a == b) return a
+        val delta = stamp(b) - stamp(a)
+        val newer = if (delta != 0.0) delta > 0 else compareRank(tieRank(b), tieRank(a)) > 0
+        return if (newer) JsonObject(a + b) else JsonObject(b + a)
+    }
     private fun compareNativeTime(value: String): Long = runCatching { Instant.parse(value).toEpochMilli() }.getOrElse {
         runCatching { LocalDateTime.parse(value.replace(' ', 'T')).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrDefault(0)
     }
+
+    internal fun markKey(row: JsonObject) = id(row["paper_key"], row["section"], row["passage_index"],
+        row["start_offset"], row["end_offset"], row["text"], row["created_at"])
 
     private fun mergeNative(a: JsonObject?, b: JsonObject?): JsonElement {
         if (a?.str("format") != "cet6-backup" || b?.str("format") != "cet6-backup") return b ?: a ?: JsonNull
@@ -82,11 +92,16 @@ object SyncMerge {
                 val merged = mergeRows(rows[0], rows[1], { row ->
                     when (table) {
                         "manual_fixes" -> id(row["uid"], row["field"])
-                        "text_marks" -> id(row["uid"], row["paper_key"], row["text"], row["created_at"])
+                        "text_marks" -> markKey(row)
                         else -> row.str("uid")
                     }
                 }) { left, right ->
-                    if (table == "wrong_book") {
+                    if (table == "text_marks") {
+                        // Retain the desktop UUID even if an older client sent a numeric id.
+                        tupleWinner(left, right) { row ->
+                            listOf(JsonPrimitive((row["id"] as? JsonPrimitive)?.isString == true), JsonPrimitive(row.str("id")))
+                        }
+                    } else if (table == "wrong_book") {
                         val winner = if (time(right, "last_wrong_at") > time(left, "last_wrong_at")) right else left
                         val last = if (compareNativeTime(right.str("last_wrong_at")) > compareNativeTime(left.str("last_wrong_at"))) right else left
                         val first = listOf(left.str("first_wrong_at"), right.str("first_wrong_at")).filter(String::isNotEmpty).minOrNull()
@@ -95,9 +110,7 @@ object SyncMerge {
                             "wrong_count" to JsonPrimitive(max(left.num("wrong_count"), right.num("wrong_count")).toLong())))
                     } else if (time(right, "created_at") > time(left, "created_at")) right else left
                 }
-                put(table, JsonArray(if (table == "text_marks") merged.mapIndexed { index, row ->
-                    JsonObject(row + ("id" to JsonPrimitive(index + 1)))
-                } else merged))
+                put(table, JsonArray(if (table == "text_marks") merged.sortedBy(::markKey) else merged))
             }
         }
     }
@@ -212,7 +225,8 @@ object SyncMerge {
     private fun stable(item: JsonElement): JsonElement = when (item) {
         is JsonObject -> JsonObject(item.toSortedMap().mapValues { stable(it.value) })
         is JsonArray -> JsonArray(item.map(::stable))
-        else -> item
+        is JsonPrimitive -> item.doubleOrNull?.takeIf { !item.isString && it.toLong().toDouble() == it }
+            ?.let { JsonPrimitive(it.toLong()) } ?: item
     }
 
     private fun validSim(row: JsonObject): Boolean {
@@ -282,7 +296,7 @@ object SyncMerge {
                     val rows = mergeRows(x.rows(field), y.rows(field), { row ->
                         when (field) {
                             "examSims" -> row.str("id")
-                            "attempts" -> id(row["uid"], row["submitted_at"], row["chosen"])
+                            "attempts" -> id(row["uid"], JsonPrimitive(row.num("submitted_at")), row["chosen"])
                             "compositions" -> id(row["paper_key"], row["uid"])
                             "highlights" -> id(row["paper_key"], row["id"])
                             "bookmarks" -> row.str("uid").ifBlank { row.str("paper_key") + "::" + row.str("q_no") }
@@ -296,9 +310,14 @@ object SyncMerge {
                             "mastery" -> newer(previous, next, "updated_at", "resolved")
                             "highlights" -> newer(previous, next, "updated_at", "deleted", "target", "start", "end", "text", "color", "note")
                             "compositions" -> {
-                                val winner = tupleWinner(previous, next) { row ->
+                                fun rank(row: JsonObject) =
                                     listOf(row["updated_at"], row["type"], row["draft"], row["ai_feedback"],
                                         JsonPrimitive(row.items("rubric_checks").joinToString(",")), row["completed_at"])
+                                val order = compareRank(rank(next), rank(previous))
+                                val winner = when {
+                                    order != 0 -> if (order > 0) next else previous
+                                    previous == next -> previous
+                                    else -> tupleWinner(previous, next, ::tieRank)
                                 }
                                 val latest = if (previous.num("completed_at", -1.0) > next.num("completed_at", -1.0)) previous else next
                                 latest["completed_at"]?.let { JsonObject(winner + ("completed_at" to it)) } ?: winner
@@ -312,7 +331,8 @@ object SyncMerge {
                         "mastery" -> rows.sortedBy { it.str("uid") }
                         "highlights" -> rows.sortedWith(compareBy({ it.str("paper_key") }, { it.str("id") }))
                         "compositions" -> rows.sortedWith(compareBy({ it.str("paper_key") }, { it.str("uid") }))
-                        else -> rows
+                        else -> rows.sortedWith(compareBy(::stamp, { it.str("uid").ifEmpty { it.str("paper_key") } },
+                            { it.str("q_no") }, { it.str("chosen") }))
                     }))
                 }
             }

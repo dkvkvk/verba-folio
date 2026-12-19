@@ -27,6 +27,7 @@ private fun examTime(seconds: Int) = (seconds / 60).toString() + ":" + (seconds 
 @Composable
 internal fun ExamRoom(model: FolioModel, view: SessionView) {
     val controller = model.hall
+    val pulse = touchPulse(model)
     val result = view.report
     if (result != null) {
         BackHandler { controller.leave() }
@@ -71,7 +72,10 @@ internal fun ExamRoom(model: FolioModel, view: SessionView) {
         title = { Text(if (confirm == "quit") "放弃本次模考？" else if (final) "确认交卷？" else "提前进入下一阶段？") },
         text = { Text(if (confirm == "quit") "放弃会删除本次断点。如需稍后继续，请切至后台，计时仍会继续。" else "本阶段将锁定，不可返回修改。") },
         confirmButton = { TextButton({
-            if (confirm == "quit") controller.leave() else controller.advance(state.phase)
+            if (confirm == "quit") controller.leave() else {
+                if (final) pulse()
+                controller.advance(state.phase)
+            }
             confirm = ""
         }) { Text("确认") } }, dismissButton = { TextButton({ confirm = "" }) { Text("继续作答") } })
     val parts = remember(paper,state.phase) { paper.parts.filter { state.allows(it.type) } }
