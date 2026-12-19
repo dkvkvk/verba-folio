@@ -20,9 +20,9 @@
 
 | 平台 | 技术栈（均为纯原生，无套壳） | 源码版本 | 特点与获取方式 |
 | :--- | :--- | :--- | :--- |
-| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v4.1.0` | 打开即用，全真模考、熟词僻义词块精读、错因定向组卷、外刊短文导入、76 套听力与写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
-| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v4.1.0` | 独立安装包，自带运行时，支持全真模考、熟词僻义与错因分析、原生 PDF 速记册、云同步与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
-| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v4.1.0` | **纯原生 APK（零 WebView）**；手机单栏 / 平板横屏双栏、熟词僻义与错因定向组卷、全真模考、原生 PDF 与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
+| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v4.2.0` | 打开即用，今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷、档案导入预览、76 套听力与写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
+| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v4.2.0` | 独立安装包，自带运行时，支持今日智能一轮、全真模考、原生 PDF 速记册、档案健康体检与云同步 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
+| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v4.2.0` | **纯原生 APK（零 WebView · API 36）**；今日智能一轮、触觉反馈、档案健康体检、全真模考、原生 PDF 与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
 
 ---
 
@@ -139,6 +139,7 @@
 
 ## 近期版本演进
 
+- **全端 v4.2.0（2026-12，收口加固与精品体验打磨）**：三端上线「今日智能一轮（10/15/20 分钟）」连续学习流、本机学习档案健康体检与导入前变更预览摘要、全真模考分项加权估分与离线复盘加固；Android 目标升级至 API 36 并清零全部编译与 Lint 警告，新增可选轻触觉反馈与软键盘避让优化。
 - **全端 v4.1.0（2026-12，精读升维与定向提分）**：三端上线 485 条离线「熟词僻义与核心固定搭配」词块精读高亮与专项闪卡、错题归因标签（`web_records.mistakeTags` 跨端 E2EE 同步 + 高频错因统计 + 按错因定向组卷 + 汇入周报与速记册）、外刊/自定义英文短文一键导入精读，以及 Web 端版本号可见与离线壳无打扰刷新提示。
 - **全端 v4.0.0（2026-12，全真冲刺里程碑）**：三端同步上线**全真考场模拟模式 + 710/100 分制提分曲线**（严格考场阶段锁、听力单次不可回拖、中断续考与 `web_records.examSims` 跨端同步）、**168 套真题词频引擎 + 一键生成高频未掌握词书**、**考前速记册双模式原生 PDF/打印导出 + 增强 Anki 牌组**，并合并了全端长难句离线结构标示、精听跟读电平与快捷键、Android B 站 App 深链及离线存储空间预检等深度优化。
 - **全端 v3.10.0（2026-12）**：三端新增「交卷后 B 站视频讲解」（严格防剧透、三层兜底查找、Web 懒加载官方播放器、Windows/Android 直达官方链接与精确分 P/秒数，用户自定义绑定随 E2EE 同步三端互通），并修复 Windows 写译专项窗口布局与导航暂停问题。
