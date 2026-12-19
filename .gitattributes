@@ -1,0 +1,3 @@
+# Preserve exact LF byte digests for on-demand SHA-256 verified plugin packages across Windows/macOS/Linux.
+plugins/** text eol=lf
+web/plugins-registry.json text eol=lf
