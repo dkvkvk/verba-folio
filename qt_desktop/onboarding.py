@@ -1,14 +1,33 @@
-"""First-run welcome guide for 素笺研习 · Verba Folio."""
+"""Interactive spotlight & directional-arrow welcome guide for 素笺研习 · Verba Folio."""
 
-from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from runtime import EXAMS
 from sync_help import SyncHelp, WEB_SYNC_URL, open_url
-from ui import ChoiceBox, box, button, label, opened_file, toolbar
+from ui import ChoiceBox, box, button, label, opened_file, theme_colors, toolbar
 
 GUIDE_VERSION = 1
 PREF_KEY = "onboarding_version"
 CONTENT_RELEASE_URL = "https://github.com/dkvkvk/verba-folio/releases/tag/cet-content-v1.5.0"
+
+_ARROW_SIZE = 14
+_CARD_GAP = 17
+_SPOT_PAD = 7
+_EDGE_MARGIN = 18
 
 
 def guide_pending(prefs):
@@ -20,101 +39,141 @@ def mark_guide_seen(window):
     window.save_prefs()
 
 
-def _tip_card(title, text, action=None):
-    card, body = box("Card", 13, 4)
-    if action is not None:
-        head = QHBoxLayout()
-        head.setSpacing(6)
-        head.addWidget(label(title, "RowTitle"), 1)
-        caption, handler = action
-        head.addWidget(button(caption, handler, "Quiet"))
-        body.addLayout(head)
-    else:
-        body.addWidget(label(title, "RowTitle"))
-    body.addWidget(label(text, "Muted"))
-    return card
-
-
-def _grid(cards, columns=2):
-    holder = QWidget()
-    grid = QGridLayout(holder)
-    grid.setContentsMargins(0, 0, 0, 0)
-    grid.setHorizontalSpacing(10)
-    grid.setVerticalSpacing(10)
-    for index, card in enumerate(cards):
-        grid.addWidget(card, index // columns, index % columns)
-    for column in range(columns):
-        grid.setColumnStretch(column, 1)
-    return holder
-
-
 class WelcomeGuide(QDialog):
-    """A short, skippable, multi-step introduction shown on first launch.
+    """Interactive step-by-step spotlight tour with directional arrows over real UI widgets.
 
-    It can be reopened at any time from 书斋设置 → 关于与更新 → 使用指引.
+    Reopen at any time from 今日日课 → 使用指引 or 书斋设置 → 关于与更新 → 使用指引.
     """
 
     def __init__(self, window):
         super().__init__(window)
         self.window = window
         self.next_action = None
+        self._spotlight_rect = None
+        self._arrow_side = None
+        self._arrow_tip = None
+        self._step_defs = (
+            dict(
+                title="第一步 · 先选你的目标考试",
+                body="在这里切换四级、六级、考研或自定义 ESQ 题库。全站真题、听力、词卡和学情统计都会自动同步切换。",
+                placement="right",
+                target=self._target_exam,
+            ),
+            dict(
+                title="第二步 · 每天从「智能一轮」开始",
+                body="不想纠结今天先学什么？任选 10 / 15 / 20 分钟，软件会自动串起「词卡温故 → 错题小练 → 阅读或写译」一整轮。",
+                placement="bottom",
+                target=self._target_round,
+            ),
+            dict(
+                title="第三步 · 真题文库与离线题库",
+                body="背单词开箱即用；做真题前准备一次题库即可完全离线刷卷、划词记笔记与限时模考。下方可直接下载或导入本地包。",
+                placement="right",
+                target=lambda: self._target_nav("papers"),
+            ),
+            dict(
+                title="第四步 · 拾词温故与听音辨微",
+                body="左侧「拾词温故」提供离线间隔词卡与熟词僻义；「听音辨微」支持整套听力倍速、篇目跳转与 A–B 逐句精听。",
+                placement="right",
+                target=lambda: self._target_nav("words", "listening"),
+            ),
+            dict(
+                title="第五步 · 写译专项与错题拾遗",
+                body="「写译专项」可计时写作并五维自评；「错题拾遗」汇总错题、错因标签、收藏与划词标记，支持定向重练。",
+                placement="right",
+                target=lambda: self._target_nav("studio", "review"),
+            ),
+            dict(
+                title="第六步 · 主题外观与多端加密同步",
+                body="在「书斋设置」可随时切换瓷白靛蓝 / 晴空碧青 / 温润暖纸配色，并通过加密备份、局域网或云端与手机/网页版互通。",
+                placement="right",
+                target=lambda: self._target_nav("settings"),
+            ),
+        )
+
+        self.setObjectName("WelcomeTourOverlay")
         self.setWindowTitle("使用指引 · 素笺研习")
         self.setModal(True)
-        self.resize(800, 650)
-        self.setMinimumSize(680, 580)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet("QDialog#WelcomeTourOverlay { background: transparent; }")
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 22, 28, 18)
-        outer.setSpacing(12)
+        self._sync_overlay_geometry()
 
+        self.card = QFrame(self)
+        self.card.setObjectName("TourCard")
+        self.card.setFixedWidth(452)
+        shadow = QGraphicsDropShadowEffect(self.card)
+        shadow.setBlurRadius(34)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(8, 15, 34, 92))
+        self.card.setGraphicsEffect(shadow)
+
+        card_layout = QVBoxLayout(self.card)
+        card_layout.setContentsMargins(20, 18, 20, 16)
+        card_layout.setSpacing(10)
+
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        self.dir_badge = label("", "TourDirBadge")
         self.kicker = label("", "Kicker")
-        outer.addWidget(self.kicker)
+        self.skip = button("跳过指引", self.reject, "Quiet")
+        keep_space = self.skip.sizePolicy()
+        keep_space.setRetainSizeWhenHidden(True)
+        self.skip.setSizePolicy(keep_space)
+        head.addWidget(self.dir_badge)
+        head.addWidget(self.kicker)
+        head.addStretch(1)
+        head.addWidget(self.skip)
+        card_layout.addLayout(head)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, len(self._step_defs))
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(5)
+        card_layout.addWidget(self.progress)
+
+        self.title_label = label("", "Heading")
+        self.body_label = label("", "Muted")
+        card_layout.addWidget(self.title_label)
+        card_layout.addWidget(self.body_label)
+
         self.pages = QStackedWidget()
-        outer.addWidget(self.pages, 1)
+        card_layout.addWidget(self.pages)
+
+        self._build_step_extras()
+        self._fit_stack_to_current()
 
         self.dots = QHBoxLayout()
-        self.dots.setSpacing(6)
+        self.dots.setSpacing(5)
         self.dot_labels = []
-
-        builders = (self._welcome_page, self._bank_page, self._navigation_page, self._practice_page, self._data_page)
-        for build in builders:
-            page = QWidget()
-            layout = QVBoxLayout(page)
-            layout.setContentsMargins(0, 0, 0, 0)
-            layout.setSpacing(11)
-            build(layout)
-            layout.addStretch(1)
-            self.pages.addWidget(page)
+        for _ in self._step_defs:
             dot = QLabel("●")
             dot.setAccessibleName("指引进度")
             self.dot_labels.append(dot)
             self.dots.addWidget(dot)
 
-        self.skip = button("跳过指引", self.reject, "Quiet")
-        keep_space = self.skip.sizePolicy()
-        keep_space.setRetainSizeWhenHidden(True)
-        self.skip.setSizePolicy(keep_space)
         self.back = button("上一步", lambda: self.show_step(self.pages.currentIndex() - 1))
-        self.forward = button("下一步", self.advance, "Primary")
+        self.forward = button("下一步 →", self.advance, "Primary")
         self.forward.setDefault(True)
         footer = QHBoxLayout()
-        footer.addWidget(self.skip)
-        footer.addStretch(1)
+        footer.setSpacing(8)
         footer.addLayout(self.dots)
         footer.addStretch(1)
         footer.addWidget(self.back)
         footer.addWidget(self.forward)
-        outer.addLayout(footer)
+        card_layout.addLayout(footer)
+
+        if hasattr(self.window, "go") and getattr(self.window, "current", None) != "today":
+            self.window.go("today")
         self.show_step(0)
 
-    # ----- pages -----------------------------------------------------------------------------------------------
-    def _welcome_page(self, layout):
-        layout.addWidget(label("欢迎使用素笺研习", "Title"))
-        layout.addWidget(label("面向四级、六级和考研的英语备考工具：真题练习、听力专项、错题复盘与离线词卡，"
-                               "所有记录都保存在本机。花一分钟了解基本用法，随时可以跳过。", "Muted"))
-        card, body = box("FocusPanel", 18, 10)
-        body.addWidget(label("先选择你要准备的考试", "Heading"))
-        body.addWidget(label("之后也可以在左侧栏顶部的「考试范围」随时切换。", "Muted"))
+    # ----- step extras -----------------------------------------------------------------------------------------
+    def _build_step_extras(self):
+        # Step 0: inline exam switcher
+        p0, l0 = box("Flat", 0, 6)
+        row_card, row_body = box("FocusPanel", 12, 6)
+        row_body.addWidget(label("现在可直接选定考试范围：", "RowTitle"))
         self.exam_choice = ChoiceBox()
         self.exam_choice.setAccessibleName("指引中的考试范围")
         for key, name in EXAMS.items():
@@ -122,103 +181,282 @@ class WelcomeGuide(QDialog):
                 self.exam_choice.addItem(name, key)
         current = self.exam_choice.findData(self.window.exam)
         self.exam_choice.setCurrentIndex(current if current >= 0 else self.exam_choice.findData("cet6"))
-        self.exam_choice.setFixedWidth(260)
-        body.addLayout(toolbar(self.exam_choice, None))
-        layout.addWidget(card)
+        self.exam_choice.setFixedWidth(230)
+        self.exam_choice.currentIndexChanged.connect(lambda _: self.apply_exam())
+        row_body.addLayout(toolbar(self.exam_choice, None))
+        l0.addWidget(row_card)
+        self.pages.addWidget(p0)
 
-    def _bank_page(self, layout):
-        layout.addWidget(label("准备题库", "Title"))
-        layout.addWidget(label("背单词无需下载，打开即可开始。做真题前需要先准备一次题库，之后可完全离线练习。", "Muted"))
-        mib = self.window.content.bank_download_bytes() / (1024 * 1024)
-        size = f"，约 {mib:.0f} MiB" if mib >= 1 else ""
-        layout.addWidget(_grid([
-            _tip_card("方式一 · 在线下载", f"从 GitHub 下载题库{size}，中断后会自动续传。"),
-            _tip_card("方式二 · 本地素材包", "网络不好时，可先从网页下载题库 / 听力 ZIP 再导入，文件需保留在原位置。",
-                      ("下载 ZIP ↗", lambda: open_url(CONTENT_RELEASE_URL))),
-            _tip_card("方式三 · 导入 ESQ", "已有自己的 ESQ 1.0 / 1.1 题库，可直接导入练习。",
-                      ("导入 ESQ…", self.window.choose_esq)),
-            _tip_card("听力录音", "听力不随题库下载，第一次播放某套听力时自动按套下载并缓存。",
-                      ("去听音辨微 →", lambda: self.go_page("listening"))),
-        ]))
-        card, body = box("FocusPanel", 16, 8)
+        # Step 1: smart round hint
+        p1, l1 = box("Flat", 0, 6)
+        hint1, h1_body = box("FocusPanel", 12, 4)
+        h1_body.addWidget(label("提示：所有记录都保存在本机，中途关闭也会自动续做。", "Muted"))
+        l1.addWidget(hint1)
+        self.pages.addWidget(p1)
+
+        # Step 2: bank readiness + actions
+        p2, l2 = box("Flat", 0, 6)
+        bank_card, bank_body = box("FocusPanel", 12, 8)
         self.bank_status = label("", "Muted")
-        body.addWidget(self.bank_status)
+        bank_body.addWidget(self.bank_status)
         self.download = button("立即下载题库", self.start_download, "Primary")
-        self.archive = button("选择本地素材包", self.window.choose_archive)
+        self.archive = button("本地素材包", self.window.choose_archive)
         self.esq = button("导入 ESQ", self.window.choose_esq)
-        body.addLayout(toolbar(self.download, self.archive, self.esq,
-                               button("离线素材发布页 ↗", lambda: open_url(CONTENT_RELEASE_URL), "Quiet"), None))
-        layout.addWidget(card)
+        bank_body.addLayout(toolbar(self.download, self.archive, self.esq, None))
+        bank_body.addLayout(toolbar(
+            button("离线素材发布页 ↗", lambda: open_url(CONTENT_RELEASE_URL), "Quiet"),
+            button("去真题文库 →", lambda: self.go_page("papers"), "Quiet"),
+            None,
+        ))
+        l2.addWidget(bank_card)
+        self.pages.addWidget(p2)
 
-    def _navigation_page(self, layout):
-        layout.addWidget(label("认识左侧栏", "Title"))
-        layout.addWidget(label("所有功能都在左侧导航中，点卡片右上角「前往」可直接打开对应页面。", "Muted"))
-        entries = (
-            ("today", "今日日课", "按 10 / 20 分钟给出今天该做的事：到期词卡、待复盘错题、未完成听力。"),
-            ("words", "拾词温故", "离线词卡间隔复习，可自建或批量导入单词本，真题划词能保存原句。"),
-            ("listening", "听音辨微", "整套听力练习，支持倍速、篇目跳转；「精听与听写」可做 A–B 循环。"),
-            ("papers", "真题文库", "按年份、卷别、进度筛选；整卷练习、随机篇目或在「更多」里开限时模考。"),
-            ("review", "错题拾遗", "错题本、收藏、标记与练习历史，可按错误次数排序集中重做。"),
-            ("study", "学情析微", "近 7 / 30 天的题型正确率与模考用时，找出薄弱项继续练。"),
-            ("assistant", "AI 研习助教", "配置模型后可讲解题目、整理词卡、生成复习安排（可选）。"),
-            ("settings", "书斋设置", "主题配色与字体、本地素材、备份同步与检查更新。"),
-        )
-        layout.addWidget(_grid([_tip_card(title, text, ("前往 →", lambda k=key: self.go_page(k))) for key, title, text in entries]))
+        # Step 3: words & listening quick jump
+        p3, l3 = box("Flat", 0, 6)
+        wl_card, wl_body = box("FocusPanel", 12, 6)
+        wl_body.addWidget(label("听力录音会在第一次播放某套试卷时自动按套下载并离线缓存。", "Muted"))
+        wl_body.addLayout(toolbar(
+            button("去拾词温故 →", lambda: self.go_page("words"), "Quiet"),
+            button("去听音辨微 →", lambda: self.go_page("listening"), "Quiet"),
+            None,
+        ))
+        l3.addWidget(wl_card)
+        self.pages.addWidget(p3)
 
-    def _practice_page(self, layout):
-        layout.addWidget(label("做题小技巧", "Title"))
-        layout.addWidget(label("几个容易被忽略但很好用的功能：", "Muted"))
-        layout.addWidget(_grid([
-            _tip_card("划词标记", "在题目原文中选中文字即可标记、收藏或加入单词本，复习时可跳回原题。"),
-            _tip_card("收藏与笔记", "给难题加收藏和笔记，在「错题拾遗」统一查看。",
-                      ("去错题拾遗 →", lambda: self.go_page("review"))),
-            _tip_card("限时模考", "真题文库 → 更多 → 限时模考，可设分区倒计时，到时自动切换与交卷。",
-                      ("去真题文库 →", lambda: self.go_page("papers"))),
-            _tip_card("随时续做", "练习中途关闭会自动保存进度，下次点「继续练习」即可。"),
-            _tip_card("原卷 PDF", "在书斋设置中指定 PDF 目录后，可从题内直接打开原卷。",
-                      ("设置目录 →", lambda: self.go_page("settings", 0))),
-            _tip_card("向 AI 提问", "题目和词卡旁的 AI 按钮会把上下文带入助教，方便追问解析。",
-                      ("打开助教 →", lambda: self.go_page("assistant"))),
-        ]))
+        # Step 4: studio & review quick jump
+        p4, l4 = box("Flat", 0, 6)
+        sr_card, sr_body = box("FocusPanel", 12, 6)
+        sr_body.addWidget(label("做题时选中英文句子可直接收藏、记笔记或加入单词本，复盘时一键跳回原题。", "Muted"))
+        sr_body.addLayout(toolbar(
+            button("去写译专项 →", lambda: self.go_page("studio"), "Quiet"),
+            button("去错题拾遗 →", lambda: self.go_page("review"), "Quiet"),
+            None,
+        ))
+        l4.addWidget(sr_card)
+        self.pages.addWidget(p4)
 
-    def _data_page(self, layout):
-        layout.addWidget(label("数据与同步", "Title"))
-        layout.addWidget(label("学习记录只保存在你的电脑上，覆盖安装新版本后会继续保留。", "Muted"))
-
-        c_loc = _tip_card("数据位置", f"{self.window.content.profile}\n可在书斋设置 → 本地资源 →「打开数据目录」查看。",
-                          ("打开目录", lambda: opened_file(self.window.content.profile)))
-        c_bak = _tip_card("备份与恢复", "书斋设置 → 备份与同步，可导出 / 合并练习进度、错题、笔记和词卡。",
-                          ("前往设置 →", lambda: self.go_page("settings", 2)))
-        c_sync = _tip_card("多设备 / 网页版同步", "支持局域网配对同步，或通过 GitHub 私密仓库 / Gist 与网页版互通。")
-        c_sync.layout().addLayout(toolbar(
-            button("局域网同步", lambda: self.open_sync_dialog("lan"), "Quiet"),
-            button("GitHub 云端同步", lambda: self.open_sync_dialog("cloud"), "Quiet"),
+        # Step 5: settings & sync quick actions
+        p5, l5 = box("Flat", 0, 6)
+        sync_card, sync_body = box("FocusPanel", 12, 8)
+        sync_body.addWidget(label("随时可在今日日课右上角或「书斋设置 → 关于与更新」再次打开本指引。", "Muted"))
+        sync_body.addLayout(toolbar(
+            button("外观与配色", lambda: self.go_page("settings", 0), "Quiet"),
+            button("云端同步", lambda: self.open_sync_dialog("cloud"), "Quiet"),
+            button("数据互传帮助", lambda: SyncHelp(self, "overview", window=self.window).exec(), "Quiet"),
+            None,
+        ))
+        sync_body.addLayout(toolbar(
             button("打开网页版 ↗", lambda: open_url(WEB_SYNC_URL), "Quiet"),
+            button("打开数据目录", lambda: opened_file(self.window.content.profile), "Quiet"),
             None,
         ))
-        c_again = _tip_card("再次查看本指引", "书斋设置 → 关于与更新 →「使用指引」。",
-                            ("前往页面 →", lambda: self.go_page("settings", 3)))
-        layout.addWidget(_grid([c_loc, c_bak, c_sync, c_again]))
+        l5.addWidget(sync_card)
+        self.pages.addWidget(p5)
 
-        card, body = box("FocusPanel", 16, 8)
-        body.addWidget(label("准备好了？", "Heading"))
-        body.addWidget(label("点击「开始学习」进入今日日课。如需迁移旧电脑记录或与网页版互通，可先查看详细同步教程。", "Muted"))
-        body.addLayout(toolbar(
-            button("数据互传帮助（含图文教程）", lambda: SyncHelp(self, "overview", window=self.window).exec()),
-            button("直接配置 GitHub 网页互通 →", lambda: self.open_sync_dialog("cloud"), "Quiet"),
-            None,
-        ))
-        layout.addWidget(card)
+    # ----- target resolution -----------------------------------------------------------------------------------
+    def _sync_overlay_geometry(self):
+        if self.window is not None and self.window.width() > 0 and self.window.height() > 0:
+            origin = self.window.mapToGlobal(QPoint(0, 0))
+            self.setGeometry(origin.x(), origin.y(), self.window.width(), self.window.height())
+        else:
+            self.resize(960, 660)
+
+    def _widget_rect_in_overlay(self, widget):
+        if widget is None or not widget.isVisible():
+            return None
+        top_left = widget.mapToGlobal(QPoint(0, 0))
+        local = self.mapFromGlobal(top_left)
+        rect = QRect(local, widget.size())
+        clipped = rect.intersected(self.rect().adjusted(4, 4, -4, -4))
+        if clipped.isEmpty() or clipped.width() < 12 or clipped.height() < 12:
+            return None
+        return clipped
+
+    def _target_exam(self):
+        return self._widget_rect_in_overlay(getattr(self.window, "selector", None))
+
+    def _target_round(self):
+        today = getattr(self.window, "today", None)
+        if today is not None:
+            scroller = today.findChild(QScrollArea)
+            if scroller is not None:
+                scroller.verticalScrollBar().setValue(0)
+            card = getattr(today, "round_card", None)
+            rect = self._widget_rect_in_overlay(card)
+            if rect is not None:
+                return rect
+        return self._target_nav("today")
+
+    def _target_nav(self, *keys):
+        nav_map = getattr(self.window, "navigation", {}) or {}
+        combined = None
+        for key in keys:
+            rect = self._widget_rect_in_overlay(nav_map.get(key))
+            if rect is not None:
+                combined = rect if combined is None else combined.united(rect)
+        return combined
+
+    def _fit_stack_to_current(self):
+        from PySide6.QtWidgets import QSizePolicy
+        current = self.pages.currentWidget()
+        for i in range(self.pages.count()):
+            w = self.pages.widget(i)
+            policy = QSizePolicy.Policy.Preferred if w is current else QSizePolicy.Policy.Ignored
+            w.setSizePolicy(QSizePolicy.Policy.Expanding, policy)
+            w.adjustSize()
+        self.pages.updateGeometry()
+        if current is not None:
+            self.pages.setFixedHeight(current.sizeHint().height())
+
+    def _layout_card_and_arrow(self, placement):
+        self._sync_overlay_geometry()
+        self._fit_stack_to_current()
+        self.card.adjustSize()
+        cw = min(452, max(320, self.width() - 2 * _EDGE_MARGIN))
+        self.card.setFixedWidth(cw)
+        self.card.adjustSize()
+        ch = self.card.sizeHint().height()
+        self.card.resize(cw, ch)
+
+        win_w, win_h = self.width(), self.height()
+        spot = self._spotlight_rect
+
+        if spot is None:
+            self._arrow_side = None
+            self._arrow_tip = None
+            self.dir_badge.setText("✦ 导览")
+            x = max(_EDGE_MARGIN, (win_w - cw) // 2)
+            y = max(_EDGE_MARGIN, (win_h - ch) // 2)
+            self.card.move(x, y)
+            return
+
+        padded = spot.adjusted(-_SPOT_PAD, -_SPOT_PAD, _SPOT_PAD, _SPOT_PAD)
+        cx = padded.center().x()
+        cy = padded.center().y()
+
+        chosen = placement
+        if chosen == "right" and padded.right() + _CARD_GAP + cw + _EDGE_MARGIN > win_w:
+            chosen = "bottom"
+        if chosen == "bottom" and padded.bottom() + _CARD_GAP + ch + _EDGE_MARGIN > win_h:
+            if padded.top() - _CARD_GAP - ch >= _EDGE_MARGIN:
+                chosen = "top"
+            elif padded.right() + _CARD_GAP + cw + _EDGE_MARGIN <= win_w:
+                chosen = "right"
+
+        if chosen == "right":
+            x = min(win_w - cw - _EDGE_MARGIN, padded.right() + _CARD_GAP)
+            y = max(_EDGE_MARGIN, min(win_h - ch - _EDGE_MARGIN, cy - ch // 2))
+            tip_y = max(y + 28, min(y + ch - 28, cy))
+            self._arrow_side = "left"
+            self._arrow_tip = QPointF(x - _ARROW_SIZE, tip_y)
+            self.dir_badge.setText("← 指向左侧")
+        elif chosen == "top":
+            x = max(_EDGE_MARGIN, min(win_w - cw - _EDGE_MARGIN, cx - cw // 2))
+            y = max(_EDGE_MARGIN, padded.top() - _CARD_GAP - ch)
+            tip_x = max(x + 32, min(x + cw - 32, cx))
+            self._arrow_side = "bottom"
+            self._arrow_tip = QPointF(tip_x, y + ch + _ARROW_SIZE)
+            self.dir_badge.setText("↓ 指向下方")
+        else:
+            x = max(_EDGE_MARGIN, min(win_w - cw - _EDGE_MARGIN, cx - cw // 2))
+            y = min(win_h - ch - _EDGE_MARGIN, padded.bottom() + _CARD_GAP)
+            tip_x = max(x + 32, min(x + cw - 32, cx))
+            self._arrow_side = "top"
+            self._arrow_tip = QPointF(tip_x, y - _ARROW_SIZE)
+            self.dir_badge.setText("↑ 指向上方")
+
+        self.card.move(int(x), int(y))
+
+    # ----- painting & events -----------------------------------------------------------------------------------
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        app = QApplication.instance()
+        dark = bool(app.property("cetDarkTheme")) if app is not None else False
+        colors = theme_colors(dark)
+        accent = QColor(colors["accent"])
+        sheet = QColor(colors["sheet"])
+        scrim = QColor(4, 8, 18, 192) if dark else QColor(11, 17, 32, 152)
+
+        full = QPainterPath()
+        full.addRect(QRectF(self.rect()))
+
+        if self._spotlight_rect is not None:
+            cut = QRectF(self._spotlight_rect.adjusted(-_SPOT_PAD, -_SPOT_PAD, _SPOT_PAD, _SPOT_PAD))
+            hole = QPainterPath()
+            hole.addRoundedRect(cut, 14, 14)
+            painter.fillPath(full.subtracted(hole), scrim)
+
+            halo = QColor(accent)
+            halo.setAlpha(72)
+            painter.setPen(QPen(halo, 7))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(cut.adjusted(-1, -1, 1, 1), 15, 15)
+
+            painter.setPen(QPen(accent, 2.5))
+            painter.drawRoundedRect(cut, 14, 14)
+        else:
+            painter.fillPath(full, scrim)
+
+        if self._arrow_side and self._arrow_tip is not None:
+            cg = self.card.geometry()
+            tip = self._arrow_tip
+            half = 12.0
+            if self._arrow_side == "left":
+                base_x = float(cg.left() + 1)
+                poly = QPolygonF([tip, QPointF(base_x, tip.y() - half), QPointF(base_x, tip.y() + half)])
+                edge_a, edge_b = QPointF(base_x, tip.y() - half), QPointF(base_x, tip.y() + half)
+            elif self._arrow_side == "top":
+                base_y = float(cg.top() + 1)
+                poly = QPolygonF([tip, QPointF(tip.x() - half, base_y), QPointF(tip.x() + half, base_y)])
+                edge_a, edge_b = QPointF(tip.x() - half, base_y), QPointF(tip.x() + half, base_y)
+            else:
+                base_y = float(cg.bottom() - 1)
+                poly = QPolygonF([tip, QPointF(tip.x() - half, base_y), QPointF(tip.x() + half, base_y)])
+                edge_a, edge_b = QPointF(tip.x() - half, base_y), QPointF(tip.x() + half, base_y)
+
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(sheet)
+            painter.drawPolygon(poly)
+            painter.setPen(QPen(accent, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            painter.drawLine(edge_a, tip)
+            painter.drawLine(tip, edge_b)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._refresh_spotlight()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.reject()
+            return
+        if event.key() == Qt.Key.Key_Right:
+            self.advance()
+            return
+        if event.key() == Qt.Key.Key_Left:
+            self.show_step(self.pages.currentIndex() - 1)
+            return
+        super().keyPressEvent(event)
 
     # ----- behaviour -------------------------------------------------------------------------------------------
+    def _refresh_spotlight(self):
+        idx = self.pages.currentIndex()
+        step = self._step_defs[idx]
+        self._spotlight_rect = step["target"]()
+        self._layout_card_and_arrow(step["placement"])
+        self.update()
+
     def go_page(self, section, settings_tab=None):
         if self.pages.currentIndex() == 0:
             self.apply_exam()
         mark_guide_seen(self.window)
+
         def work():
             self.window.go(section)
             if section == "settings" and settings_tab is not None:
                 self.window.preferences.tabs.setCurrentIndex(settings_tab)
+
         self.next_action = work
         self.accept()
 
@@ -226,6 +464,7 @@ class WelcomeGuide(QDialog):
         if self.pages.currentIndex() == 0:
             self.apply_exam()
         mark_guide_seen(self.window)
+
         def work():
             self.window.go("settings")
             self.window.preferences.tabs.setCurrentIndex(2)
@@ -233,6 +472,7 @@ class WelcomeGuide(QDialog):
                 self.window.show_lan()
             elif kind == "cloud":
                 self.window.show_cloud_sync()
+
         self.next_action = work
         self.accept()
 
@@ -245,7 +485,9 @@ class WelcomeGuide(QDialog):
             self.bank_status.setText("题库正在下载，可以继续浏览指引，进度显示在「真题文库」页面。")
             ready = True
         else:
-            self.bank_status.setText("现在下载或稍后在「真题文库」页面点「下载题库」都可以。")
+            mib = self.window.content.bank_download_bytes() / (1024 * 1024)
+            size = f"（约 {mib:.0f} MiB）" if mib >= 1 else ""
+            self.bank_status.setText(f"现在下载{size}或稍后在「真题文库」页面点「下载题库」都可以。")
             ready = False
         self.download.setEnabled(not ready)
         self.archive.setEnabled(not self.window.job)
@@ -261,26 +503,31 @@ class WelcomeGuide(QDialog):
             self.window.selector.setCurrentIndex(self.window.selector.findData(exam))
 
     def show_step(self, index):
-        count = self.pages.count()
+        count = len(self._step_defs)
         index = min(max(0, index), count - 1)
         if self.pages.currentIndex() == 0 and index != 0:
             self.apply_exam()
         self.pages.setCurrentIndex(index)
+        step = self._step_defs[index]
+        self.title_label.setText(step["title"])
+        self.body_label.setText(step["body"])
         self.kicker.setText(f"第 {index + 1} / {count} 步")
+        self.progress.setValue(index + 1)
         self.back.setEnabled(index > 0)
         last = index == count - 1
-        self.forward.setText("开始学习" if last else "下一步")
+        self.forward.setText("开始学习" if last else "下一步 →")
         self.skip.setVisible(not last)
         for position, dot in enumerate(self.dot_labels):
             dot.setObjectName("Kicker" if position == index else "Muted")
             dot.style().unpolish(dot)
             dot.style().polish(dot)
-        if index == 1:
+        if index == 2:
             self.refresh_bank_status()
+        self._refresh_spotlight()
 
     def advance(self):
         index = self.pages.currentIndex()
-        if index + 1 < self.pages.count():
+        if index + 1 < len(self._step_defs):
             self.show_step(index + 1)
         else:
             self.accept()

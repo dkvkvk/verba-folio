@@ -865,7 +865,7 @@ class Preferences(QWidget):
                 font_body.addWidget(divider())
 
         preview_box, preview_layout = box("AudioShelf", 14, 6)
-        self.preview_title = label("今日日课 · Oxford Reading Studio", "RowTitle")
+        self.preview_title = label("素笺研习 · Verba Folio 配色与排版预览", "RowTitle")
         self.preview_reading = label("The pursuit of clarity begins with attentive reading. 拾词温故，慎思笃行。", "")
         self.preview_mono = label("00:45 / 25:00  ·  正确率 92.5%  ·  第 47 题", "MonoLabel")
         preview_layout.addWidget(self.preview_title)
@@ -1111,8 +1111,24 @@ class Window(QMainWindow):
         self.practice_dialog = None
         sidebar.setMinimumWidth(180)
         brand_box, brand_layout = box("Flat", 4, 2)
-        brand_layout.addWidget(label("素笺研习", "Brand"))
-        brand_layout.addWidget(label("Verba Folio", "BrandSub"))
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(0, 0, 0, 0)
+        brand_row.setSpacing(10)
+        brand_icon_path = ASSETS / "app.ico"
+        if brand_icon_path.exists():
+            icon_pix = QIcon(str(brand_icon_path)).pixmap(30, 30)
+            if not icon_pix.isNull():
+                icon_lbl = QLabel()
+                icon_lbl.setPixmap(icon_pix)
+                icon_lbl.setFixedSize(30, 30)
+                brand_row.addWidget(icon_lbl)
+        brand_text = QVBoxLayout()
+        brand_text.setContentsMargins(0, 0, 0, 0)
+        brand_text.setSpacing(1)
+        brand_text.addWidget(label("素笺研习", "Brand"))
+        brand_text.addWidget(label(f"Verba Folio · v{VERSION}", "BrandSub"))
+        brand_row.addLayout(brand_text, 1)
+        brand_layout.addLayout(brand_row)
         sidebar_body.addWidget(brand_box)
         sidebar_body.addSpacing(10)
         sidebar_body.addWidget(label("考试范围", "NavGroup"))

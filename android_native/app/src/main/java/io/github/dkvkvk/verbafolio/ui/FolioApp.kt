@@ -3,9 +3,11 @@ package io.github.dkvkvk.verbafolio.ui
 import androidx.activity.compose.LocalActivity
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -15,10 +17,13 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -41,28 +46,53 @@ internal fun touchPulse(model: FolioModel): () -> Unit {
 }
 
 internal fun folioColors(palette: String, dark: Boolean): ColorScheme {
-    val moss = palette == "moss"
-    val light = if (moss) lightColorScheme(primary = Color(0xFF365A47), onPrimary = Color.White,
-        background = Color(0xFFF3F4EB), surface = Color(0xFFFDFDF5), onSurface = Color(0xFF19251D),
-        onBackground = Color(0xFF19251D), secondaryContainer = Color(0xFFDFEADB), onSecondaryContainer = Color(0xFF244333),
-        surfaceVariant = Color(0xFFE6ECDF), outline = Color(0xFF697B70))
-    else lightColorScheme(primary = Color(0xFF665332), onPrimary = Color.White,
-        background = Color(0xFFF7F1E6), surface = Color(0xFFFFFAF0), onSurface = Color(0xFF2B251B),
-        onBackground = Color(0xFF2B251B), secondaryContainer = Color(0xFFF1E3C7), onSecondaryContainer = Color(0xFF463618),
-        surfaceVariant = Color(0xFFECE3D3), outline = Color(0xFF7D6C50))
-    val night = darkColorScheme(primary = if (moss) Color(0xFFB0CFB7) else Color(0xFFE6CA92), onPrimary = Color(0xFF30291B),
-        background = if (moss) Color(0xFF151C17) else Color(0xFF211D17),
-        surface = if (moss) Color(0xFF202921) else Color(0xFF2D2720), onSurface = Color(0xFFF3EADB),
-        onBackground = Color(0xFFF3EADB), surfaceVariant = if (moss) Color(0xFF29382F) else Color(0xFF3D3528),
-        secondaryContainer = if (moss) Color(0xFF314739) else Color(0xFF4D412B),
-        onSecondaryContainer = Color(0xFFF3EADB), outline = Color(0xFFAC9C84))
-    val paletteColors = if (dark) night else light
+    val paletteColors = when (palette) {
+        "moss" -> if (dark) darkColorScheme(
+            primary = Color(0xFF68D7DF), onPrimary = Color(0xFF071316),
+            background = Color(0xFF0A1417), surface = Color(0xFF101F24),
+            onSurface = Color(0xFFEDF7F7), onBackground = Color(0xFFEDF7F7),
+            secondaryContainer = Color(0xFF15333B), onSecondaryContainer = Color(0xFFD6F5F7),
+            surfaceVariant = Color(0xFF172C33), outline = Color(0xFF3E6A75),
+        ) else lightColorScheme(
+            primary = Color(0xFF0B666E), onPrimary = Color.White,
+            background = Color(0xFFF5FAFA), surface = Color.White,
+            onSurface = Color(0xFF0F2024), onBackground = Color(0xFF0F2024),
+            secondaryContainer = Color(0xFFDEF2F4), onSecondaryContainer = Color(0xFF08484E),
+            surfaceVariant = Color(0xFFEAF4F4), outline = Color(0xFF6E9298),
+        )
+        "paper" -> if (dark) darkColorScheme(
+            primary = Color(0xFF7AD8B0), onPrimary = Color(0xFF0B1510),
+            background = Color(0xFF0F1613), surface = Color(0xFF16201C),
+            onSurface = Color(0xFFEEF2EE), onBackground = Color(0xFFEEF2EE),
+            secondaryContainer = Color(0xFF1A352A), onSecondaryContainer = Color(0xFFDAF5E8),
+            surfaceVariant = Color(0xFF1F2D27), outline = Color(0xFF4D6B5D),
+        ) else lightColorScheme(
+            primary = Color(0xFF1B5E46), onPrimary = Color.White,
+            background = Color(0xFFF8F6F1), surface = Color(0xFFFFFEFB),
+            onSurface = Color(0xFF1C241F), onBackground = Color(0xFF1C241F),
+            secondaryContainer = Color(0xFFE0F0E9), onSecondaryContainer = Color(0xFF124231),
+            surfaceVariant = Color(0xFFEFECE4), outline = Color(0xFF838F87),
+        )
+        else -> if (dark) darkColorScheme(
+            primary = Color(0xFF8FB4FF), onPrimary = Color(0xFF0B1120),
+            background = Color(0xFF0B1120), surface = Color(0xFF121B2E),
+            onSurface = Color(0xFFF1F5F9), onBackground = Color(0xFFF1F5F9),
+            secondaryContainer = Color(0xFF1B2B4E), onSecondaryContainer = Color(0xFFE2ECFF),
+            surfaceVariant = Color(0xFF1A253D), outline = Color(0xFF465F8F),
+        ) else lightColorScheme(
+            primary = Color(0xFF2451C6), onPrimary = Color.White,
+            background = Color(0xFFF6F8FC), surface = Color.White,
+            onSurface = Color(0xFF0F172A), onBackground = Color(0xFF0F172A),
+            secondaryContainer = Color(0xFFE6EEFF), onSecondaryContainer = Color(0xFF17388F),
+            surfaceVariant = Color(0xFFEEF2F9), outline = Color(0xFF7B8CA8),
+        )
+    }
     return paletteColors.copy(onSurfaceVariant = paletteColors.onSurface.copy(alpha = .85f),
         primaryContainer = paletteColors.secondaryContainer, onPrimaryContainer = paletteColors.onSecondaryContainer,
         secondary = paletteColors.primary, onSecondary = paletteColors.onPrimary,
         surfaceContainer = paletteColors.surface, surfaceContainerHigh = paletteColors.surfaceVariant,
         surfaceContainerLow = paletteColors.surface, surfaceContainerHighest = paletteColors.surfaceVariant,
-        outlineVariant = paletteColors.outline.copy(alpha = .45f))
+        outlineVariant = paletteColors.outline.copy(alpha = .35f))
 }
 
 @Composable
@@ -100,6 +130,8 @@ fun FolioApp(model: FolioModel) {
     val drill by model.drill.collectAsStateWithLifecycle()
     val hall by model.hall.view.collectAsStateWithLifecycle()
     val round by model.rounds.active.collectAsStateWithLifecycle()
+    val tourOpen by model.tourOpen.collectAsStateWithLifecycle()
+    val tourAnchors = remember { mutableStateMapOf<String, Rect>() }
     val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
@@ -118,26 +150,38 @@ fun FolioApp(model: FolioModel) {
         } }
     }
     FolioTheme(palette, dark) {
-        Scaffold(containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { if (preview == null) SnackbarHost(snackbar) },
-            contentWindowInsets = WindowInsets.safeDrawing,
-            bottomBar = {
-                if (compact && !immersive) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    Destination.entries.forEachIndexed { index, item ->
-                        NavigationBarItem(page == item, { model.page.value = item },
-                            icon = { Icon(icons[index], null) }, label = { Text(item.label) })
+        CompositionLocalProvider(LocalTourAnchors provides tourAnchors) {
+            Box(Modifier.fillMaxSize()) {
+                Scaffold(containerColor = MaterialTheme.colorScheme.background,
+                    snackbarHost = { if (preview == null) SnackbarHost(snackbar) },
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    bottomBar = {
+                        if (compact && !immersive) Column {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                                Destination.entries.forEachIndexed { index, item ->
+                                    NavigationBarItem(page == item, { model.page.value = item },
+                                        modifier = Modifier.tourTarget(tourAnchors, "nav_${item.name}"),
+                                        icon = { Icon(icons[index], null) }, label = { Text(item.label) })
+                                }
+                            }
+                        }
+                    }) { padding ->
+                    Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                        if (!compact && !immersive) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                            Spacer(Modifier.height(12.dp))
+                            Destination.entries.forEachIndexed { index, item ->
+                                NavigationRailItem(page == item, { model.page.value = item },
+                                    modifier = Modifier.tourTarget(tourAnchors, "nav_${item.name}"),
+                                    icon = { Icon(icons[index], null) }, label = { Text(item.label) })
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().imePadding()) { body() }
                     }
                 }
-            }) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                if (!compact && !immersive) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                    Spacer(Modifier.height(12.dp))
-                    Destination.entries.forEachIndexed { index, item ->
-                        NavigationRailItem(page == item, { model.page.value = item },
-                            icon = { Icon(icons[index], null) }, label = { Text(item.label) })
-                    }
+                if (tourOpen && !immersive) {
+                    TourOverlay(model, tourAnchors)
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().imePadding()) { body() }
             }
         }
     }
@@ -153,14 +197,19 @@ internal fun Heading(title: String, detail: String = "") {
 
 @Composable
 internal fun StudyCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
 @Composable
-internal fun ExamPicker(exam: String, select: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+internal fun ExamPicker(exam: String, select: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         listOf("cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研").forEach { (key, label) ->
             FilterChip(exam == key, { select(key) }, { Text(label) })
         }
@@ -184,16 +233,21 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val streak = status.streak
     val countdown = runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(date)) }.getOrNull()
     val cards = snapshot.rows("vocabulary")
+    val tourAnchors = LocalTourAnchors.current
     val dailyCard: @Composable (Modifier) -> Unit = { modifier ->
         StudyCard(modifier) {
             Text("考试倒计时", style = MaterialTheme.typography.titleLarge)
-            ExamPicker(exam, model::selectExam)
-            Text(when {
-                countdown == null -> "请选择考试日期"
-                countdown == 0L -> "今天考试"
-                countdown > 0 -> "距离考试还有 $countdown 天"
-                else -> "考试日期已过 ${-countdown} 天"
-            })
+            ExamPicker(exam, model::selectExam, Modifier.tourTarget(tourAnchors, "exam"))
+            Text(
+                when {
+                    countdown == null -> "请选择考试日期"
+                    countdown == 0L -> "今天考试"
+                    countdown > 0 -> "距离考试还有 $countdown 天"
+                    else -> "考试日期已过 ${-countdown} 天"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = if (countdown != null && countdown >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             OutlinedButton({
                 val selected = runCatching { LocalDate.parse(date) }.getOrDefault(today)
                 DatePickerDialog(context, { _, year, month, day -> model.date(LocalDate.of(year, month + 1, day).toString()) },
@@ -205,8 +259,16 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
         StudyCard(modifier) {
             Text("今日目标", style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                CircularProgressIndicator(progress = { (learned.toFloat() / goal).coerceIn(0f, 1f) }, Modifier.size(54.dp))
-                Column { Text("$learned / $goal 词"); Text("连续学习 $streak 天") }
+                CircularProgressIndicator(
+                    progress = { (learned.toFloat() / goal).coerceIn(0f, 1f) },
+                    modifier = Modifier.size(56.dp),
+                    strokeWidth = 5.dp,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("$learned / $goal 词", style = MaterialTheme.typography.titleMedium)
+                    Text("连续学习 $streak 天", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             val recent = model.repository.header(lastPaper)
             if (recent != null) Text(recent.title, style = MaterialTheme.typography.labelLarge)
@@ -220,8 +282,15 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Heading("今日日课", "素笺研习 · Verba Folio")
-        RoundLauncher(model)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Heading("今日日课", "素笺研习 · Verba Folio") }
+            OutlinedButton(
+                onClick = { model.openTour() },
+                modifier = Modifier.testTag("open-tour"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) { Text("使用指引") }
+        }
+        RoundLauncher(model, Modifier.tourTarget(tourAnchors, "round"))
         if (expanded) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             dailyCard(Modifier.weight(1f)); targetCard(Modifier.weight(1f))
         } else { dailyCard(Modifier); targetCard(Modifier) }
@@ -232,11 +301,24 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 val end = today.plusDays(day + 1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
                 cards.count { card -> card.num("due") < end && (day == 0L || card.num("due") >= start) }
             }
-            loads.forEachIndexed { index, count ->
+            loads.forEachIndexed { index, dayCount ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (index == 0) "今天" else today.plusDays(index.toLong()).toString().substring(5), Modifier.width(51.dp))
-                    LinearProgressIndicator(progress = { count.toFloat() / (loads.maxOrNull() ?: 1).coerceAtLeast(1) }, Modifier.weight(1f))
-                    Text(count.toString())
+                    Text(
+                        if (index == 0) "今天" else today.plusDays(index.toLong()).toString().substring(5),
+                        Modifier.width(51.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(
+                        progress = { dayCount.toFloat() / (loads.maxOrNull() ?: 1).coerceAtLeast(1) },
+                        modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    Text(
+                        dayCount.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (dayCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

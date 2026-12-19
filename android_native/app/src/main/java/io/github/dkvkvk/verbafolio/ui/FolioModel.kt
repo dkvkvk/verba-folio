@@ -93,9 +93,18 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val loadingBook = MutableStateFlow<Book?>(null)
     val bookProgress = MutableStateFlow(-1f)
     private val saveLock = kotlinx.coroutines.sync.Mutex()
-    val theme = MutableStateFlow(prefs.getString("palette", "paper") ?: "paper")
+    val theme = MutableStateFlow(prefs.getString("palette", "indigo") ?: "indigo")
     val mode = MutableStateFlow(prefs.getString("appearance", "system") ?: "system")
     val scale = MutableStateFlow(prefs.getFloat("reading-scale", 1f))
+    internal val tourOpen = MutableStateFlow(prefs.getInt("tour-version", 0) < 1)
+    internal fun openTour() {
+        page.value = Destination.Today
+        tourOpen.value = true
+    }
+    internal fun dismissTour() {
+        tourOpen.value = false
+        prefs.edit { putInt("tour-version", 1) }
+    }
     val book = MutableStateFlow(Vocabulary.CORE)
     val bookWords = MutableStateFlow(emptyList<Word>())
     val bookTitle = MutableStateFlow("核心词表")

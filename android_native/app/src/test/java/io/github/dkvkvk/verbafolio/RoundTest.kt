@@ -166,7 +166,7 @@ class RoundTest {
     }
 
     @Test fun readableTextOnPaperMossAndDarkCardsChipsAndActions() {
-        for (theme in listOf("paper", "moss")) for (dark in listOf(false, true)) {
+        for (theme in listOf("indigo", "paper", "moss")) for (dark in listOf(false, true)) {
             val c = folioColors(theme, dark)
             val pairs = listOf(c.onPrimary to c.primary, c.onSecondaryContainer to c.secondaryContainer,
                 c.onBackground to c.background, c.onSurfaceVariant to c.surfaceVariant) +

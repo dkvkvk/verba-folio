@@ -1,9 +1,11 @@
 package io.github.dkvkvk.verbafolio.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,24 +23,57 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 @Composable
-internal fun RoundLauncher(model: FolioModel) {
+internal fun RoundLauncher(model: FolioModel, modifier: Modifier = Modifier) {
     val preparing by model.rounds.preparing.collectAsStateWithLifecycle()
     val completed by model.rounds.completed.collectAsStateWithLifecycle()
     val day by produceState(LocalDate.now()) {
         while (true) { delay(60_000); value = LocalDate.now() }
     }
-    StudyCard {
-        Text("今日智能一轮", style = MaterialTheme.typography.titleLarge)
-        Text(if (preparing) "正在安排本机练习…" else "词卡温故 → 错题小练 → 写译或阅读")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(10, 15, 20).forEach { minutes ->
-                FilledTonalButton({ model.rounds.start(minutes) }, Modifier.weight(1f).testTag("round-$minutes"),
-                    enabled = !preparing, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp)) {
-                    Text("$minutes 分钟")
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("今日智能一轮", style = MaterialTheme.typography.titleLarge)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        "每日推荐节奏",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
             }
+            Text(
+                if (preparing) "正在安排本机练习…" else "词卡温故 → 错题小练 → 写译或阅读 · 按时间自动编排",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 20).forEach { minutes ->
+                    val btnModifier = Modifier.weight(1f).testTag("round-$minutes")
+                    val padding = PaddingValues(horizontal = 4.dp, vertical = 12.dp)
+                    if (minutes == 15) {
+                        Button({ model.rounds.start(minutes) }, btnModifier, enabled = !preparing, contentPadding = padding) {
+                            Text("$minutes 分钟")
+                        }
+                    } else {
+                        FilledTonalButton({ model.rounds.start(minutes) }, btnModifier, enabled = !preparing, contentPadding = padding) {
+                            Text("$minutes 分钟")
+                        }
+                    }
+                }
+            }
+            if (completed.first == day.toString()) {
+                Text("今日已完成 · " + completed.second, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
         }
-        if (completed.first == day.toString()) Text("今日已完成 · " + completed.second, color = MaterialTheme.colorScheme.primary)
     }
 }
 

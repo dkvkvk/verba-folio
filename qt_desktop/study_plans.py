@@ -152,23 +152,32 @@ class TodayPage(QWidget):
         scroll, body = scroll_body()
         outer.addWidget(scroll)
         header, intro = box("Flat", 0, 6)
-        intro.addWidget(label("今日日课", "Title"))
+        intro.addLayout(toolbar(label("今日日课", "Title"), None, button("使用指引", self.window.show_guide, "Quiet")))
         self.caption = label("", "Muted")
         intro.addWidget(self.caption)
         body.addWidget(header)
 
-        quick, actions = box("Card", 18, 10)
-        actions.addWidget(label("今日智能一轮", "Heading"))
-        actions.addWidget(label("词卡温故 → 错题小练 → 写译或阅读", "Muted"))
-        self.round_buttons = [button(f"{minutes} 分钟", lambda value=minutes: self.start_round(value),
-                                     "Primary" if minutes == 15 else "AccentSoft") for minutes in (10, 15, 20)]
+        quick, actions = box("HeroCard", 20, 10)
+        self.round_card = quick
+        actions.addLayout(toolbar(label("今日智能一轮", "Heading"), label("每日推荐节奏", "PillBadge"), None))
+        actions.addWidget(label("词卡温故 → 错题小练 → 写译或阅读 · 按时间自动编排", "Muted"))
+        self.round_buttons = [
+            button(f"{minutes} 分钟" + (" · 推荐" if minutes == 15 else ""),
+                   lambda value=minutes: self.start_round(value),
+                   "Primary" if minutes == 15 else "AccentSoft")
+            for minutes in (10, 15, 20)
+        ]
         actions.addLayout(toolbar(*self.round_buttons, None))
         self.round_summary = label("", "RowTitle")
         actions.addWidget(self.round_summary)
         body.addWidget(quick)
 
-        sprint, sprint_body = box("Card", 18, 8)
-        self.countdown = label("", "RowTitle")
+        duo = QHBoxLayout()
+        duo.setContentsMargins(0, 0, 0, 0)
+        duo.setSpacing(14)
+
+        sprint, sprint_body = box("Card", 18, 10)
+        self.countdown = label("", "FocusTitle")
         self.target = ChoiceBox()
         self.target.setAccessibleName("目标考试")
         for key, title in TARGETS.items():
@@ -179,17 +188,31 @@ class TodayPage(QWidget):
         self.exam_date.setMaxLength(10)
         self.exam_date.editingFinished.connect(self.save_exam)
         sprint_body.addWidget(label("考试倒计时", "Heading"))
-        sprint_body.addLayout(toolbar(self.countdown, None, label("目标考试"), self.target, label("考试日期"), self.exam_date))
-        body.addWidget(sprint)
+        sprint_body.addWidget(self.countdown)
+        exam_grid = QGridLayout()
+        exam_grid.setContentsMargins(0, 2, 0, 0)
+        exam_grid.setHorizontalSpacing(10)
+        exam_grid.setVerticalSpacing(8)
+        exam_grid.setColumnStretch(1, 1)
+        exam_grid.addWidget(label("目标考试", "Muted"), 0, 0)
+        exam_grid.addWidget(self.target, 0, 1)
+        exam_grid.addWidget(label("考试日期", "Muted"), 1, 0)
+        exam_grid.addWidget(self.exam_date, 1, 1)
+        sprint_body.addLayout(exam_grid)
+        sprint_body.addStretch(1)
+        duo.addWidget(sprint, 1)
 
-        goal, goal_body = box("Card", 18, 8)
+        goal, goal_body = box("Card", 18, 10)
+        goal_body.addWidget(label("今日目标与专注", "Heading"))
         self.daily_goal_text = label("", "RowTitle")
         self.daily_goal_progress = progress_bar()
         goal_body.addWidget(self.daily_goal_text)
         goal_body.addWidget(self.daily_goal_progress)
         self.focus_text = label("", "Muted")
         goal_body.addWidget(self.focus_text)
-        body.addWidget(goal)
+        goal_body.addStretch(1)
+        duo.addWidget(goal, 1)
+        body.addLayout(duo)
 
         plan, plan_body = box("Card", 20, 13)
         plan_body.addWidget(label("单项复习", "Heading"))

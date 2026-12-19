@@ -4,14 +4,17 @@ import android.content.Intent
 import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -76,6 +79,7 @@ internal fun SettingsPage(model: FolioModel) {
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("我的", "素笺研习 · " + io.github.dkvkvk.verbafolio.BuildConfig.VERSION_NAME)
         FilledTonalButton({ model.offline.value = true }, Modifier.fillMaxWidth()) { Text("离线管理 · 真题、词书和听力") }
+        OutlinedButton({ model.openTour() }, Modifier.fillMaxWidth()) { Text("使用指引 · 分步箭头导览") }
         ReminderCard(model)
         StudyCard {
             Text("外观", style = MaterialTheme.typography.titleLarge)
@@ -83,9 +87,18 @@ internal fun SettingsPage(model: FolioModel) {
                 Text("翻卡与判分触觉反馈", Modifier.weight(1f))
                 Switch(haptics, model::touchFeedback, Modifier.testTag("touch-feedback"))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("paper" to "暖纸", "moss" to "青苔").forEach { (key, label) ->
-                    FilterChip(palette == key, { model.appearance(palette = key) }, { Text(label) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(
+                    Triple("indigo", "瓷白靛蓝", Color(0xFF2451C6)),
+                    Triple("moss", "晴空碧青", Color(0xFF0B666E)),
+                    Triple("paper", "温润暖纸", Color(0xFF1B5E46)),
+                ).forEach { (key, label, swatch) ->
+                    FilterChip(
+                        selected = palette == key,
+                        onClick = { model.appearance(palette = key) },
+                        label = { Text(label) },
+                        leadingIcon = { Box(Modifier.size(10.dp).background(swatch, CircleShape)) },
+                    )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

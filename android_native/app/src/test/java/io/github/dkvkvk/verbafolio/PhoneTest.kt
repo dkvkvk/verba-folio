@@ -1,6 +1,7 @@
 package io.github.dkvkvk.verbafolio
 
 import android.graphics.Bitmap
+import androidx.core.content.edit
 import androidx.core.view.drawToBitmap
 import androidx.core.view.allViews
 import androidx.compose.ui.test.*
@@ -46,6 +47,7 @@ class TestApp : android.app.Application() {
         super.onCreate()
         // Keep screen tests local and independent, including hosts that reuse test data directories.
         deleteDatabase("folio-learning.db")
+        getSharedPreferences("folio", MODE_PRIVATE).edit { putInt("tour-version", 1) }
         val manifest = File(filesDir, "study-assets/listening-manifest.json")
         manifest.parentFile!!.mkdirs()
         assets.open("listening-manifest.json").use { source -> manifest.outputStream().use { source.copyTo(it) } }
@@ -782,5 +784,21 @@ class PhoneTest {
         openPart("matching", 36)
         compose.onNodeWithTag("handle").assertIsDisplayed()
         capture("medium-matching")
+    }
+
+    @Test fun spotlightTourStepsThroughFeaturesAndPersists() {
+        compose.onNodeWithTag("open-tour").performClick()
+        compose.onNodeWithTag("tour-card").assertIsDisplayed()
+        compose.onNodeWithText("第 1 / 6 步").assertIsDisplayed()
+        capture("spotlight-tour-step1")
+        for (step in 2..6) {
+            compose.onNodeWithTag("tour-next").performClick()
+            compose.onNodeWithText("第 $step / 6 步").assertIsDisplayed()
+        }
+        capture("spotlight-tour-step6")
+        compose.onNodeWithTag("tour-next").performClick()
+        compose.onNodeWithTag("tour-card").assertDoesNotExist()
+        Assert.assertFalse(model.tourOpen.value)
+        Assert.assertEquals(1, model.prefs.getInt("tour-version", 0))
     }
 }
