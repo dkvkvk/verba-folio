@@ -514,7 +514,7 @@
           </div>
           <span id="sprint-countdown" class="countdown-pill" role="status">${countdown}</span>
         </div>
-        <div class="today-countdown-strip">
+        <div class="today-countdown-strip sprint-card">
           <div class="row sprint-fields">
             <label for="sprint-target" class="muted">目标考试</label>
             <select id="sprint-target" class="select-control">
@@ -570,7 +570,7 @@
             <h2 class="card-title">今日进度</h2>
             <button class="btn-quiet" type="button" data-today-analytics>学情析微 →</button>
           </div>
-          <div class="daily-goal-compact">
+          <div class="daily-goal-card daily-goal-compact">
             <label for="daily-goal-progress" class="goal-summary">${goalCaption} ${words} / ${goal} 词 · 连续 ${scores.studyStreak(study, today)} 天</label>
             <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
             <p id="today-focus" class="muted">${focusSummary(study)}</p>

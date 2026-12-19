@@ -2402,6 +2402,21 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 .today-continue-item button {
   flex-shrink: 0;
 }
+.today-continue-item .plugin-badge {
+  justify-self: start;
+}
+.today-countdown-strip.sprint-card {
+  margin-bottom: 0;
+  box-shadow: none;
+}
+.daily-goal-card.daily-goal-compact {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 0 12px;
+  margin-bottom: 10px;
+}
 .today-continue-title {
   font-size: 14.5px;
   line-height: 1.4;
