@@ -517,6 +517,20 @@ def navigation_icon(name, active, dark):
             painter.setBrush(QColor(colors["nav"]))
             painter.drawEllipse(QRectF(knob_x - 1.8, y - 1.8, 3.6, 3.6))
         painter.setBrush(Qt.BrushStyle.NoBrush)
+    elif name == "plugins" or str(name).startswith("plugin:"):
+        # Isometric plugin cube
+        cube = QPainterPath()
+        cube.moveTo(9.0, 2.2)
+        cube.lineTo(15.0, 5.5)
+        cube.lineTo(15.0, 12.5)
+        cube.lineTo(9.0, 15.8)
+        cube.lineTo(3.0, 12.5)
+        cube.lineTo(3.0, 5.5)
+        cube.closeSubpath()
+        painter.drawPath(cube)
+        painter.drawLine(QRectF(3.0, 5.5, 0, 0).topLeft(), QRectF(9.0, 9.0, 0, 0).topLeft())
+        painter.drawLine(QRectF(15.0, 5.5, 0, 0).topLeft(), QRectF(9.0, 9.0, 0, 0).topLeft())
+        painter.drawLine(QRectF(9.0, 9.0, 0, 0).topLeft(), QRectF(9.0, 15.8, 0, 0).topLeft())
     else:
         painter.drawRoundedRect(QRectF(3, 2, 12, 14), 1.8, 1.8)
         painter.drawLine(6, 7, 12, 7)

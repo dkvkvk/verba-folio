@@ -1,0 +1,30 @@
+{
+  "id": "confusable-words",
+  "name": "易混形近词辨析库",
+  "version": "1.0.0",
+  "category": "词汇突破",
+  "author": "Verba Folio Official",
+  "tabTitle": "易混辨析",
+  "tabDesc": "32 组四六级与考研高频形近/近义词对比，杜绝选词填空与完形丢分。",
+  "description": "精选 32 组考场最易失分的形近词与近义词对（如 adapt/adopt/adept、affect/effect、explicit/implicit），配考场辨析要点、真题风格例句与速测。",
+  "view": "lexicon",
+  "tags": [
+    "形近词",
+    "近义词",
+    "完形",
+    "选词填空"
+  ],
+  "guide": [
+    "按分类或关键字检索易混词对，重点看「核心区别」一栏。",
+    "点击「快速自测」检验是否能瞬间区分形近词义。",
+    "把常混词点击「收入词本」加入个人间隔复习。"
+  ],
+  "platforms": [
+    "web",
+    "desktop",
+    "android"
+  ],
+  "entry": {
+    "data": "data.json"
+  }
+}

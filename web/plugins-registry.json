@@ -1,0 +1,436 @@
+{
+  "schemaVersion": 1,
+  "repository": "dkvkvk/verba-folio",
+  "plugins": [
+    {
+      "id": "confusable-words",
+      "name": "易混形近词辨析库",
+      "version": "1.0.0",
+      "category": "词汇突破",
+      "author": "Verba Folio Official",
+      "tabTitle": "易混辨析",
+      "tabDesc": "32 组四六级与考研高频形近/近义词对比，杜绝选词填空与完形丢分。",
+      "description": "精选 32 组考场最易失分的形近词与近义词对（如 adapt/adopt/adept、affect/effect、explicit/implicit），配考场辨析要点、真题风格例句与速测。",
+      "view": "lexicon",
+      "tags": [
+        "形近词",
+        "近义词",
+        "完形",
+        "选词填空"
+      ],
+      "guide": [
+        "按分类或关键字检索易混词对，重点看「核心区别」一栏。",
+        "点击「快速自测」检验是否能瞬间区分形近词义。",
+        "把常混词点击「收入词本」加入个人间隔复习。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 13306,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 12355,
+          "sha256": "32127c1b71abac4a277ab6bf8bef180036d3b900effd7e574ff7408269965109"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 951,
+          "sha256": "3a6710fa09df99b5169abc8d7f4d46b8884dfd10be062960c247f359e6dc92c6"
+        }
+      ]
+    },
+    {
+      "id": "essay-templates",
+      "name": "高分作文模板与逻辑连接词",
+      "version": "1.0.0",
+      "category": "写作翻译",
+      "author": "Verba Folio Official",
+      "tabTitle": "作文模板",
+      "tabDesc": "12 套四六级与考研大小作文高分段落框架 + 学术逻辑升级替换表，一键复制即用。",
+      "description": "涵盖现象分析、观点对比、图表描述、漫画寓意、书信通知等 12 套自然地道的考场写作骨架，拒绝陈词滥调，并附高频低分词升级对照表。",
+      "view": "guide",
+      "tags": [
+        "写作",
+        "作文模板",
+        "小作文",
+        "连接词"
+      ],
+      "guide": [
+        "按考试题型（大作文 / 考研小作文 / 升级词汇）筛选所需场景框架。",
+        "点击「复制模板」直接粘贴到写译工坊草稿区，再替换成自己的论据。",
+        "背诵「高分逻辑连接词」让段落衔接更自然流畅。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 9929,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 8904,
+          "sha256": "18513618414341d75cf50dae14881091b205de518b956ff7c82e30ebbfe867da"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1025,
+          "sha256": "2003bd3e4ea7e2af6c1bd3c5f9fba9c5f86c5867858f30e6f3def9c632ab7e23"
+        }
+      ]
+    },
+    {
+      "id": "exam-planner",
+      "name": "倒计时冲刺排期生成器",
+      "version": "1.0.0",
+      "category": "备考工具",
+      "author": "Verba Folio Official",
+      "tabTitle": "冲刺排期",
+      "tabDesc": "按目标考试、距考天数与每日学习时长，自动生成分阶段周计划与可导出清单。",
+      "description": "输入你的目标考试（四级/六级/考研）、剩余备考天数和每日可用时长，智能拆分为「基础夯实 → 专项突破 → 全真模考 → 考前保温」四阶段执行表。",
+      "view": "planner",
+      "tags": [
+        "备考计划",
+        "倒计时",
+        "冲刺",
+        "效率"
+      ],
+      "guide": [
+        "选择你的目标考试、设置距考试天数与每日可投入分钟数。",
+        "系统即时生成分阶段排期与每日时间配比，可直接勾选已完成阶段。",
+        "支持一键导出 Markdown 学习计划单保存或打印。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 3744,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 2736,
+          "sha256": "18850b34e890d3221ae8d781cb5868d95934b7ad5ea677d90e7d583cc3eaf806"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1008,
+          "sha256": "4c5db4516df4131629c5969b28e259e92bf8c719f44b57637dba6b89312f53d2"
+        }
+      ]
+    },
+    {
+      "id": "grammar-clinic",
+      "name": "长难句与语法诊所",
+      "version": "1.0.0",
+      "category": "阅读精解",
+      "author": "Verba Folio Official",
+      "tabTitle": "长难句诊所",
+      "tabDesc": "12 大考研/六级核心长难句结构模板 + 本机即时长难句拆解高亮实验室。",
+      "description": "内置 12 类高频考场语法结构图谱与真题拆解示范，并附带纯本地交互式「长难句拆解器」，粘贴任意英文长句即可自动标出逻辑连接词、从句引导词与插入语。",
+      "view": "grammar",
+      "tags": [
+        "长难句",
+        "语法",
+        "从句",
+        "阅读精读"
+      ],
+      "guide": [
+        "在顶部「长难句拆解实验室」粘贴任意真题难句，立即高亮主干逻辑词、从句引导词与插入成分。",
+        "下方按结构浏览 12 类四六级/考研最常考的语法骨架与破译口诀。",
+        "点击任一范例的「载入实验室」即可一键体验实时拆解。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 7942,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 6874,
+          "sha256": "bc27005ba28a28f8771e961f43fd9e58015d9aba399a0933bdf52ce86b9ae91c"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1068,
+          "sha256": "049ee7c463ff5fe160531084467f21b75420f0493380b8c8c59afc76872592b5"
+        }
+      ]
+    },
+    {
+      "id": "listening-signals",
+      "name": "听力场景词与信号词雷达",
+      "version": "1.0.0",
+      "category": "听力口语",
+      "author": "Verba Folio Official",
+      "tabTitle": "听力信号词",
+      "tabDesc": "抓准转折/因果/强调/数字陷阱信号词与 4 大高频听力场景词，听出出题点。",
+      "description": "总结四六级听力新闻、长对话与讲座中 90% 的答案定位信号词，配套校园、职场、新闻、学术 4 大场景高频词与避坑提示。",
+      "view": "lexicon",
+      "tags": [
+        "听力",
+        "信号词",
+        "场景词",
+        "四六级"
+      ],
+      "guide": [
+        "做听力前先过一遍「转折与修正」「强调与结论」信号词，训练耳朵对答案点的条件反射。",
+        "点击「听发音」熟悉信号词在连读语流中的真实声音。",
+        "用「快速自测」刷一遍 4 大高频场景词。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 9033,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 8042,
+          "sha256": "a27aa05bd617b314b07a2c3b56cb531165820de3c8f988a661612633de2eedd2"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 991,
+          "sha256": "348ec255b23bc4b5067bbdf65e258d2307e3331e986cbbdaca06d0488b2a7176"
+        }
+      ]
+    },
+    {
+      "id": "phonetics-coach",
+      "name": "国际音标与连读弱读教练",
+      "version": "1.0.0",
+      "category": "听力口语",
+      "author": "Verba Folio Official",
+      "tabTitle": "语音连读",
+      "tabDesc": "24 组易混音标对比与真实语流连读/弱读/失爆规律，配即点即听示范例句。",
+      "description": "专攻中国考生听力听不懂、口语不地道的 12 组易混音标对比 + 12 条核心连读弱读规律（辅元连读、失爆、弱读、Flap T、重音变义），即点即听跟读。",
+      "view": "lexicon",
+      "tags": [
+        "音标",
+        "连读",
+        "弱读",
+        "口语听力"
+      ],
+      "guide": [
+        "先听「连读与弱读」规律，瞬间明白为什么认识的单词在听力里听不出来。",
+        "点击「听发音」听示范词组，对比自己的发音口型。",
+        "结合听力精听里的 A–B 复读跟读巩固语流习惯。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 10050,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 9047,
+          "sha256": "8918cb299c4729ec1cca00f4fe188c8393630a65738532c9bd54256b3ce8debb"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1003,
+          "sha256": "9c99e0f3c0611248460fc138a6854f5588aa18495afedec8ad82985a2a616ec9"
+        }
+      ]
+    },
+    {
+      "id": "reading-strategy",
+      "name": "阅读题型解题战术库",
+      "version": "1.0.0",
+      "category": "阅读精解",
+      "author": "Verba Folio Official",
+      "tabTitle": "阅读战术",
+      "tabDesc": "覆盖主旨、细节、推断、态度、选词填空与考研新题型的考场破题口诀与干扰项清单。",
+      "description": "系统整理 10 大四六级与考研阅读题型做题流程、7 类高频干扰项陷阱及 30+ 作者态度词分类表，考前速览与错题复盘利器。",
+      "view": "guide",
+      "tags": [
+        "阅读理解",
+        "新题型",
+        "干扰项",
+        "解题技巧"
+      ],
+      "guide": [
+        "按题型卡片查阅「定位步骤 + 避坑法则」，配合真题错题复盘定位丢分根因。",
+        "使用顶部搜索框快速查某类题型或作者态度词（如 skeptical、ambivalent）。",
+        "点击「复制要点」可把战术清单贴入个人笔记。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 7361,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 6344,
+          "sha256": "d9d77479e9b2b5612032e47ccd690d466be7133d5a903bf71b5ca8d64c683a22"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1017,
+          "sha256": "b271822b2c5378a60317f71196c762726b4e29a05fed4edf944302bc19a8d540"
+        }
+      ]
+    },
+    {
+      "id": "root-affix-lab",
+      "name": "词根词缀解码馆",
+      "version": "1.0.0",
+      "category": "词汇突破",
+      "author": "Verba Folio Official",
+      "tabTitle": "词根词缀",
+      "tabDesc": "按高频词根家族串联记忆四六级与考研核心词，支持速测与一键收入词本。",
+      "description": "收录 36 组四六级/考研高频词根词缀与 140+ 同族派生词，提供构词拆解、语境例句、词根速测及一键收入生词本。",
+      "view": "lexicon",
+      "tags": [
+        "词根",
+        "词缀",
+        "构词法",
+        "词汇"
+      ],
+      "guide": [
+        "按词根家族浏览同源词，一次记住 3–5 个高频派生词。",
+        "点击「听发音」跟读，或点「收入词本」直接加入本机间隔复习队列。",
+        "切换到「快速自测」抽查词根核心义，巩固陌生词族。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 14704,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 13757,
+          "sha256": "04d31f5285b69fe06e56c67e04abddf0b7d21d1993681252ab4129c38e1b0390"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 947,
+          "sha256": "8196c1b930e058627ce0a7e3f3bb7b3f4fe74eeab00e5d296ab2cba9bb972b3e"
+        }
+      ]
+    },
+    {
+      "id": "score-calculator",
+      "name": "四六级 / 考研分值换算器",
+      "version": "1.0.0",
+      "category": "备考工具",
+      "author": "Verba Folio Official",
+      "tabTitle": "分值换算",
+      "tabDesc": "按官方 710 分制与考研 100 分制分项权重即时估算总分、距目标差值与提分建议。",
+      "description": "内置四六级 710 分制（听力/阅读/写作/翻译加权换算）与考研英语一/二 100 分制精确赋分模型，拖动或输入各题型预计得分即可秒算总分与最高性价比提分项。",
+      "view": "calculator",
+      "tags": [
+        "估分",
+        "710分制",
+        "考研分数",
+        "工具"
+      ],
+      "guide": [
+        "切换「四六级 (710 分制)」「考研英语一」或「考研英语二」。",
+        "输入你在各模块的模拟答对题数或写译自评分。",
+        "下方实时给出预测总分、是否过线/距高分差距以及优先提分建议。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 5754,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 4722,
+          "sha256": "d3fdd5de249dac9cc9afb5ca0436260870bbbf33a174243f6709fb1ee752aa24"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1032,
+          "sha256": "f17fd99787e48628f65685ebddde21030c3901805315ca57ce76a7ef782938af"
+        }
+      ]
+    },
+    {
+      "id": "translation-topics",
+      "name": "中国文化与热点翻译词库",
+      "version": "1.0.0",
+      "category": "写作翻译",
+      "author": "Verba Folio Official",
+      "tabTitle": "热点翻译",
+      "tabDesc": "10 大四六级高频汉译英主题词库与真题风格拆译示范，支持速测与收藏。",
+      "description": "精选传统文化、科技创新、生态环保、乡村振兴、交通基建、民生教育等 10 大常考翻译主题 25+ 组核心汉英表达与完整例句，解决「提笔忘词」痛点。",
+      "view": "lexicon",
+      "tags": [
+        "汉译英",
+        "中国文化",
+        "翻译词库",
+        "四六级"
+      ],
+      "guide": [
+        "按常考主题筛选地道汉英表达，重点留意动词搭配与无灵主语句式。",
+        "点击「快速自测」练汉译英反应速度。",
+        "把生疏的高频表达一键「收入词本」定期复习。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 10141,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 9151,
+          "sha256": "dc94b417b032a944a670d77f76abf807d00eba7dfb12e8655fb060a34ecfceaa"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 990,
+          "sha256": "ed04644da1650446338dc45eeb9b0169eb5574e4b0136ccff74a70a650f4f5ae"
+        }
+      ]
+    }
+  ]
+}

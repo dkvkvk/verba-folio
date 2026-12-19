@@ -79,6 +79,7 @@ internal fun SettingsPage(model: FolioModel) {
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("我的", "素笺研习 · " + io.github.dkvkvk.verbafolio.BuildConfig.VERSION_NAME)
         FilledTonalButton({ model.offline.value = true }, Modifier.fillMaxWidth()) { Text("离线管理 · 真题、词书和听力") }
+        FilledTonalButton({ model.pluginCenterOpen.value = true }, Modifier.fillMaxWidth().testTag("open-plugins-center")) { Text("插件中心 · 按需安装英语学习扩展") }
         OutlinedButton({ model.openTour() }, Modifier.fillMaxWidth()) { Text("使用指引 · 分步箭头导览") }
         ReminderCard(model)
         StudyCard {

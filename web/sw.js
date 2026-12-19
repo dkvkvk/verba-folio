@@ -13,7 +13,7 @@ const shellFiles = [
   "video-guides.js", "video-panel.js", "mistake-tags.js", "collocations.js", "sync-envelope.js", "sync-merge.js", "sync-providers.js", "sync.js", "sync-page.js", "state-storage.js",
   "highlights.js", "word-collector.js", "vocab-library.js", "vocab-quick.js", "workbench-reading.js", "workbench-writing.js", "workbench-page.js",
   "vocab-sheets.js", "vocab-books.js", "vocab-typing.js", "vocab-page.js", "guide.js",
-  "smart-round.js", "smart-round.css",
+  "smart-round.js", "smart-round.css", "plugins.js", "plugins-registry.json",
   "app-appearance.js", "app-router.js", "app-review.js", "app-analytics.js", "app-assistant.js", "app.js",
 ];
 const urlFor = (path) => new URL(path, scope).href;

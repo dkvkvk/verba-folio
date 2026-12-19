@@ -67,7 +67,13 @@
         <div class="nav-section">器用</div>
         <button class="nav-item" data-page="assistant"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></svg><span>AI 研习助教</span></button>
         <button class="nav-item" data-page="sync"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 19a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 17 8.2 4 4 0 0 1 18 16h-1.5"/><path d="m10 14 2-2 2 2m-2-2v7"/></svg><span>云端互通</span></button>
+        <button class="nav-item" data-page="plugins"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 6.5v11L12 22l8-4.5v-11L12 2Z"/><path d="M12 22v-9.5M20 6.5 12 12.5 4 6.5"/></svg><span>插件中心</span></button>
         <button class="nav-item" data-page="settings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg><span>书斋设置</span></button>
+
+        <div id="nav-plugins" class="nav-plugins-group" hidden>
+          <div class="nav-section">扩展插件</div>
+          <div id="nav-plugins-items" class="nav-plugins-items"></div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -232,6 +238,7 @@
   <script src="./exam-tools.js"></script>
   <script src="./exam-room.js"></script>
   <script src="./smart-round.js"></script>
+  <script src="./plugins.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -58,7 +58,11 @@
       clearPageClock();
       const root = document.getElementById("page-root");
       root.onpointerup = root.ondblclick = root.onkeydown = root.scanSelection = null;
-      (renderers[state.page] || renderers.today)(root);
+      if (typeof state.page === "string" && state.page.startsWith("plugin:") && renderers.plugin) {
+        renderers.plugin(root, state.page.slice("plugin:".length));
+      } else {
+        (renderers[state.page] || renderers.today)(root);
+      }
       if (animate && root.classList) {
         root.classList.remove("page-enter");
         void root.offsetWidth;
@@ -79,7 +83,9 @@
 
     function requestedRoute(location) {
       const requested = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
-      if (Object.hasOwn(renderers, requested)) state.page = requested;
+      if (Object.hasOwn(renderers, requested) || (requested.startsWith("plugin:") && renderers.plugin)) {
+        state.page = requested;
+      }
       return requested;
     }
 

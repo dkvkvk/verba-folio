@@ -149,18 +149,23 @@ fun FolioApp(model: FolioModel) {
     LaunchedEffect(preview != null) { if (preview != null) snackbar.currentSnackbarData?.dismiss() }
     val paper by model.paper.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
+    val pluginCenterOpen by model.pluginCenterOpen.collectAsStateWithLifecycle()
+    val openPluginId by model.openPluginId.collectAsStateWithLifecycle()
     val drill by model.drill.collectAsStateWithLifecycle()
     val hall by model.hall.view.collectAsStateWithLifecycle()
     val round by model.rounds.active.collectAsStateWithLifecycle()
     val tourOpen by model.tourOpen.collectAsStateWithLifecycle()
     val tourAnchors = remember { mutableStateMapOf<String, Rect>() }
-    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || page == Destination.Workbench && paper != null
+    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || pluginCenterOpen || openPluginId != null || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
     val body: @Composable () -> Unit = {
         val session = hall
-        if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
+        val activePlugin = openPluginId
+        if (activePlugin != null) PluginWorkspacePage(model, activePlugin)
+        else if (pluginCenterOpen) PluginsCenterPage(model)
+        else if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
         else if (session != null) ExamRoom(model,session)
         else if (round != null) RoundScreen(model, checkNotNull(round))
         else Crossfade(targetState = page, animationSpec = tween(180), label = "page-tab") { targetPage ->
@@ -242,6 +247,7 @@ internal fun ExamPicker(exam: String, select: (String) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val state by model.archive.collectAsStateWithLifecycle()
@@ -250,6 +256,8 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val goal by model.goal.collectAsStateWithLifecycle()
     val lastPaper by model.lastPaper.collectAsStateWithLifecycle()
     val book by model.bookTitle.collectAsStateWithLifecycle()
+    val allPlugins by model.plugins.plugins.collectAsStateWithLifecycle()
+    val enabledPlugins = remember(allPlugins) { allPlugins.filter { it.installed && it.enabled } }
     val count = remember(state) { Review.mistakes(state).count { !it.mastered } }
     val context = LocalContext.current
     val today = LocalDate.now()
@@ -305,9 +313,10 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             if (recent != null) Text(recent.title, style = MaterialTheme.typography.labelLarge)
             Button(model::resumePaper, Modifier.fillMaxWidth()) { Text(if (lastPaper.isEmpty()) "打开试卷" else "继续上次试卷") }
             OutlinedButton({ model.startWords() }, Modifier.fillMaxWidth()) { Text("继续背词 · " + book) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton({ model.page.value = Destination.Review }) { Text("待重做 $count 题") }
                 TextButton({ model.offline.value = true }) { Text("离线管理") }
+                TextButton({ model.pluginCenterOpen.value = true }) { Text("插件中心") }
             }
         }
     }
@@ -325,6 +334,21 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
         if (expanded) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             dailyCard(Modifier.weight(1f)); targetCard(Modifier.weight(1f))
         } else { dailyCard(Modifier); targetCard(Modifier) }
+        if (enabledPlugins.isNotEmpty()) {
+            StudyCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("已启用扩展插件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton({ model.pluginCenterOpen.value = true }) { Text("管理全部") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    enabledPlugins.forEach { st ->
+                        FilledTonalButton(onClick = { model.openPluginId.value = st.entry.id }) {
+                            Text(st.entry.tabTitle)
+                        }
+                    }
+                }
+            }
+        }
         StudyCard {
             Text("近 7 天待复习词卡", style = MaterialTheme.typography.titleLarge)
             val loads = (0L..6L).map { day ->

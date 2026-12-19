@@ -1,0 +1,102 @@
+{
+  "subtitle": "12 类考场核心长难句结构 + 本地互动拆解实验室",
+  "sampleSentence": "Although many educators contend that digital tools, which evolve rapidly, may distract young readers, empirical evidence suggests that structured guidance significantly enhances comprehension.",
+  "patterns": [
+    {
+      "group": "从句骨架",
+      "name": "定语从句与「介词 + 关系代词」",
+      "formula": "先行词 + which / who / where / in which / whereby + 定语从句",
+      "tip": "先划掉从句看主句谓语；遇到「介词 + which」把先行词带回介词后还原短语。",
+      "example": "The mechanism whereby sleep consolidates memory has attracted intense scrutiny.",
+      "breakdown": "主干：The mechanism has attracted intense scrutiny. ｜ 定语从句：whereby (= by which) sleep consolidates memory 修饰 mechanism。"
+    },
+    {
+      "group": "从句骨架",
+      "name": "同位语从句 vs 定语从句",
+      "formula": "抽象名词 (fact / idea / claim / evidence / belief) + that + 完整陈述句",
+      "tip": "that 后句子成分完整且解释名词「具体是什么内容」→ 同位语从句；that 充当主/宾语 → 定语从句。",
+      "example": "The assumption that higher pay alone guarantees motivation ignores intrinsic rewards.",
+      "breakdown": "主干：The assumption ignores intrinsic rewards. ｜ 同位语从句说明 assumption 的具体内容。"
+    },
+    {
+      "group": "从句骨架",
+      "name": "形式主语 It 与主语从句",
+      "formula": "It is + adj./n./done + that / whether / to do ...",
+      "tip": "真题中为了避免头重脚轻大量使用形式主语 It，翻译时直接把 that/to do 后置内容提作主语。",
+      "example": "It is widely acknowledged that early vocabulary exposure predicts reading fluency.",
+      "breakdown": "真正主语：that early vocabulary exposure predicts reading fluency；主干意为「普遍认为……」。"
+    },
+    {
+      "group": "特殊语序",
+      "name": "否定词 / Only 置于句首的部分倒装",
+      "formula": "Never / Seldom / Little / Not only / Only + 状语 + 助动词 + 主语 + 动词",
+      "tip": "看到句首否定副词或 only + 状语，立刻把助动词还原到主语后面理解主干。",
+      "example": "Only when readers actively question assumptions do they grasp an author's implicit bias.",
+      "breakdown": "正常语序：They grasp an author's implicit bias only when readers actively question assumptions."
+    },
+    {
+      "group": "特殊语序",
+      "name": "强调句 It is ... that ...",
+      "formula": "It is / was + 被强调成分 + that / who + 句子其余部分",
+      "tip": "去掉 It is 和 that，剩下部分仍能拼成完整句子就是强调句；否则是主语从句。",
+      "example": "It is consistent daily exposure rather than last-minute cramming that builds fluency.",
+      "breakdown": "去掉 It is...that → Consistent daily exposure rather than last-minute cramming builds fluency."
+    },
+    {
+      "group": "特殊语序",
+      "name": "虚拟语气与省略 if 的倒装条件",
+      "formula": "Should / Were / Had + 主语 + ..., 主语 + would / could / might + do / have done",
+      "tip": "句首出现 Had / Were / Should 却不是问句，就是「If + 虚拟条件句」省略 if 后的倒装！",
+      "example": "Had the committee adopted stricter oversight earlier, the crisis might have been averted.",
+      "breakdown": "还原：If the committee had adopted stricter oversight earlier, ..."
+    },
+    {
+      "group": "非谓语修饰",
+      "name": "分词短语作状语与伴随结果",
+      "formula": "Doing / Done / Having done ..., 主句主语 + 谓语 (或主句, doing ...)",
+      "tip": "主动用 -ing，被动用 -ed；逗号后跟 doing 常表「自然而然的结果」或「伴随动作」。",
+      "example": "Faced with shrinking budgets, universities prioritized open-access journals, reshaping academic publishing.",
+      "breakdown": "主干：universities prioritized open-access journals ｜ 原因状语：Faced with... ｜ 结果状语：reshaping..."
+    },
+    {
+      "group": "非谓语修饰",
+      "name": "独立主格结构",
+      "formula": "逻辑主语(名词/代词) + doing / done / to do / adj. / prep., 主句",
+      "tip": "逗号前有自己的主语却没有谓语动词（只有非谓语或介词短语），常译作原因、条件或伴随。",
+      "example": "Data collection completed, the researchers proceeded to statistical modeling.",
+      "breakdown": "独立主格：Data collection completed (= After data collection was completed)。"
+    },
+    {
+      "group": "干扰隔断",
+      "name": "双逗号 / 双破折号插入语",
+      "formula": "主语 + , 插入解释 / 同位语 / — 补充说明 — + 真正谓语",
+      "tip": "考研最爱在主语和谓语之间塞进 15 词的插入语！阅读时先用括号括掉插入语，秒连主谓。",
+      "example": "Artificial intelligence — despite lingering debates over ethics and copyright — is redefining creative workflows.",
+      "breakdown": "跳过破折号内容，核心主谓一目了然：Artificial intelligence is redefining creative workflows."
+    },
+    {
+      "group": "隐含逻辑",
+      "name": "比较结构中的隐含否定",
+      "formula": "more A than B（与其说B不如说A） / no more ... than ...（和……一样不） / cannot ... too ...（再……也不为过）",
+      "tip": "切忌字面直译！cannot emphasize too much = 无论怎么强调都不过分；less than = 绝不/远非。",
+      "example": "The policy is less a permanent solution than a temporary cushion against inflation.",
+      "breakdown": "less A than B = 与其说是 A，不如说是 B（它远非永久方案，而更像临时缓冲）。"
+    },
+    {
+      "group": "隐含逻辑",
+      "name": "Not ... until 与否定转移",
+      "formula": "Not until + 时间/状语 + 助动词倒装 / It was not until ... that ...",
+      "tip": "译为「直到……才……」，强调动作发生之晚或前提条件之关键。",
+      "example": "Not until the final paragraph does the columnist reveal her skeptical stance.",
+      "breakdown": "直到最后一段，这位专栏作家才表明自己的怀疑立场。"
+    },
+    {
+      "group": "隐含逻辑",
+      "name": "并列省略与替代 (that / those / do so)",
+      "formula": "A is similar to that of B / than those in ... / fail to do so",
+      "tip": "遇到 that / those / one / do so，务必往前找指代的单复数名词或前文动作，否则选项极易偷换对象。",
+      "example": "Urban commute times now exceed those recorded two decades ago.",
+      "breakdown": "those 指代复数名词 commute times。"
+    }
+  ]
+}

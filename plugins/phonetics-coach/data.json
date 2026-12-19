@@ -1,0 +1,198 @@
+{
+  "subtitle": "12 组易混音标对比 + 12 条听力连读弱读密码",
+  "collectHint": "攻克听力听不清与口语生硬的底层发音规律",
+  "items": [
+    {
+      "group": "易混元音",
+      "term": "/iː/ vs /ɪ/ (sheep / ship)",
+      "meaning": "长衣音 vs 短松衣音",
+      "detail": "/iː/ 嘴角向两侧拉紧；/ɪ/ 口腔放松短促（绝不是把长音缩短一半）。对比：leave / live, seat / sit。",
+      "example": "Please leave the seat before you live in the city.",
+      "collectTerm": "leave"
+    },
+    {
+      "group": "易混元音",
+      "term": "/æ/ vs /e/ (bad / bed)",
+      "meaning": "梅花大口音 vs 小口埃音",
+      "detail": "/æ/ 下巴大幅下拉，口腔开度约两指；/e/ 嘴角微咧开度小。对比：man / men, pan / pen。",
+      "example": "The sad man sat on the red bed with a pen.",
+      "collectTerm": "saddle"
+    },
+    {
+      "group": "易混元音",
+      "term": "/uː/ vs /ʊ/ (fool / full)",
+      "meaning": "长圆唇乌音 vs 短松乌音",
+      "detail": "/uː/ 双唇收圆前突紧张；/ʊ/ 双唇微圆放松短促。对比：pool / pull, Luke / look。",
+      "example": "Take a good look at the full pool.",
+      "collectTerm": "pool"
+    },
+    {
+      "group": "易混元音",
+      "term": "/ʌ/ vs /ɑː/ (cut / cart)",
+      "meaning": "短促中元音 vs 宽广后元音",
+      "detail": "/ʌ/ 短促居中如 cup / bus；/ɑː/ 舌后缩口腔大开如 father / calm。",
+      "example": "He cut his palm while carrying a heavy cart.",
+      "collectTerm": "calm"
+    },
+    {
+      "group": "易混元音",
+      "term": "/ɔː/ vs /əʊ/ (law / low)",
+      "meaning": "圆唇奥音 vs 双元音欧",
+      "detail": "/ɔː/ 单纯圆唇不滑动（bought / caught）；/əʊ/ 从中性元音滑向圆唇（boat / coat）。",
+      "example": "She bought a warm coat on the boat.",
+      "collectTerm": "coat"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/θ/ vs /s/ (think / sink)",
+      "meaning": "咬舌清擦音 vs 齿龈清擦音",
+      "detail": "/θ/ 舌尖轻触上下门牙之间送气（不颤声带），绝不能读成 /s/！对比：thick / sick, mouth / mouse。",
+      "example": "Think carefully before you speak of thick snow.",
+      "collectTerm": "thoughtful"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/ð/ vs /z/ (they / say)",
+      "meaning": "咬舌浊擦音 vs 齿龈浊擦音",
+      "detail": "/ð/ 舌尖轻咬声带震动（this / breathe / weather），避免发成 /z/ 或 /d/。",
+      "example": "They gathered together despite the chilly weather.",
+      "collectTerm": "breathe"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/v/ vs /w/ (very / wary)",
+      "meaning": "上齿咬下唇 vs 双唇收圆",
+      "detail": "/v/ 上门牙轻触下唇送气震动（very / vest / vine）；/w/ 双唇收圆滑出（west / wine）。",
+      "example": "We visited a very vivid village in the west.",
+      "collectTerm": "vivid"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/l/ 清晰与暗音 (light / feel)",
+      "meaning": "元音前清晰 L vs 词尾暗 L",
+      "detail": "词尾的 /l/（如 feel / school / world）舌尖抵上齿龈、舌后微抬，不要吞掉变成 /əʊ/！",
+      "example": "Students feel cheerful at the local school.",
+      "collectTerm": "cheerful"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/n/ vs /ŋ/ (sin / sing)",
+      "meaning": "前鼻音 vs 后鼻音",
+      "detail": "/n/ 舌尖抵上齿龈（thin / win）；/ŋ/ 舌后部抵软腭（thing / wing），避免带出多余 /g/。",
+      "example": "Running every morning brings lasting energy.",
+      "collectTerm": "lasting"
+    },
+    {
+      "group": "易混辅音",
+      "term": "/ʃ/ vs /s/ (she / see)",
+      "meaning": "卷舌嘘音 vs 平舌丝音",
+      "detail": "/ʃ/ 双唇微噘舌身抬高（pressure / crucial / nation）；/s/ 唇平气细。",
+      "example": "She shared crucial research in this session.",
+      "collectTerm": "session"
+    },
+    {
+      "group": "易混辅音",
+      "term": "清浊尾音时长 (cap / cab)",
+      "meaning": "浊辅音前的元音明显拉长",
+      "detail": "英语区分词尾清浊（back / bag, beat / bead）最明显的信号其实是前面元音的长短！",
+      "example": "Pack the black bag back before the cab leaves.",
+      "collectTerm": "pack"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "辅音 + 元音连读 (C + V)",
+      "meaning": "前词尾辅音拼到后词首元音",
+      "detail": "an apple → a-napple；check it out → che-cki-tout；not at all → no-ta-tall。听力最基础连读！",
+      "example": "Check it out right away — it is not at all difficult.",
+      "collectTerm": "check it out"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "失去爆破 (Incomplete Plosion)",
+      "meaning": "爆破音相遇，前者只摆口型不发声",
+      "detail": "p/b/t/d/k/g 遇到其他辅音时停顿蓄力不爆破：good morning → goo(d) morning；blackboard → blac(k)board。",
+      "example": "Next time, take a quick look at the blackboard.",
+      "collectTerm": "next time"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "虚词弱读 (Weak Forms)",
+      "meaning": "介词/冠词/助动词在句中轻快含糊",
+      "detail": "to → /tə/、for → /fə/、of → /əv/、can → /kən/、and → /ən/。听不清小词往往因为你在等它的重读音！",
+      "example": "A cup of tea for a friend can make a big difference.",
+      "collectTerm": "difference"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "击穿 /h/ 音 (H-dropping)",
+      "meaning": "代词 him / her / his 在语流中常省 h",
+      "detail": "tell him → tell-im；ask her → ask-er；gave his → gave-is。对话听力超高频现象！",
+      "example": "Tell him to ask her if he finished his report.",
+      "collectTerm": "report"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "美式闪音 (Flap T)",
+      "meaning": "两元音之间的 t 轻弹近似快 /d/",
+      "detail": "water, better, matter, city, get it 在美音里 t 轻拍上齿龈，听起来像轻快的 /d/。",
+      "example": "It doesn't matter whether the water gets better later.",
+      "collectTerm": "matter"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "同化连读 (t+y → /tʃ/, d+y → /dʒ/)",
+      "meaning": "相遇融合出新辅音",
+      "detail": "don't you → don-tchou；did you → di-jou；would you → wou-jou；meet you → mee-tchou。",
+      "example": "Did you notice what you missed? Would you check again?",
+      "collectTerm": "notice"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "r / re 跨词连读",
+      "meaning": "词尾 r 遇元音清晰带出 /r/",
+      "detail": "far away → fa-raway；for a while → fo-ra while；more over → mo-rover。",
+      "example": "Stay for a while; the library is not far away.",
+      "collectTerm": "library"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "相同辅音合并 (Gemination)",
+      "meaning": "两相同辅音只发一次略长停顿",
+      "detail": "bus stop → bu-stop；good day → goo-day；social life → socia-life。",
+      "example": "Wait at the bus stop for a short time.",
+      "collectTerm": "bus stop"
+    },
+    {
+      "group": "连读与弱读",
+      "term": "日常高频缩读 (Reductions)",
+      "meaning": "对话中固定高频口语压缩",
+      "detail": "going to → gonna；want to → wanna；kind of → kinda；out of → outta；have to → hafta。",
+      "example": "I'm gonna finish this chapter — it's kind of tricky.",
+      "collectTerm": "tricky"
+    },
+    {
+      "group": "节奏与重音",
+      "term": "名词前重 · 动词后重",
+      "meaning": "重音位置直接改变词性与词义",
+      "detail": "PREsent(礼物) vs preSENT(呈现)；REcord(记录) vs reCORD(录制)；PROgress(进步) vs proGRESS(推进)。",
+      "example": "They will record a new record to present their progress.",
+      "collectTerm": "present"
+    },
+    {
+      "group": "节奏与重音",
+      "term": "实词重读 · 虚词轻读",
+      "meaning": "抓住重读实词就能听懂 80% 句意",
+      "detail": "名词、实义动词、形容词、副词、否定词重读拉长；冠词、介词、连词快速带过。",
+      "example": "Focus on stressed content words rather than every tiny preposition.",
+      "collectTerm": "stressed"
+    },
+    {
+      "group": "节奏与重音",
+      "term": "语调表态度 (Rising / Falling)",
+      "meaning": "反问与弦外之音靠语调判断",
+      "detail": "陈述句尾上扬常表怀疑、吃惊或委婉否定（Really?↗ / You think so?↗），对话态度题常考！",
+      "example": "You really finished the whole mock in thirty minutes?",
+      "collectTerm": "intonation"
+    }
+  ]
+}

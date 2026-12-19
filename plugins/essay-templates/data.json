@@ -1,0 +1,141 @@
+{
+  "subtitle": "12 套自然地道考场写作骨架与高级替换表达",
+  "sections": [
+    {
+      "group": "大作文框架",
+      "title": "现象分析型（四六级 / 考研通用）",
+      "badge": "高频首选",
+      "summary": "三段式结构：引出现象与趋势 → 分析双重成因/影响 → 提出务实建议与展望。",
+      "points": [
+        "首段引入：In recent years, [Topic] has sparked widespread discussion across campuses and society alike. Far from being a passing trend, it reflects deeper shifts in how we study and live.",
+        "主体分析：Two primary factors account for this phenomenon. First and foremost, [Reason 1]. Equally significant is that [Reason 2], which directly reshapes [Impact].",
+        "结尾升华：To harness its benefits while curbing potential drawbacks, joint efforts are essential. Only through mindful practice can individuals turn this trend into lasting progress."
+      ]
+    },
+    {
+      "group": "大作文框架",
+      "title": "观点对比型（正反利弊 / 二选一）",
+      "badge": "四六级常考",
+      "summary": "明确呈现双方立场 → 阐明个人倾向与核心理由 → 兼顾辩证收尾。",
+      "points": [
+        "首段对比：When it comes to [Topic], opinions remain sharply divided. While some contend that [View A], others argue with equal conviction that [View B]. From my perspective, [My Stance].",
+        "论据一：The most compelling argument in favor of this view lies in [Point 1]. For instance, [Concrete Example].",
+        "让步与收尾：Admittedly, [Concession] merits attention; nevertheless, its limitations can be addressed through [Solution]. Weighing all factors, [Restate Thesis]."
+      ]
+    },
+    {
+      "group": "大作文框架",
+      "title": "图表描述型（考研英语二核心）",
+      "badge": "英二必背",
+      "summary": "客观描述核心数据极值与变化趋势 → 提炼 2–3 条驱动原因 → 预测未来走势。",
+      "points": [
+        "描述趋势：As is vividly illustrated in the chart, [Subject] experienced a remarkable surge/shift between [Year A] and [Year B], climbing from [X%] to [Y%], whereas [Subject B] remained relatively modest.",
+        "剖析动因：Several intertwined drivers explain this notable divergence. Primarily, [Driver 1]. Furthermore, shifting public priorities have accelerated [Driver 2].",
+        "总结预测：Given these underlying forces, the upward trajectory is likely to persist in the foreseeable future, calling for proactive adaptation."
+      ]
+    },
+    {
+      "group": "大作文框架",
+      "title": "漫画 / 图画寓意型（考研英语一核心）",
+      "badge": "英一必背",
+      "summary": "两句精炼描图 → 一句点破象征寓意 → 结合社会/青年成长展开论证。",
+      "points": [
+        "描图点题：Depicted in the thought-provoking cartoon is a vivid scene: [Brief Visual Description]. Beneath its simple humor lies a profound message concerning [Theme].",
+        "深化阐释：In today's fast-paced world, this metaphor resonates strongly. Rather than chasing shortcuts, cultivating [Core Quality] equips us to weather uncertainty.",
+        "呼吁结尾：Therefore, we should embrace [Theme] in both study and daily choices, turning lofty ideals into concrete habits."
+      ]
+    },
+    {
+      "group": "大作文框架",
+      "title": "名言哲理 / 青年品质型",
+      "badge": "万能通用",
+      "summary": "精准释义名言 → 个人成长与社会价值双角度举例 → 落脚青年行动。",
+      "points": [
+        "引名言：As the time-honored saying goes, '[Quote].' Simple as it sounds, this maxim underscores the enduring importance of [Value].",
+        "展开论证：On an individual level, [Value] fosters resilience when setbacks inevitably arise. On a broader scale, a community anchored in [Value] thrives on mutual trust.",
+        "结语：Let us carry this conviction forward, letting steady effort speak louder than empty ambition."
+      ]
+    },
+    {
+      "group": "大作文框架",
+      "title": "问题解决型（校园 / 社会提案）",
+      "badge": "四六级高频",
+      "summary": "界定核心痛点 → 提出 2–3 条可执行对策（制度 + 个人）→ 预期成效。",
+      "points": [
+        "直指痛点：Despite rapid conveniences in modern life, [Problem] continues to trouble many students and residents, undermining both efficiency and well-being.",
+        "务实方案：Addressing this issue calls for targeted measures. On the institutional front, [Measure 1]. Meanwhile, individuals should take the initiative to [Measure 2].",
+        "展望成效：With sustained commitment from both sides, we can build a healthier and more supportive environment."
+      ]
+    },
+    {
+      "group": "应用小作文",
+      "title": "建议信 / 提案信 (Proposal / Suggestion)",
+      "badge": "小作文高频",
+      "summary": "礼貌表明来意 → 分条提出 2–3 条具体可行建议 → 诚恳期待采纳。",
+      "points": [
+        "开头：I am writing as a student/reader to share a few constructive suggestions regarding [Topic], hoping to make [Service/Event] even more helpful.",
+        "正文：First, it would be beneficial to [Suggestion 1], as this directly addresses [Need]. Second, I recommend [Suggestion 2] so that participants can [Benefit].",
+        "结尾：Thank you for your time and consideration. I would be glad to elaborate further if needed."
+      ]
+    },
+    {
+      "group": "应用小作文",
+      "title": "邀请信 (Invitation)",
+      "badge": "小作文高频",
+      "summary": "说明活动名称、时间、地点 → 简述亮点与受邀原因 → 礼貌盼复。",
+      "points": [
+        "开头：On behalf of [Organization], I am delighted to invite you to attend [Event], scheduled for [Time] at [Venue].",
+        "正文：The event will feature [Highlights], and your insights on [Field] would greatly enrich our discussion.",
+        "结尾：Please let us know at your earliest convenience whether you can join us. We sincerely look forward to your presence."
+      ]
+    },
+    {
+      "group": "应用小作文",
+      "title": "道歉信 / 解释信 (Apology)",
+      "badge": "小作文高频",
+      "summary": "第一时间真诚致歉 → 客观说明原因（不推诿）→ 提出切实补救方案。",
+      "points": [
+        "开头：I am writing to extend my sincere apologies for [Incident], which may have caused you considerable inconvenience.",
+        "正文：Unfortunately, [Brief Reason]. To make up for this, I would like to [Remedy / Reschedule].",
+        "结尾：Once again, please accept my heartfelt apology and thank you for your understanding."
+      ]
+    },
+    {
+      "group": "应用小作文",
+      "title": "通知 / 招募告示 (Notice)",
+      "badge": "格式要点",
+      "summary": "居中写 Notice + 右上角日期 → 首句交代目的与时间地点 → 列出参与条件与报名方式 → 落款机构。",
+      "points": [
+        "开头：To enrich campus cultural life and promote [Goal], [Organization] will host [Event] on [Date] at [Venue].",
+        "细则：All students interested in [Topic] are welcome to participate. Please submit your application to [Email/Office] before [Deadline].",
+        "结尾：Do not miss this rewarding opportunity. We look forward to your active participation!"
+      ]
+    },
+    {
+      "group": "语言升级",
+      "title": "高分逻辑连接词矩阵",
+      "badge": "提分关键",
+      "summary": "告别单一的 First / Second / Because / So，用精准的学术连接词串联逻辑。",
+      "points": [
+        "递进补充：Furthermore / Moreover / Equally significant is that / Beyond that",
+        "转折让步：Nevertheless / Admittedly..., yet... / In stark contrast / On the flip side",
+        "因果推导：Consequently / Account for / Stem from / Give rise to / Paved the way for",
+        "举例说明：A case in point is... / Take ... as a vivid illustration / Specifically"
+      ]
+    },
+    {
+      "group": "语言升级",
+      "title": "高频基础词 → 考场亮点词替换",
+      "badge": "立竿见影",
+      "summary": "保持自然准确，每篇作文精准升级 5–8 组高频表达即可显著拉升词汇档次。",
+      "points": [
+        "important → crucial / vital / indispensable / pivotal",
+        "think → contend / maintain / argue / hold the view that",
+        "many → a growing number of / numerous / a wide array of",
+        "good / bad → beneficial, rewarding / detrimental, counterproductive",
+        "solve → address / tackle / alleviate / mitigate",
+        "cause → trigger / foster / give rise to / contribute to"
+      ]
+    }
+  ]
+}

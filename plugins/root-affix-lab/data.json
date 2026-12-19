@@ -1,0 +1,294 @@
+{
+  "subtitle": "36 组四六级 / 考研高频词根与构词拆解",
+  "collectHint": "可将派生例词一键加入个人词本参与间隔复习",
+  "items": [
+    {
+      "group": "动作与变化",
+      "term": "spect / spic",
+      "meaning": "看 (to look, see)",
+      "detail": "inspect（检查=向里看）、perspective（视角=穿透看）、prospect（前景=向前看）、conspicuous（显眼的=共同看）",
+      "example": "From a historical perspective, this reform looks conspicuous.",
+      "collectTerm": "perspective"
+    },
+    {
+      "group": "动作与变化",
+      "term": "duc / duct",
+      "meaning": "引导，带来 (to lead)",
+      "detail": "induce（诱发=引入）、deduce（推断=向下引）、conduct（实施/行为）、productive（高产的）",
+      "example": "Clear evidence allows researchers to deduce a reliable conclusion.",
+      "collectTerm": "deduce"
+    },
+    {
+      "group": "动作与变化",
+      "term": "fer",
+      "meaning": "带来，承担 (to carry, bring)",
+      "detail": "confer（商议/授予）、defer（推迟/顺从）、infer（推断）、differ（不同）、transfer（转移）",
+      "example": "We can infer the author's attitude from the closing paragraph.",
+      "collectTerm": "confer"
+    },
+    {
+      "group": "动作与变化",
+      "term": "ject",
+      "meaning": "投掷，扔 (to throw)",
+      "detail": "reject（拒绝）、project（投射/项目）、object（反对/物体）、subject（使服从/主题）、trajectory（轨迹）",
+      "example": "The committee rejected the proposal due to budget constraints.",
+      "collectTerm": "trajectory"
+    },
+    {
+      "group": "动作与变化",
+      "term": "mit / miss",
+      "meaning": "发送，放出 (to send)",
+      "detail": "submit（提交/屈服）、transmit（传播）、omit（省略）、dismiss（驳回/解散）、intermittent（间歇的）",
+      "example": "Intermittent rainfall delayed the outdoor experiment.",
+      "collectTerm": "intermittent"
+    },
+    {
+      "group": "动作与变化",
+      "term": "port",
+      "meaning": "搬运，港口 (to carry)",
+      "detail": "export（出口）、import（进口）、portable（便携的）、deport（驱逐）、support（支持）",
+      "example": "Portable diagnostic devices have transformed rural healthcare.",
+      "collectTerm": "portable"
+    },
+    {
+      "group": "动作与变化",
+      "term": "pos / pon",
+      "meaning": "放置 (to place, put)",
+      "detail": "impose（强加）、expose（暴露）、propose（提议）、dispose（处理）、component（组成部分）",
+      "example": "Governments may impose stricter standards on carbon emissions.",
+      "collectTerm": "impose"
+    },
+    {
+      "group": "动作与变化",
+      "term": "tract",
+      "meaning": "拉，拖 (to draw, pull)",
+      "detail": "extract（提取）、abstract（抽象的/摘要）、distract（分心）、contract（收缩/合同）、retract（撤回）",
+      "example": "Constant notifications easily distract students during deep reading.",
+      "collectTerm": "extract"
+    },
+    {
+      "group": "动作与变化",
+      "term": "vert / vers",
+      "meaning": "转，变 (to turn)",
+      "detail": "convert（转换）、reverse（逆转）、diverse（多样的）、controversial（有争议的）、adverse（不利的）",
+      "example": "Adverse weather conditions failed to reverse the positive trend.",
+      "collectTerm": "adverse"
+    },
+    {
+      "group": "动作与变化",
+      "term": "pel / puls",
+      "meaning": "推，驱使 (to drive, push)",
+      "detail": "compel（强迫）、propel（推进）、expel（开除）、repel（击退）、impulse（冲动）",
+      "example": "Curiosity and necessity often propel scientific breakthroughs.",
+      "collectTerm": "compel"
+    },
+    {
+      "group": "动作与变化",
+      "term": "rupt",
+      "meaning": "破，断 (to break)",
+      "detail": "disrupt（扰乱）、abrupt（突然的）、corrupt（腐败的）、bankrupt（破产的）、erupt（爆发）",
+      "example": "Supply chain bottlenecks can disrupt global manufacturing.",
+      "collectTerm": "disrupt"
+    },
+    {
+      "group": "动作与变化",
+      "term": "pend / pens",
+      "meaning": "悬挂，称量，花费 (to hang, weigh)",
+      "detail": "suspend（暂停/悬挂）、depend（依赖）、indispensable（不可或缺的）、compensate（补偿）、impending（迫近的）",
+      "example": "Critical thinking is indispensable for academic writing.",
+      "collectTerm": "indispensable"
+    },
+    {
+      "group": "认知与表达",
+      "term": "scrib / script",
+      "meaning": "写 (to write)",
+      "detail": "prescribe（开处方/规定）、subscribe（订阅/赞同）、ascribe（归因于）、manuscript（手稿）、inscribe（铭刻）",
+      "example": "Historians ascribe the city's rise to maritime trade.",
+      "collectTerm": "ascribe"
+    },
+    {
+      "group": "认知与表达",
+      "term": "vis / vid",
+      "meaning": "看，见 (to see)",
+      "detail": "revise（修订）、supervise（监督）、evident（明显的）、envisage（设想）、provision（条款/供应）",
+      "example": "It is evident that early preparation reduces exam anxiety.",
+      "collectTerm": "envisage"
+    },
+    {
+      "group": "认知与表达",
+      "term": "voc / vok",
+      "meaning": "声音，喊叫 (voice, to call)",
+      "detail": "advocate（提倡）、provoke（激起）、invoke（援引）、evoke（唤起）、irrevocable（不可逆转的）",
+      "example": "Educators strongly advocate balanced screen time for teenagers.",
+      "collectTerm": "advocate"
+    },
+    {
+      "group": "认知与表达",
+      "term": "cred",
+      "meaning": "相信，信任 (to believe)",
+      "detail": "credible（可信的）、credential（资质证书）、incredible（难以置信的）、discredit（使丧失信誉）",
+      "example": "Journalists must verify every claim against credible sources.",
+      "collectTerm": "credible"
+    },
+    {
+      "group": "认知与表达",
+      "term": "dict",
+      "meaning": "说，断言 (to say, declare)",
+      "detail": "predict（预测）、contradict（反驳/矛盾）、verdict（裁决）、dictate（支配/听写）、indict（起诉）",
+      "example": "New data directly contradict the earlier hypothesis.",
+      "collectTerm": "contradict"
+    },
+    {
+      "group": "认知与表达",
+      "term": "sent / sens",
+      "meaning": "感觉，同意 (to feel)",
+      "detail": "consensus（共识）、consent（同意）、resent（怨恨）、dissent（异议）、sensible（明智的）",
+      "example": "After hours of debate, the panel finally reached a consensus.",
+      "collectTerm": "consensus"
+    },
+    {
+      "group": "认知与表达",
+      "term": "log / loqu",
+      "meaning": "言语，逻辑 (word, reason)",
+      "detail": "eloquent（雄辩的）、analogy（类比）、chronology（年代学）、dialogue（对话）、colloquial（口语的）",
+      "example": "She used a vivid analogy to explain neural networks.",
+      "collectTerm": "analogy"
+    },
+    {
+      "group": "认知与表达",
+      "term": "gnos / cogn",
+      "meaning": "知道，认识 (to know)",
+      "detail": "cognitive（认知的）、recognize（认出）、diagnose（诊断）、ignorant（无知的）、incognito（隐姓埋名）",
+      "example": "Regular sleep consolidates memory and boosts cognitive agility.",
+      "collectTerm": "cognitive"
+    },
+    {
+      "group": "结构与程度",
+      "term": "fac / fect / fic",
+      "meaning": "做，制作 (to make, do)",
+      "detail": "facilitate（促进）、deficient（缺乏的）、proficient（精通的）、artifact（人工制品）、beneficial（有益的）",
+      "example": "Digital archives facilitate cross-disciplinary research.",
+      "collectTerm": "facilitate"
+    },
+    {
+      "group": "结构与程度",
+      "term": "fin",
+      "meaning": "结束，边界 (end, limit)",
+      "detail": "confine（限制）、define（定义）、finite（有限的）、refine（提炼/改进）、affinity（亲和力）",
+      "example": "We should not confine learning solely to classroom lectures.",
+      "collectTerm": "confine"
+    },
+    {
+      "group": "结构与程度",
+      "term": "flu",
+      "meaning": "流动 (to flow)",
+      "detail": "fluent（流利的）、affluent（富裕的）、fluctuate（波动）、influential（有影响力的）、superfluous（多余的）",
+      "example": "Energy prices tend to fluctuate sharply during peak seasons.",
+      "collectTerm": "fluctuate"
+    },
+    {
+      "group": "结构与程度",
+      "term": "grad / gress",
+      "meaning": "步，级 (step, go)",
+      "detail": "degrade（退化/贬低）、progress（进步）、aggressive（激进的）、digress（偏题）、gradual（渐进的）",
+      "example": "Avoid digressing from your central thesis in timed essays.",
+      "collectTerm": "degrade"
+    },
+    {
+      "group": "结构与程度",
+      "term": "plic / plex",
+      "meaning": "折叠，重叠 (to fold)",
+      "detail": "implicate（牵连/暗示）、explicit（明确的）、duplicate（复制）、complicate（使复杂）、perplex（使困惑）",
+      "example": "The policy sets explicit goals for renewable energy adoption.",
+      "collectTerm": "explicit"
+    },
+    {
+      "group": "结构与程度",
+      "term": "sequ / secut",
+      "meaning": "跟随 (to follow)",
+      "detail": "subsequent（随后的）、consequence（后果）、execute（执行）、consecutive（连续的）、prosecute（起诉）",
+      "example": "Subsequent studies confirmed the initial laboratory findings.",
+      "collectTerm": "subsequent"
+    },
+    {
+      "group": "结构与程度",
+      "term": "sta / sist",
+      "meaning": "站立，持续 (to stand)",
+      "detail": "persist（坚持）、consistent（一致的）、substantial（可观的）、obstacle（障碍）、stagnant（停滞的）",
+      "example": "Consistent daily practice yields substantial long-term gains.",
+      "collectTerm": "substantial"
+    },
+    {
+      "group": "结构与程度",
+      "term": "strict / string",
+      "meaning": "拉紧，限制 (to draw tight)",
+      "detail": "restrict（限制）、stringent（严格的）、constrain（约束）、distress（痛苦）、prestige（声望）",
+      "example": "Stringent quality checks ensure the safety of public transit.",
+      "collectTerm": "stringent"
+    },
+    {
+      "group": "结构与程度",
+      "term": "tain / ten / tin",
+      "meaning": "握住，保持 (to hold)",
+      "detail": "retain（保留）、sustain（维持）、attain（达到）、pertain（相关）、abstain（戒除/弃权）",
+      "example": "Active recall helps learners retain vocabulary far longer.",
+      "collectTerm": "retain"
+    },
+    {
+      "group": "结构与程度",
+      "term": "tend / tens / tent",
+      "meaning": "伸展，趋向 (to stretch)",
+      "detail": "contend（主张/竞争）、extend（延伸）、intensive（密集的）、tentative（试探性的）、pretentious（炫耀的）",
+      "example": "Critics contend that automation requires proactive retraining.",
+      "collectTerm": "contend"
+    },
+    {
+      "group": "高频前缀",
+      "term": "counter- / contra-",
+      "meaning": "反对，相反 (against)",
+      "detail": "counteract（抵消）、counterpart（对应方）、contradict（反驳）、counterproductive（适得其反的）",
+      "example": "Cramming overnight is often counterproductive before an exam.",
+      "collectTerm": "counterproductive"
+    },
+    {
+      "group": "高频前缀",
+      "term": "inter-",
+      "meaning": "在……之间，相互 (between)",
+      "detail": "intervene（干预）、interact（互动）、interdisciplinary（跨学科的）、interpersonal（人际的）",
+      "example": "Interdisciplinary teamwork solves problems no single field can.",
+      "collectTerm": "intervene"
+    },
+    {
+      "group": "高频前缀",
+      "term": "over- / under-",
+      "meaning": "过度 / 不足 (excess / below)",
+      "detail": "overwhelm（压倒）、overlook（忽视）、undermine（削弱）、underestimate（低估）、underlying（潜在的）",
+      "example": "Do not underestimate the underlying value of basic grammar.",
+      "collectTerm": "undermine"
+    },
+    {
+      "group": "高频前缀",
+      "term": "pre- / post-",
+      "meaning": "在……之前 / 之后 (before / after)",
+      "detail": "precede（先于）、prevail（盛行）、preliminary（初步的）、postpone（推迟）、prerequisite（先决条件）",
+      "example": "Preliminary trials showed promising accuracy improvements.",
+      "collectTerm": "prerequisite"
+    },
+    {
+      "group": "高频前缀",
+      "term": "trans-",
+      "meaning": "跨越，转变 (across, beyond)",
+      "detail": "transform（彻底改变）、transparent（透明的）、transcend（超越）、transition（过渡）",
+      "example": "Transparent grading rubrics clarify expectations for writers.",
+      "collectTerm": "transcend"
+    },
+    {
+      "group": "高频前缀",
+      "term": "bene- / mal-",
+      "meaning": "好 / 坏 (good / bad)",
+      "detail": "benevolent（仁慈的）、beneficiary（受益者）、malfunction（故障）、malicious（恶意的）、malnutrition（营养不良）",
+      "example": "Software tests catch potential malfunctions before release.",
+      "collectTerm": "malfunction"
+    }
+  ]
+}

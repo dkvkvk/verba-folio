@@ -1,0 +1,262 @@
+{
+  "subtitle": "32 组高频形近 / 近义易混词考场辨析",
+  "collectHint": "选词填空与完形高频失分点，支持一键收藏",
+  "items": [
+    {
+      "group": "形近动词",
+      "term": "adapt / adopt / adept",
+      "meaning": "适应 / 采纳收养 / 熟练的",
+      "detail": "adapt (a=adjust 调整适应)；adopt (o=option 选择采纳/收养)；adept (e=expert 熟练的、擅长的)",
+      "example": "She quickly adapted to campus life and adopted an efficient note system.",
+      "collectTerm": "adapt"
+    },
+    {
+      "group": "形近动词",
+      "term": "affect / effect",
+      "meaning": "影响(动) / 效果(名)·促成(动)",
+      "detail": "affect 多作动词「影响」；effect 常作名词「影响/效果」，作动词意为「实现、促成(改革)」",
+      "example": "Sleep deprivation affects focus; the policy effected lasting change.",
+      "collectTerm": "effect"
+    },
+    {
+      "group": "形近动词",
+      "term": "assure / ensure / insure",
+      "meaning": "向某人保证 / 确保发生 / 投保",
+      "detail": "assure sb. of/that（让某人放心）；ensure sth./that（保证某结果发生）；insure（买保险）",
+      "example": "Double-checking answers ensures accuracy and assures peace of mind.",
+      "collectTerm": "ensure"
+    },
+    {
+      "group": "形近动词",
+      "term": "arise / arouse / rise / raise",
+      "meaning": "出现(不及物) / 唤起 / 上升 / 举起筹集",
+      "detail": "arise/rise 无宾语；arouse emotion/interest（激起）；raise money/questions/hands（及物）",
+      "example": "Unexpected problems arose, arousing intense debate among scholars.",
+      "collectTerm": "arouse"
+    },
+    {
+      "group": "形近动词",
+      "term": "attribute / contribute / distribute",
+      "meaning": "归因于 / 贡献·投稿 / 分发分配",
+      "detail": "attribute A to B（把A归因于B）；contribute to（有助于/导致）；distribute（分发/分布）",
+      "example": "He attributed his progress to consistent listening drills.",
+      "collectTerm": "attribute"
+    },
+    {
+      "group": "形近动词",
+      "term": "preserve / reserve / conserve / observe",
+      "meaning": "保护保存 / 预订保留 / 节约保护资源 / 观察遵守",
+      "detail": "preserve 文化遗产/食物；reserve 座位/权利；conserve 水电能源；observe 规律/法规",
+      "example": "We must conserve water and preserve historical architecture.",
+      "collectTerm": "conserve"
+    },
+    {
+      "group": "形近动词",
+      "term": "expand / expend / extend",
+      "meaning": "扩大膨胀 / 花费消耗 / 延长延伸",
+      "detail": "expand 规模/体积扩大；expend 时间/精力/金钱消耗；extend 期限/范围延长",
+      "example": "The library extended opening hours and expanded its digital catalog.",
+      "collectTerm": "expend"
+    },
+    {
+      "group": "形近动词",
+      "term": "precede / proceed",
+      "meaning": "在……之前 / 继续进行",
+      "detail": "pre- 在前（precede 先于）；pro- 向前（proceed with/to 继续开展）",
+      "example": "A brief warm-up should precede intensive practice; then proceed to mocks.",
+      "collectTerm": "precede"
+    },
+    {
+      "group": "形近动词",
+      "term": "infer / imply",
+      "meaning": "推断(读者) / 暗示(作者)",
+      "detail": "作者/文本 imply（暗示）；读者/听者 infer（从线索推断）——阅读题干高频考点",
+      "example": "What can be inferred from the passage? The author implies caution.",
+      "collectTerm": "infer"
+    },
+    {
+      "group": "形近动词",
+      "term": "elicit / illicit",
+      "meaning": "引出·套出(动) / 非法的(形)",
+      "detail": "elicit response/information（引发/引出）；illicit trade/drugs（违法的、不正当的）",
+      "example": "The survey elicited candid feedback from over two thousand students.",
+      "collectTerm": "elicit"
+    },
+    {
+      "group": "形近动词",
+      "term": "access / assess / excess",
+      "meaning": "进入·获取 / 评估 / 过量",
+      "detail": "access to（获取渠道）；assess（评价/估算）；in excess of（超过、过量）",
+      "example": "Mock exams help you assess readiness and avoid excess anxiety.",
+      "collectTerm": "assess"
+    },
+    {
+      "group": "形近动词",
+      "term": "persuade / convince",
+      "meaning": "说服去做 / 使信服",
+      "detail": "persuade sb. to do 侧重行动说服；convince sb. of/that 侧重观念上完全相信",
+      "example": "Solid data convinced the skeptics and persuaded them to join.",
+      "collectTerm": "convince"
+    },
+    {
+      "group": "形近形容词",
+      "term": "explicit / implicit",
+      "meaning": "明确的 / 含蓄的·隐含的",
+      "detail": "ex- 向外展开（显式明确）；im- 折在里面（隐含、不言明）",
+      "example": "The rubric provides explicit criteria rather than implicit guesses.",
+      "collectTerm": "implicit"
+    },
+    {
+      "group": "形近形容词",
+      "term": "comprehensive / comprehensible",
+      "meaning": "全面的·综合的 / 可理解的",
+      "detail": "comprehensive（涵盖面广的）；comprehensible（容易听懂/读懂的）",
+      "example": "A comprehensive review guide should still remain clear and comprehensible.",
+      "collectTerm": "comprehensive"
+    },
+    {
+      "group": "形近形容词",
+      "term": "economic / economical",
+      "meaning": "经济的·经济学的 / 节约的·划算的",
+      "detail": "economic growth/policy（经济层面的）；economical car/method（省钱/省资源的）",
+      "example": "Public transit is both economical for commuters and vital to economic growth.",
+      "collectTerm": "economical"
+    },
+    {
+      "group": "形近形容词",
+      "term": "historic / historical",
+      "meaning": "有历史意义的 / 历史上的·史学的",
+      "detail": "historic moment/treaty（载入史册的）；historical records/novel（与历史相关的）",
+      "example": "The museum houses historical manuscripts documenting a historic treaty.",
+      "collectTerm": "historic"
+    },
+    {
+      "group": "形近形容词",
+      "term": "considerable / considerate",
+      "meaning": "相当大的 / 体贴周到的",
+      "detail": "considerable effort/amount（可观的）；considerate of others（替他人着想的）",
+      "example": "Considerable patience is needed, and considerate feedback helps peers grow.",
+      "collectTerm": "considerable"
+    },
+    {
+      "group": "形近形容词",
+      "term": "respectable / respectful / respective",
+      "meaning": "体面的·值得尊敬的 / 恭敬的 / 各自的",
+      "detail": "respectable 自身值得尊重；respectful 对别人有礼貌；respective 分别对应的",
+      "example": "Students returned to their respective seats in respectful silence.",
+      "collectTerm": "respective"
+    },
+    {
+      "group": "形近形容词",
+      "term": "sensitive / sensible",
+      "meaning": "敏感的 / 明智合情理的",
+      "detail": "sensitive to（对……敏感/易受影响）；sensible decision/advice（理智稳妥的）",
+      "example": "Making a sensible timetable is crucial if you are sensitive to stress.",
+      "collectTerm": "sensible"
+    },
+    {
+      "group": "形近形容词",
+      "term": "continuous / continual",
+      "meaning": "连续不断的 / 频繁反复的",
+      "detail": "continuous 无间断持续（连续雨/线）；continual 有间隔地一再发生（频发打断）",
+      "example": "Continual phone alerts broke her continuous two-hour reading flow.",
+      "collectTerm": "continual"
+    },
+    {
+      "group": "形近形容词",
+      "term": "imaginative / imaginary / imaginable",
+      "meaning": "富有想象力的 / 虚构的 / 可想象的",
+      "detail": "imaginative 形容人/作品有创意；imaginary 假想不存在的；imaginable 可想到的",
+      "example": "The imaginative writer crafted an imaginary world beyond every boundary imaginable.",
+      "collectTerm": "imaginative"
+    },
+    {
+      "group": "形近形容词",
+      "term": "discrete / discreet",
+      "meaning": "离散的·独立的 / 谨慎小心的",
+      "detail": "discrete steps/data（分立不相连，t把两个e隔开）；discreet（言行谨慎不张扬）",
+      "example": "The exam is split into discrete sections requiring discreet time management.",
+      "collectTerm": "discrete"
+    },
+    {
+      "group": "形近形容词",
+      "term": "eminent / imminent",
+      "meaning": "杰出的·著名的 / 迫在眉睫的",
+      "detail": "eminent scholar（声名显赫的）；imminent deadline/storm（即将发生的）",
+      "example": "An eminent economist warned of an imminent shift in labor markets.",
+      "collectTerm": "imminent"
+    },
+    {
+      "group": "形近形容词",
+      "term": "intense / intensive",
+      "meaning": "强烈的·剧烈的 / 密集的·精深的",
+      "detail": "intense heat/competition（程度强烈）；intensive reading/course（集中强化、精读）",
+      "example": "Intensive listening drills prepare candidates for intense exam pressure.",
+      "collectTerm": "intensive"
+    },
+    {
+      "group": "形近名词",
+      "term": "principal / principle",
+      "meaning": "校长·本金·主要的 / 原则·原理",
+      "detail": "principal 可作名词「校长/本金」或形容词「主要的」；principle 仅作名词「原则/法则」",
+      "example": "The principal emphasized one principle: integrity comes first.",
+      "collectTerm": "principle"
+    },
+    {
+      "group": "形近名词",
+      "term": "compliment / complement",
+      "meaning": "赞美(i=I夸我) / 补充·补足(e=complete)",
+      "detail": "pay a compliment（赞扬）；complement each other（相辅相成、互补）",
+      "example": "Listening practice and reading vocabulary complement each other well.",
+      "collectTerm": "complement"
+    },
+    {
+      "group": "形近名词",
+      "term": "stationary / stationery",
+      "meaning": "静止不动的(a=at rest) / 文具(e=envelope)",
+      "detail": "stationary bike/object（静止的）；stationery shop（信纸文具）",
+      "example": "Keep stationery organized before the test; traffic remained stationary.",
+      "collectTerm": "stationary"
+    },
+    {
+      "group": "形近名词",
+      "term": "council / counsel",
+      "meaning": "委员会·议会 / 忠告·律师·劝告",
+      "detail": "student council（学生会/理事会）；seek legal counsel（法律咨询/建议）",
+      "example": "The academic council offered wise counsel on curriculum updates.",
+      "collectTerm": "counsel"
+    },
+    {
+      "group": "形近名词",
+      "term": "cite / site / sight",
+      "meaning": "引用 / 地点·网站 / 视力·景象",
+      "detail": "cite a source（引证）；construction/web site（站点）；in sight（视野内）",
+      "example": "Always cite reliable studies from official academic sites.",
+      "collectTerm": "cite"
+    },
+    {
+      "group": "形近名词",
+      "term": "statue / status / statute",
+      "meaning": "雕像 / 地位·状态 / 法令·章程",
+      "detail": "bronze statue（铜像）；social status（身份状态）；statute（成文法）",
+      "example": "The new statute clarified the legal status of freelance workers.",
+      "collectTerm": "statute"
+    },
+    {
+      "group": "形近名词",
+      "term": "desert / dessert",
+      "meaning": "沙漠·抛弃 / 甜点(双s=sweet)",
+      "detail": "desert 名词重音在前「沙漠」，动词重音在后「遗弃」；dessert「餐后甜点」",
+      "example": "Never desert your daily habit; treat yourself to dessert after mocks.",
+      "collectTerm": "desert"
+    },
+    {
+      "group": "形近动词",
+      "term": "emigrate / immigrate / migrate",
+      "meaning": "移出本国 / 移入他国 / 迁徙流动",
+      "detail": "emigrate from (e=exit 迁出)；immigrate to (im=in 迁入)；migrate 泛指候鸟/人口迁移",
+      "example": "Many birds migrate south in autumn; her family immigrated to Canada.",
+      "collectTerm": "migrate"
+    }
+  ]
+}

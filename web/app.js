@@ -9,6 +9,7 @@
   const ambient = new window.VerbaAmbientAudio.AmbientAudio();
   const ambientPresets = window.VerbaAmbientAudio.PRESETS;
   const collectorSpeech = new window.VerbaPronunciation((message) => showToast(message));
+  const pluginManager = window.VerbaPlugins.createManager();
   const study = () => state.snapshot.vocab_study ||= skills.normalize({});
   function defaultState() {
     return {
@@ -191,6 +192,8 @@
           window.ExamTools.booklet(root,state,currentMistakes,allPapers);
         },
         assistant: renderAssistant, settings: renderSettings,
+        plugins: (root) => window.VerbaPlugins.renderCenter(root, pluginManager, pluginHost()),
+        plugin: (root, id) => window.VerbaPlugins.renderPluginWorkspace(root, id, pluginManager, pluginHost()),
         sync: (root) => window.VerbaSyncPage.render(root,
           { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController,
             progressVersion: () => {
@@ -626,6 +629,37 @@
     showToast("已导出本地学习档案");
   }
 
+  function pluginHost() {
+    return {
+      toast: showToast,
+      navigate: (page) => navigate(page),
+      exam: () => state.exam,
+      daysLeft: () => {
+        const examDate = skills.setting(state.snapshot.vocab_study || skills.normalize({}), "exam_date");
+        const left = tools.countdown(examDate, skills.localDay());
+        return left && left > 0 ? left : 60;
+      },
+      download: (text, filename, mime) => tools.download(text, filename, mime),
+      speak: (text) => collectorSpeech.speak(String(text || "").split(/[\/·]/)[0].trim()),
+      hasWord: (term) => {
+        const key = window.VerbaVocabCore.wordKey(String(term || "").split(/[\/·]/)[0].trim());
+        return (state.snapshot.vocabulary || []).some((c) => window.VerbaVocabCore.wordKey(c.term) === key);
+      },
+      collectWord: (term, meaning, example, sourceTag) => {
+        const cleanTerm = String(term || "").split(/[\/·]/)[0].trim();
+        if (!cleanTerm) return;
+        const added = window.VerbaVocabPage.addWords(state.snapshot.vocabulary, [{
+          term: cleanTerm,
+          meaning: String(meaning || "插件收藏词条").slice(0, 180),
+          tags: [sourceTag || "插件收藏"],
+          contexts: example ? [{ title: sourceTag || "扩展插件", sentence: example }] : [],
+        }]);
+        saveInMemoryOnFailure();
+        showToast(added ? `已将「${cleanTerm}」收入个人词本` : `「${cleanTerm}」已在个人词本中，已更新释义`);
+      },
+    };
+  }
+
   function openReviewQueue(filters) {
     const letter = filters.letter;
     const rows = letter ? skills.errorWords(study(), state.snapshot.vocabulary).filter((card) =>
@@ -740,13 +774,22 @@
       if (!rows.some((row) => row.options?.length)) navigate("mistakes");
       else startRedo(rows);
     };
-    const columns = [...document.querySelectorAll(".nav-item")].map((item) => ({
-      title: item.textContent.trim(), tags: item.dataset.page + (item.dataset.page === "assistant" ? " AI 助教" : ""),
-      kind: "栏目", run: () => navigate(item.dataset.page),
+    const columns = [...document.querySelectorAll(".nav-item")].filter((item) => !item.hidden).map((item) => ({
+      title: item.querySelector("span")?.textContent.trim() || item.textContent.trim(),
+      tags: item.dataset.page + (item.dataset.page === "assistant" ? " AI 助教" : item.dataset.page === "plugins" ? " plugin 扩展 商店" : ""),
+      kind: item.dataset.page.startsWith("plugin:") ? "插件" : "栏目",
+      run: () => navigate(item.dataset.page),
+    }));
+    const pluginItems = pluginManager.list().filter((p) => !p.enabled).map((p) => ({
+      title: `安装插件：${p.name}`,
+      tags: `${p.id} ${p.category} ${(p.tags || []).join(" ")} plugin 扩展`,
+      kind: "插件库",
+      run: () => navigate("plugins"),
     }));
     const action = (title, tags, run) => ({ title, tags, run, kind: "动作" });
     return [
       ...columns,
+      ...pluginItems,
       action("番茄专注钟", "focus pomodoro 计时", () => focusControls.open()),
       action("切换沉浸书斋", "Zen 沉浸 专注", toggleZen),
       action("切换主题", "theme 暗色 浅色", cycleTheme),
@@ -884,6 +927,16 @@
 
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.onclick = () => navigate(btn.dataset.page);
+    });
+    const syncPluginSidebar = () => window.VerbaPlugins.applySidebar(pluginManager, state.page, navigate);
+    pluginManager.onChange(() => {
+      syncPluginSidebar();
+      if (state.page === "plugins") renderPage();
+    });
+    syncPluginSidebar();
+    pluginManager.loadBundledCatalog().then(() => {
+      syncPluginSidebar();
+      if (state.page === "plugins") renderPage();
     });
     document.getElementById("menu-toggle").onclick = () => {
       setSidebar(!document.getElementById("sidebar").classList.contains("open"));

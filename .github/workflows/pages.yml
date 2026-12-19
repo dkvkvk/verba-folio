@@ -5,6 +5,8 @@ on:
     branches: ["main"]
     paths:
       - "web/**"
+      - "plugins/**"
+      - "scripts/check-plugins.cjs"
       - "scripts/check-vocab-web.cjs"
       - "scripts/check-vocab-browser.cjs"
       - "scripts/check-responsive-browser.cjs"
@@ -66,7 +68,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
       - name: Run vocabulary regression tests before deployment
-        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs scripts/check-smart-round.cjs scripts/check-archive.cjs
+        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs scripts/check-smart-round.cjs scripts/check-archive.cjs scripts/check-plugins.cjs
 
       - name: Verify optional listening publication settings
         run: python -B scripts/check-listening-publish.py
@@ -117,6 +119,7 @@ jobs:
           python scripts/build-web-content.py "$RUNNER_TEMP/cet-question-bank-v1.5.0.zip" \
             --include-dicts "${audio_args[@]}"
           cp qt_desktop/assets/words.tsv web/words.tsv
+          rm -rf web/plugins && cp -r plugins web/plugins
           bytes=$(du -sb web | cut -f 1)
           test "$bytes" -lt 1000000000 || { echo "::error::Pages assets exceed 1 GB ($bytes bytes)"; exit 1; }
           revision=$(find web -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)

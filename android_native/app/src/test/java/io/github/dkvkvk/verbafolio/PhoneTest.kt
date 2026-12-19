@@ -801,4 +801,16 @@ class PhoneTest {
         Assert.assertFalse(model.tourOpen.value)
         Assert.assertEquals(1, model.prefs.getInt("tour-version", 0))
     }
+
+    @Test fun pluginCenterListsOfficialCatalogAndOpensGuide() {
+        compose.onNodeWithText("我的").performClick()
+        compose.onNodeWithTag("open-plugins-center").performScrollTo().performClick()
+        compose.onNodeWithText("插件中心").assertIsDisplayed()
+        compose.onNodeWithText("10").assertExists()
+        compose.onNodeWithTag("plugins-center-list").performScrollToNode(hasText("易混形近词辨析库"))
+        compose.onNodeWithText("易混形近词辨析库").assertIsDisplayed()
+        capture("plugins-center")
+        compose.onNodeWithText("← 返回").performClick()
+        Assert.assertFalse(model.pluginCenterOpen.value)
+    }
 }

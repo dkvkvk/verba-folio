@@ -1,0 +1,166 @@
+{
+  "subtitle": "出题点信号词雷达 + 4 大高频听力场景词",
+  "collectHint": "熟悉高频听力场景词，听到即反应拼写与词义",
+  "items": [
+    {
+      "group": "答案信号词",
+      "term": "but / however / yet / actually",
+      "meaning": "强转折信号（答案重灾区！）",
+      "detail": "前面说半天全是铺垫，but / actually / in fact 后面的内容 80% 直接对应正确答案。",
+      "example": "I planned to take the morning train, but actually the seminar was moved online.",
+      "collectTerm": "actually"
+    },
+    {
+      "group": "答案信号词",
+      "term": "it turns out that / as a matter of fact",
+      "meaning": "事实反转信号（打破预期）",
+      "detail": "常用来推翻前半句猜测或常规印象，后面紧跟真正结果。",
+      "example": "Everyone expected low turnout, yet it turns out that every seat was filled.",
+      "collectTerm": "turnout"
+    },
+    {
+      "group": "答案信号词",
+      "term": "therefore / consequently / as a result",
+      "meaning": "因果结论信号（主旨/结果题）",
+      "detail": "讲座和新闻结尾出现因果词时，往往直接给出核心结论或建议。",
+      "example": "Funding was cut; consequently, the lab shifted to smaller-scale trials.",
+      "collectTerm": "consequently"
+    },
+    {
+      "group": "答案信号词",
+      "term": "what matters most / above all / notably",
+      "meaning": "强调与核心观点信号",
+      "detail": "说话人用最高级或强调句型（the key is / what surprised us was）时，务必竖起耳朵。",
+      "example": "What matters most is not speed alone, but consistent accuracy.",
+      "collectTerm": "notably"
+    },
+    {
+      "group": "答案信号词",
+      "term": "why not / how about / I'd rather",
+      "meaning": "建议与偏好信号（长对话常考）",
+      "detail": "长对话末尾常考「接下来做什么」，重点听建议句型和对方最终是否答应。",
+      "example": "Why not reserve a study pod now? — Good call, let's book it for three.",
+      "collectTerm": "reserve"
+    },
+    {
+      "group": "答案信号词",
+      "term": "originally ... now / used to ... instead",
+      "meaning": "时间/计划变更陷阱",
+      "detail": "听力极爱先给旧时间/原价，再说 postponed / rescheduled / discounted，一定听完再选！",
+      "example": "The workshop was originally set for Tuesday, but it has been rescheduled to Thursday.",
+      "collectTerm": "reschedule"
+    },
+    {
+      "group": "校园场景",
+      "term": "syllabus / curriculum",
+      "meaning": "课程大纲 / 全部课程体系",
+      "detail": "高频搭配：check the syllabus（查大纲）、drop a course（退课）、office hours（答疑时间）",
+      "example": "All assignment deadlines are clearly listed on the course syllabus.",
+      "collectTerm": "syllabus"
+    },
+    {
+      "group": "校园场景",
+      "term": "tuition / scholarship / grant",
+      "meaning": "学费 / 奖学金 / 助研资助金",
+      "detail": "校园对话常讨论申请资助、兼职校内岗位（campus job）与助教（teaching assistant）。",
+      "example": "She applied for a research grant to cover her summer fieldwork.",
+      "collectTerm": "tuition"
+    },
+    {
+      "group": "校园场景",
+      "term": "deadline / extension / overdue",
+      "meaning": "截止日期 / 延期 / 逾期未还",
+      "detail": "ask for an extension（申请延期交论文）；overdue library book（逾期图书罚款 fine）。",
+      "example": "He emailed the professor to request a two-day extension on his term paper.",
+      "collectTerm": "extension"
+    },
+    {
+      "group": "校园场景",
+      "term": "enrollment / prerequisite",
+      "meaning": "注册选课 / 先修课程",
+      "detail": "选高级课程前常被提醒需要 prerequisite 或导师签字（advisor's signature）。",
+      "example": "Introductory statistics is a prerequisite for this data analysis seminar.",
+      "collectTerm": "enrollment"
+    },
+    {
+      "group": "职场与访谈",
+      "term": "internship / resume / applicant",
+      "meaning": "实习 / 简历 / 申请者",
+      "detail": "职场访谈常考岗位要求、加班（overtime）、远程办公（remote work）与晋升（promotion）。",
+      "example": "A summer internship gives applicants hands-on industry insight.",
+      "collectTerm": "internship"
+    },
+    {
+      "group": "职场与访谈",
+      "term": "negotiate / deadline / workload",
+      "meaning": "谈判协商 / 截期 / 工作量",
+      "detail": "注意说话人对工作强度（heavy workload）或弹性工时（flexible hours）的真实态度。",
+      "example": "Flexible working hours helped employees manage a demanding workload.",
+      "collectTerm": "workload"
+    },
+    {
+      "group": "职场与访谈",
+      "term": "turnover / retention / burnout",
+      "meaning": "人员流动率 / 留存率 / 职业倦怠",
+      "detail": "六级职场访谈高频词：high turnover（高离职率）、prevent burnout（防倦怠）。",
+      "example": "Companies invest in mentorship to curb staff turnover and burnout.",
+      "collectTerm": "burnout"
+    },
+    {
+      "group": "新闻报道",
+      "term": "spokesperson / authority / launch",
+      "meaning": "发言人 / 当局部门 / 发起推出",
+      "detail": "四级新闻首句（导语）几乎必考「谁 + 干了什么」，随后展开原因或后续措施。",
+      "example": "A city spokesperson announced the launch of an electric bus fleet.",
+      "collectTerm": "spokesperson"
+    },
+    {
+      "group": "新闻报道",
+      "term": "evacuate / casualty / relief",
+      "meaning": "撤离疏散 / 伤亡人数 / 救灾援助",
+      "detail": "自然灾害与突发新闻高频词：no casualties reported（无伤亡）、emergency relief（紧急救援）。",
+      "example": "Residents were evacuated promptly, and no casualties were reported.",
+      "collectTerm": "evacuate"
+    },
+    {
+      "group": "新闻报道",
+      "term": "inflation / recession / subsidy",
+      "meaning": "通货膨胀 / 经济衰退 / 财政补贴",
+      "detail": "财经类新闻关注物价变动、就业率与政府补贴政策。",
+      "example": "The government introduced a subsidy to ease household energy bills.",
+      "collectTerm": "subsidy"
+    },
+    {
+      "group": "学术讲座",
+      "term": "hypothesis / findings / sample",
+      "meaning": "假设 / 研究发现 / 样本",
+      "detail": "六级讲座重点听：研究目的 → 实验方法 → 意外发现（surprisingly / contrary to expectations）。",
+      "example": "The findings challenged the long-standing hypothesis about sleep cycles.",
+      "collectTerm": "hypothesis"
+    },
+    {
+      "group": "学术讲座",
+      "term": "correlation / causation",
+      "meaning": "相关性 / 因果关系",
+      "detail": "学术讲座常强调「相关不等于因果」（correlation does not imply causation）。",
+      "example": "Researchers cautioned that correlation alone does not prove causation.",
+      "collectTerm": "correlation"
+    },
+    {
+      "group": "学术讲座",
+      "term": "cognitive / memory / bias",
+      "meaning": "认知的 / 记忆 / 认知偏差",
+      "detail": "心理学/行为经济学讲座是六级最爱题材，常考实验结论对日常行为的启示。",
+      "example": "Confirmation bias leads people to favor information that supports prior beliefs.",
+      "collectTerm": "bias"
+    },
+    {
+      "group": "学术讲座",
+      "term": "ecosystem / extinction / habitat",
+      "meaning": "生态系统 / 灭绝 / 栖息地",
+      "detail": "生态科普讲座高频词：habitat loss（栖息地丧失）、invasive species（入侵物种）。",
+      "example": "Restoring wetland habitats strengthens the resilience of the entire ecosystem.",
+      "collectTerm": "habitat"
+    }
+  ]
+}

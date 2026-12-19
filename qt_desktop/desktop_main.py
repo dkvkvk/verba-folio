@@ -38,6 +38,7 @@ from sprint_widgets import DrillSetup
 from video_guides import scopes as video_scopes
 from updater import VERSION
 from vocabulary import VocabularyPage, WordBook
+from plugins import OPTIONAL_MODULES, PluginManager, PluginWorkspace, PluginsPage
 
 
 def safe(method):
@@ -1131,6 +1132,7 @@ class Window(QMainWindow):
         self.content = Content(profile)
         self.api = StudyAPI(self.content)
         self.book = WordBook(profile)
+        self.plugins = PluginManager(profile)
         self._chat_store = None
         self.settings = profile / "settings.json"
         self.first_run = not self.settings.is_file()
@@ -1191,7 +1193,7 @@ class Window(QMainWindow):
         for group, entries in (
             ("研习", (("today", "今日日课"), ("words", "拾词温故"), ("listening", "听音辨微"), ("papers", "真题文库"), ("studio", "写译专项"))),
             ("省思", (("review", "错题拾遗"), ("study", "学情析微"), ("report", "题库总览"))),
-            ("器用", (("assistant", "AI 研习助教"), ("settings", "书斋设置"))),
+            ("器用", (("assistant", "AI 研习助教"), ("plugins", "插件中心"), ("settings", "书斋设置"))),
         ):
             sidebar_body.addWidget(label(group, "NavGroup"))
             for key, title in entries:
@@ -1200,6 +1202,15 @@ class Window(QMainWindow):
                 self.navigation[key] = nav
                 sidebar_body.addWidget(nav)
             sidebar_body.addSpacing(7)
+        self.plugin_nav_box, self.plugin_nav_layout = box("Flat", 0, 4)
+        self.plugin_nav_layout.addWidget(label("扩展插件", "NavGroup"))
+        self.plugin_nav_items = QVBoxLayout()
+        self.plugin_nav_items.setContentsMargins(0, 0, 0, 0)
+        self.plugin_nav_items.setSpacing(4)
+        self.plugin_nav_layout.addLayout(self.plugin_nav_items)
+        self.plugin_nav_box.setVisible(False)
+        self.plugin_nav_keys = []
+        sidebar_body.addWidget(self.plugin_nav_box)
         sidebar_body.addStretch(1)
         side_tools = toolbar(button("命令面板", self.open_commands, "Quiet"), button("快捷键", self.show_shortcuts, "Quiet"))
         sidebar_body.addLayout(side_tools)
@@ -1244,6 +1255,8 @@ class Window(QMainWindow):
         self.preferences = Preferences(self)
         self.today = TodayPage(self)
         self.study = None
+        self.plugins_page = None
+        self.plugin_pages = {}
         self.assistant = None
         self.assistant_page, _ = box("Flat", 0, 0)
         for page in [self.today, self.papers, self.words, self.review, self.assistant_page, self.preferences]:
@@ -1273,6 +1286,8 @@ class Window(QMainWindow):
             fonts=self.prefs.get("fonts"),
             save=False,
         )
+        self.apply_module_visibility()
+        self.rebuild_plugin_navigation()
         self.go("today")
         self.refresh_cloud_badge()
         QTimer.singleShot(0, self.setFocus)
@@ -1783,10 +1798,14 @@ class Window(QMainWindow):
         self.today.start_errors()
 
     def command_entries(self):
-        pages = [Command(nav.text(), "栏目", lambda name=key: self.go(name),
-                         f"{key} {'研习案台' if key == 'papers' else ''}")
-                 for key, nav in self.navigation.items()]
+        pages = [Command(nav.text(), "插件" if key.startswith("plugin:") else "栏目", lambda name=key: self.go(name),
+                         f"{key} {'研习案台' if key == 'papers' else 'plugin 扩展 商店' if key == 'plugins' else ''}")
+                 for key, nav in self.navigation.items() if nav.isVisible()]
         pages.append(Command("云端互通", "栏目", self.show_cloud_sync, "sync"))
+        for row in self.plugins.list_plugins():
+            if not row["enabled"]:
+                pages.append(Command(f"安装插件：{row['name']}", "插件库", lambda: self.go("plugins"),
+                                     f"{row['id']} {row['category']} {' '.join(row.get('tags') or [])} plugin 扩展"))
         actions = [
             Command("番茄专注钟", "动作", self.open_focus, "focus pomodoro 计时"),
             Command("切换沉浸书斋", "动作", self.toggle_zen, "zen 沉浸 专注"),
@@ -1861,6 +1880,43 @@ class Window(QMainWindow):
         if getattr(self, "stack", None):
             self.go(self.current)
 
+    def apply_module_visibility(self):
+        for mod_id, _, _ in OPTIONAL_MODULES:
+            nav = self.navigation.get(mod_id)
+            if nav is not None:
+                nav.setVisible(self.plugins.is_module_enabled(mod_id))
+
+    def rebuild_plugin_navigation(self):
+        dark = bool(QApplication.instance().property("cetDarkTheme"))
+        for old_key in self.plugin_nav_keys:
+            btn = self.navigation.pop(old_key, None)
+            if btn is not None:
+                btn.deleteLater()
+        self.plugin_nav_keys = []
+        while self.plugin_nav_items.count():
+            item = self.plugin_nav_items.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        enabled = self.plugins.enabled_plugins()
+        valid_ids = {row["id"] for row in enabled}
+        for stale_id in list(self.plugin_pages):
+            if stale_id not in valid_ids:
+                widget = self.plugin_pages.pop(stale_id)
+                self.stack.removeWidget(widget)
+                widget.deleteLater()
+        self.plugin_nav_box.setVisible(bool(enabled))
+        for row in enabled:
+            key = f"plugin:{row['id']}"
+            nav = button(row.get("tabTitle") or row["name"], lambda name=key: self.go(name), "Nav")
+            nav.setIconSize(QSize(18, 18))
+            nav.setIcon(navigation_icon(key, self.current == key, dark))
+            nav.setProperty("active", self.current == key)
+            self.navigation[key] = nav
+            self.plugin_nav_keys.append(key)
+            self.plugin_nav_items.addWidget(nav)
+        if self.current.startswith("plugin:") and self.current.split(":", 1)[1] not in valid_ids:
+            self.go("plugins")
+
     def go(self, section):
         if self.cloud_closing:
             return
@@ -1874,6 +1930,27 @@ class Window(QMainWindow):
             from writing_studio import Studio
             self.studio = Studio(self)
             self.stack.addWidget(self.studio)
+        if section == "plugins" and self.plugins_page is None:
+            self.plugins_page = PluginsPage(self)
+            self.stack.addWidget(self.plugins_page)
+        plugin_widget = None
+        if section.startswith("plugin:"):
+            pid = section.split(":", 1)[1]
+            loaded = self.plugins.load_plugin(pid)
+            if loaded is None:
+                section = "plugins"
+                if self.plugins_page is None:
+                    self.plugins_page = PluginsPage(self)
+                    self.stack.addWidget(self.plugins_page)
+            else:
+                manifest, data = loaded
+                old = self.plugin_pages.pop(pid, None)
+                if old is not None:
+                    self.stack.removeWidget(old)
+                    old.deleteLater()
+                plugin_widget = PluginWorkspace(self, pid, manifest, data)
+                self.plugin_pages[pid] = plugin_widget
+                self.stack.addWidget(plugin_widget)
         if self.current == "studio" and section != "studio" and self.studio.clock.isActive():
             self.studio.toggle()
         if section == "listening" and self.exam == "kaoyan":
@@ -1890,9 +1967,12 @@ class Window(QMainWindow):
             control.setIcon(navigation_icon(key, section == key, dark))
             control.style().unpolish(control)
             control.style().polish(control)
-        page = {"today": self.today, "papers": self.papers, "listening": self.papers, "words": self.words,
-                "review": self.review, "study": self.study, "report": self.report, "settings": self.preferences,
-                "assistant": self.assistant_page, "studio": self.studio}[section]
+        if plugin_widget is not None:
+            page = plugin_widget
+        else:
+            page = {"today": self.today, "papers": self.papers, "listening": self.papers, "words": self.words,
+                    "review": self.review, "study": self.study, "report": self.report, "settings": self.preferences,
+                    "assistant": self.assistant_page, "studio": self.studio, "plugins": self.plugins_page}[section]
         if section == "assistant":
             self.assistant_panel()
         self.stack.setCurrentWidget(page)
@@ -1907,6 +1987,8 @@ class Window(QMainWindow):
             self.study_action(page.refresh)
         elif section == "studio":
             page.resume()
+        elif section.startswith("plugin:"):
+            pass
         elif section != "assistant":
             page.refresh()
 
@@ -2084,6 +2166,8 @@ class Window(QMainWindow):
             timer.stop()
         if self.studio is not None:
             self.studio.cancel_downloads()
+        if self.plugins_page is not None:
+            self.plugins_page.cancel_jobs()
         if self.cloud_job:
             self.cloud_job.stop.set()
         self.ambient.close()

@@ -1,0 +1,168 @@
+{
+  "subtitle": "官方 710 分制与考研英语一 / 二精确分项估分",
+  "models": [
+    {
+      "id": "cet",
+      "name": "四六级 (710 分制)",
+      "total": 710,
+      "passLine": 425,
+      "targetLine": 550,
+      "note": "四六级听力 35%(248.5)、阅读 35%(248.5)、写作 15%(106.5)、翻译 15%(106.5)，此换算采用标准线性映射估分（实际成绩另有常模换算浮动 ±15 分）。",
+      "sections": [
+        {
+          "id": "listening_short",
+          "label": "听力 · 前 15 题（每题 7.1 分）",
+          "max": 15,
+          "weight": 7.1,
+          "defaultValue": 10
+        },
+        {
+          "id": "listening_long",
+          "label": "听力 · 后 10 题（每题 14.2 分）",
+          "max": 10,
+          "weight": 14.2,
+          "defaultValue": 6
+        },
+        {
+          "id": "reading_cloze",
+          "label": "阅读 · 选词填空 10 题（每题 3.55 分）",
+          "max": 10,
+          "weight": 3.55,
+          "defaultValue": 6
+        },
+        {
+          "id": "reading_match",
+          "label": "阅读 · 段落匹配 10 题（每题 7.1 分）",
+          "max": 10,
+          "weight": 7.1,
+          "defaultValue": 8
+        },
+        {
+          "id": "reading_careful",
+          "label": "阅读 · 仔细阅读 10 题（每题 14.2 分）",
+          "max": 10,
+          "weight": 14.2,
+          "defaultValue": 7
+        },
+        {
+          "id": "writing",
+          "label": "写作自评（0–15 分制）",
+          "max": 15,
+          "weight": 7.1,
+          "defaultValue": 10
+        },
+        {
+          "id": "translation",
+          "label": "翻译自评（0–15 分制）",
+          "max": 15,
+          "weight": 7.1,
+          "defaultValue": 10
+        }
+      ]
+    },
+    {
+      "id": "kaoyan1",
+      "name": "考研英语一 (100 分制)",
+      "total": 100,
+      "passLine": 55,
+      "targetLine": 75,
+      "note": "英语一分值分布：完形 10 分（20×0.5）、阅读 A 40 分（20×2）、新题型 10 分（5×2）、翻译 10 分、小作文 10 分、大作文 20 分。",
+      "sections": [
+        {
+          "id": "cloze",
+          "label": "完形填空（对 0–20 题，每题 0.5 分）",
+          "max": 20,
+          "weight": 0.5,
+          "defaultValue": 12
+        },
+        {
+          "id": "reading_a",
+          "label": "阅读理解 A（对 0–20 题，每题 2 分）",
+          "max": 20,
+          "weight": 2,
+          "defaultValue": 14
+        },
+        {
+          "id": "reading_b",
+          "label": "阅读新题型（对 0–5 题，每题 2 分）",
+          "max": 5,
+          "weight": 2,
+          "defaultValue": 4
+        },
+        {
+          "id": "translation",
+          "label": "英译汉（0–10 分）",
+          "max": 10,
+          "weight": 1,
+          "defaultValue": 6
+        },
+        {
+          "id": "writing_a",
+          "label": "小作文（0–10 分）",
+          "max": 10,
+          "weight": 1,
+          "defaultValue": 7
+        },
+        {
+          "id": "writing_b",
+          "label": "大作文（0–20 分）",
+          "max": 20,
+          "weight": 1,
+          "defaultValue": 14
+        }
+      ]
+    },
+    {
+      "id": "kaoyan2",
+      "name": "考研英语二 (100 分制)",
+      "total": 100,
+      "passLine": 60,
+      "targetLine": 80,
+      "note": "英语二分值分布：完形 10 分（20×0.5）、阅读 A 40 分（20×2）、新题型 10 分（5×2）、翻译 15 分、小作文 10 分、大作文 15 分。",
+      "sections": [
+        {
+          "id": "cloze",
+          "label": "完形填空（对 0–20 题，每题 0.5 分）",
+          "max": 20,
+          "weight": 0.5,
+          "defaultValue": 14
+        },
+        {
+          "id": "reading_a",
+          "label": "阅读理解 A（对 0–20 题，每题 2 分）",
+          "max": 20,
+          "weight": 2,
+          "defaultValue": 15
+        },
+        {
+          "id": "reading_b",
+          "label": "阅读新题型（对 0–5 题，每题 2 分）",
+          "max": 5,
+          "weight": 2,
+          "defaultValue": 4
+        },
+        {
+          "id": "translation",
+          "label": "英译汉（0–15 分）",
+          "max": 15,
+          "weight": 1,
+          "defaultValue": 10
+        },
+        {
+          "id": "writing_a",
+          "label": "小作文（0–10 分）",
+          "max": 10,
+          "weight": 1,
+          "defaultValue": 7
+        },
+        {
+          "id": "writing_b",
+          "label": "大作文（0–15 分）",
+          "max": 15,
+          "weight": 1,
+          "defaultValue": 11
+        }
+      ]
+    }
+  ]
+}

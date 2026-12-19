@@ -1,0 +1,206 @@
+{
+  "subtitle": "10 大四六级高频汉译英主题表达与示范句",
+  "collectHint": "汉译英高频主题词块，支持一键收入词本",
+  "items": [
+    {
+      "group": "传统文化与非遗",
+      "term": "intangible cultural heritage",
+      "meaning": "非物质文化遗产",
+      "detail": "搭配：protect / pass down / inherit intangible cultural heritage（保护与传承非遗）",
+      "example": "Local artisans work tirelessly to pass down intangible cultural heritage.",
+      "collectTerm": "intangible cultural heritage"
+    },
+    {
+      "group": "传统文化与非遗",
+      "term": "time-honored tradition",
+      "meaning": "历史悠久的传统",
+      "detail": "也可用 enjoy a history of over 2,000 years / date back to...",
+      "example": "Tea drinking is a time-honored tradition deeply rooted in Chinese culture.",
+      "collectTerm": "time-honored"
+    },
+    {
+      "group": "传统文化与非遗",
+      "term": "craftsmanship",
+      "meaning": "工匠精神 / 精湛工艺",
+      "detail": "exquisite craftsmanship（精湛工艺）；spirit of craftsmanship（工匠精神）",
+      "example": "Porcelain from Jingdezhen is celebrated worldwide for its exquisite craftsmanship.",
+      "collectTerm": "craftsmanship"
+    },
+    {
+      "group": "传统文化与非遗",
+      "term": "calligraphy and ink painting",
+      "meaning": "书法与水墨画",
+      "detail": "Four Treasures of the Study（文房四宝：brush, ink, paper, inkstone）",
+      "example": "Chinese calligraphy and ink painting emphasize harmony between form and spirit.",
+      "collectTerm": "calligraphy"
+    },
+    {
+      "group": "传统文化与非遗",
+      "term": "traditional Chinese medicine (TCM)",
+      "meaning": "中医药",
+      "detail": "holistic approach（整体观念）；preventive care（治未病/预防保健）",
+      "example": "Traditional Chinese medicine values balance and preventive healthcare.",
+      "collectTerm": "preventive"
+    },
+    {
+      "group": "历史名胜与地理",
+      "term": "scenic spot / tourist attraction",
+      "meaning": "风景名胜 / 旅游景点",
+      "detail": "be renowned for（以……闻名）；picturesque landscape（风景如画）",
+      "example": "Guilin is renowned for its picturesque karst landscapes and clear rivers.",
+      "collectTerm": "picturesque"
+    },
+    {
+      "group": "历史名胜与地理",
+      "term": "cradle of civilization",
+      "meaning": "文明的摇篮",
+      "detail": "the Yellow River Basin（黄河流域）；water conservancy project（水利工程）",
+      "example": "The Yellow River is widely hailed as the cradle of Chinese civilization.",
+      "collectTerm": "cradle"
+    },
+    {
+      "group": "历史名胜与地理",
+      "term": "ancient Silk Road",
+      "meaning": "古丝绸之路",
+      "detail": "cultural exchange（文化交流）；bridge civilizations（连接文明）",
+      "example": "The ancient Silk Road facilitated trade and cultural exchanges across Eurasia.",
+      "collectTerm": "civilization"
+    },
+    {
+      "group": "科技创新与数字",
+      "term": "independent innovation",
+      "meaning": "自主创新",
+      "detail": "core technology（核心技术）；technological breakthrough（技术突破）",
+      "example": "Sustained investment in research has accelerated independent innovation.",
+      "collectTerm": "breakthrough"
+    },
+    {
+      "group": "科技创新与数字",
+      "term": "digital economy",
+      "meaning": "数字经济",
+      "detail": "mobile payment（移动支付）；e-commerce（电子商务）；smart city（智慧城市）",
+      "example": "The digital economy has injected strong momentum into retail and services.",
+      "collectTerm": "momentum"
+    },
+    {
+      "group": "科技创新与数字",
+      "term": "artificial intelligence (AI)",
+      "meaning": "人工智能",
+      "detail": "empower industries（赋能产业）；computing power（算力）",
+      "example": "Artificial intelligence is transforming healthcare diagnostics and education.",
+      "collectTerm": "empower"
+    },
+    {
+      "group": "科技创新与数字",
+      "term": "manned spaceflight",
+      "meaning": "载人航天",
+      "detail": "space station（空间站）；lunar exploration（探月工程）",
+      "example": "China's manned spaceflight program has achieved remarkable milestones.",
+      "collectTerm": "milestone"
+    },
+    {
+      "group": "生态环保与绿色",
+      "term": "sustainable development",
+      "meaning": "可持续发展",
+      "detail": "green transition（绿色转型）；low-carbon lifestyle（低碳生活）",
+      "example": "Balancing economic growth with sustainable development is a global priority.",
+      "collectTerm": "sustainable"
+    },
+    {
+      "group": "生态环保与绿色",
+      "term": "ecological conservation",
+      "meaning": "生态保护",
+      "detail": "biodiversity（生物多样性）；afforestation（植树造林）；desertification（荒漠化）",
+      "example": "Decades of afforestation have dramatically curbed desertification.",
+      "collectTerm": "biodiversity"
+    },
+    {
+      "group": "生态环保与绿色",
+      "term": "renewable energy",
+      "meaning": "可再生能源",
+      "detail": "solar and wind power（风光发电）；carbon neutrality（碳中和）",
+      "example": "Rapid expansion of renewable energy reduces reliance on fossil fuels.",
+      "collectTerm": "renewable"
+    },
+    {
+      "group": "交通基建与城市",
+      "term": "high-speed rail network",
+      "meaning": "高铁网络",
+      "detail": "shorten travel time（缩短出行时间）；punctual and comfortable（准点舒适）",
+      "example": "China's high-speed rail network connects major cities within hours.",
+      "collectTerm": "network"
+    },
+    {
+      "group": "交通基建与城市",
+      "term": "urbanization",
+      "meaning": "城镇化 / 城市化",
+      "detail": "public infrastructure（公共基础设施）；livable city（宜居城市）",
+      "example": "Rapid urbanization has spurred massive upgrades in public infrastructure.",
+      "collectTerm": "infrastructure"
+    },
+    {
+      "group": "乡村振兴与民生",
+      "term": "rural revitalization",
+      "meaning": "乡村振兴",
+      "detail": "narrow the urban-rural gap（缩小城乡差距）；characteristic agriculture（特色农业）",
+      "example": "Rural revitalization initiatives have created new jobs for returning youth.",
+      "collectTerm": "revitalization"
+    },
+    {
+      "group": "乡村振兴与民生",
+      "term": "poverty alleviation",
+      "meaning": "脱贫攻坚 / 减贫",
+      "detail": "improve living standards（提高生活水平）；targeted measures（精准举措）",
+      "example": "Targeted poverty alleviation lifted millions out of extreme hardship.",
+      "collectTerm": "alleviation"
+    },
+    {
+      "group": "教育与校园民生",
+      "term": "compulsory education",
+      "meaning": "义务教育",
+      "detail": "educational equity（教育公平）；lifelong learning（终身学习）",
+      "example": "Online courses help promote educational equity in remote regions.",
+      "collectTerm": "equity"
+    },
+    {
+      "group": "教育与校园民生",
+      "term": "vocational training",
+      "meaning": "职业技能培训",
+      "detail": "skilled workforce（技能人才队伍）；employability（就业能力）",
+      "example": "Expanded vocational training equips graduates with practical skills.",
+      "collectTerm": "vocational"
+    },
+    {
+      "group": "健康与老龄化",
+      "term": "aging population",
+      "meaning": "人口老龄化",
+      "detail": "elderly care services（养老服务）；public health system（公共卫生体系）",
+      "example": "Communities are expanding accessible elderly care for an aging population.",
+      "collectTerm": "accessible"
+    },
+    {
+      "group": "饮食与节庆习俗",
+      "term": "family reunion",
+      "meaning": "家庭团圆",
+      "detail": "Spring Festival Eve（除夕）；symbolize prosperity and harmony（象征繁荣和谐）",
+      "example": "A hearty dinner on Spring Festival Eve celebrates family reunion.",
+      "collectTerm": "reunion"
+    },
+    {
+      "group": "饮食与节庆习俗",
+      "term": "culinary heritage",
+      "meaning": "饮食文化传统",
+      "detail": "regional cuisines（地方菜系）；seasonal ingredients（时令食材）",
+      "example": "China's diverse culinary heritage reflects local climates and customs.",
+      "collectTerm": "culinary"
+    },
+    {
+      "group": "对外开放与合作",
+      "term": "mutual benefit and win-win cooperation",
+      "meaning": "互利共赢合作",
+      "detail": "open up to the outside world（对外开放）；cross-cultural understanding（跨文化理解）",
+      "example": "International academic programs thrive on mutual benefit and win-win cooperation.",
+      "collectTerm": "cooperation"
+    }
+  ]
+}

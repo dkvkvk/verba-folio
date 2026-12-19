@@ -78,6 +78,9 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val offline = MutableStateFlow(false)
+    val plugins = PluginStore(app, prefs, assets)
+    val pluginCenterOpen = MutableStateFlow(false)
+    val openPluginId = MutableStateFlow<String?>(null)
     val library = LibraryState(viewModelScope, app, assets, repository) { messages.tryEmit(it) }
     val opening = MutableStateFlow<PaperHeader?>(null)
     val failedPaper = MutableStateFlow<PaperHeader?>(null)
@@ -700,5 +703,36 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                 updateState.value = UpdateUiState.Error(err.message?.take(120) ?: "下载更新失败，请重试。")
             }
         }
+    }
+    fun refreshPlugins() {
+        viewModelScope.launch {
+            plugins.refreshCatalog()
+                .onSuccess { count -> messages.tryEmit("插件目录已更新，共 $count 款官方扩展。") }
+                .onFailure { err -> messages.tryEmit("刷新目录失败：${err.message ?: "请检查网络"}") }
+        }
+    }
+    fun installPlugin(id: String) {
+        viewModelScope.launch {
+            plugins.install(id)
+                .onSuccess { entry -> messages.tryEmit("已安装并启用「${entry.tabTitle}」。") }
+                .onFailure { err -> messages.tryEmit("安装失败：${err.message ?: "请重试"}") }
+        }
+    }
+    fun upgradeAllPlugins() {
+        viewModelScope.launch {
+            plugins.upgradeAll()
+                .onSuccess { count -> messages.tryEmit("已完成 $count 款插件升级。") }
+                .onFailure { err -> messages.tryEmit("升级失败：${err.message ?: "请重试"}") }
+        }
+    }
+    fun togglePlugin(id: String, enabled: Boolean) {
+        plugins.setEnabled(id, enabled)
+        if (!enabled && openPluginId.value == id) openPluginId.value = null
+        messages.tryEmit(if (enabled) "已启用插件。" else "已停用插件。")
+    }
+    fun uninstallPlugin(id: String) {
+        if (openPluginId.value == id) openPluginId.value = null
+        plugins.uninstall(id)
+        messages.tryEmit("已卸载插件并清理本地缓存。")
     }
 }

@@ -1,0 +1,30 @@
+{
+  "id": "reading-strategy",
+  "name": "阅读题型解题战术库",
+  "version": "1.0.0",
+  "category": "阅读精解",
+  "author": "Verba Folio Official",
+  "tabTitle": "阅读战术",
+  "tabDesc": "覆盖主旨、细节、推断、态度、选词填空与考研新题型的考场破题口诀与干扰项清单。",
+  "description": "系统整理 10 大四六级与考研阅读题型做题流程、7 类高频干扰项陷阱及 30+ 作者态度词分类表，考前速览与错题复盘利器。",
+  "view": "guide",
+  "tags": [
+    "阅读理解",
+    "新题型",
+    "干扰项",
+    "解题技巧"
+  ],
+  "guide": [
+    "按题型卡片查阅「定位步骤 + 避坑法则」，配合真题错题复盘定位丢分根因。",
+    "使用顶部搜索框快速查某类题型或作者态度词（如 skeptical、ambivalent）。",
+    "点击「复制要点」可把战术清单贴入个人笔记。"
+  ],
+  "platforms": [
+    "web",
+    "desktop",
+    "android"
+  ],
+  "entry": {
+    "data": "data.json"
+  }
+}
