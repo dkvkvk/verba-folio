@@ -4,16 +4,20 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.content.ClipData
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dkvkvk.verbafolio.domain.*
@@ -80,7 +84,10 @@ internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Tools { TextButton(::back) { Text("← 真题") }; Text("写译工坊", style = MaterialTheme.typography.headlineMedium) }
-        Text(Writing.stats(records))
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            Text(Writing.stats(records), modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Tools {
             Pick(exam, listOf("全部考试") + exams.values) { exam = it }
             Pick(type, listOf("全部题型") + types.values) { type = it }
@@ -114,11 +121,32 @@ internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
                 TextButton({ exam = "全部考试"; type = "全部题型"; year = "年份"; status = "状态" }) { Text("重置筛选") }
             }
             itemsIndexed(filtered, key = { _, task -> task.str("paper_key") + ":" + task.str("uid") }) { i, task ->
-                OutlinedCard({ active = task.toString() }, Modifier.fillMaxWidth().testTag("studio-task-$i")) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")] + " · " + stage(task),
-                            color = MaterialTheme.colorScheme.primary)
-                        Text(task.str("prompt").ifBlank { task.str("customPrompt") }, maxLines = 2)
+                val stateLabel = stage(task)
+                val badgeBg = when (stateLabel) {
+                    "已自评" -> MaterialTheme.colorScheme.secondaryContainer
+                    "草稿" -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.background
+                }
+                val badgeFg = when (stateLabel) {
+                    "已自评" -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                OutlinedCard({ active = task.toString() }, Modifier.fillMaxWidth().testTag("studio-task-$i"),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")],
+                                Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Surface(shape = RoundedCornerShape(8.dp), color = badgeBg,
+                                border = if (stateLabel == "未写") BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null) {
+                                Text(stateLabel, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall, color = badgeFg)
+                            }
+                        }
+                        Text(task.str("prompt").ifBlank { task.str("customPrompt") }, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -170,14 +198,23 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
         val wide = maxWidth >= 800.dp
         val draftLines = if (maxHeight < 450.dp) 4 else 7
         val source: @Composable () -> Unit = {
-            Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")], color = MaterialTheme.colorScheme.primary)
-            Text(prompt, style = MaterialTheme.typography.bodyLarge)
-            val images = task.items("images")
-            if (images.isNotEmpty()) {
-                LaunchedEffect(Unit) { model.loadStudioImages(task.str("paper_key")) }
-                images.forEach { image -> PaperImage(model,image.jsonPrimitive.content.substringAfterLast('/')) {
-                    model.loadStudioImages(task.str("paper_key"))
-                } }
+            StudyCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(task.str("title").ifBlank { "自拟题目" }, Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(types[task.str("type")].orEmpty(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+                Text(prompt, style = MaterialTheme.typography.bodyMedium)
+                val images = task.items("images")
+                if (images.isNotEmpty()) {
+                    LaunchedEffect(Unit) { model.loadStudioImages(task.str("paper_key")) }
+                    images.forEach { image -> PaperImage(model,image.jsonPrimitive.content.substringAfterLast('/')) {
+                        model.loadStudioImages(task.str("paper_key"))
+                    } }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -185,18 +222,35 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                 if (review) Reference(reference, model) else source()
             }
             Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tools {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(back) { Text("← 写译专项") }
-                    TextButton({ running = !running }, enabled = left > 0) { Text("%02d:%02d".format(left/60,left%60) + if(running)" 暂停" else " 开始") }
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton({ running = !running }, enabled = left > 0,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("%02d:%02d".format(left/60,left%60) + if(running)" 暂停" else " 开始")
+                    }
                     TextButton({ running=false;save { put("durationSec",0) } }) { Text("重置") }
                 }
                 if (!wide && !review) source()
                 val target = report.target
-                Text("" + report.count + " 词　" + if(target==null)"按原文完整表达" else "目标 " + target.first + "–" + target.last + " 词",
-                    style = MaterialTheme.typography.titleMedium)
-                if(target!=null) LinearProgressIndicator({ (report.count.toFloat()/target.last).coerceAtMost(1f) }, Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${report.count} 词", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.weight(1f))
+                    Text(if(target==null)"按原文完整表达" else "目标 ${target.first}–${target.last} 词",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if(target!=null) LinearProgressIndicator(
+                    progress = { (report.count.toFloat()/target.last).coerceAtMost(1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
                 if (!review) {
                     OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=draftLines, maxLines=14,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        ),
                         label = { Text("我的习作") }, placeholder = { Text("从第一句开始…") })
                     Tools {
                         OutlinedButton({ bank = true }) { Text("高分表达") }
@@ -206,13 +260,17 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                         }, enabled=draft.text.isNotBlank()) { Text("完成与复盘") }
                     }
                 } else {
-                    TextButton({ review=false }) { Text("继续修订") }
-                    Text(report.summary)
-                    report.notes.forEach { Text(it,color=MaterialTheme.colorScheme.primary) }
-                    Text("我的习作", style=MaterialTheme.typography.titleLarge)
-                    Text(draft.text)
-                    if (!wide) Reference(reference,model)
-                    Evaluation(record,guide) { patch -> save { patch.forEach { (k,v)->put(k,v) } } }
+                    TextButton({ review=false }) { Text("← 继续修订") }
+                    StudyCard {
+                        Text(report.summary, style = MaterialTheme.typography.titleSmall)
+                        report.notes.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                    }
+                    StudyCard {
+                        Text("我的习作", style = MaterialTheme.typography.titleLarge)
+                        Text(draft.text, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    if (!wide) StudyCard { Reference(reference, model) }
+                    StudyCard { Evaluation(record, guide) { patch -> save { patch.forEach { (k,v)->put(k,v) } } } }
                 }
                 Tools {
                     TextButton({

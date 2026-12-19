@@ -560,14 +560,16 @@ class QuestionDetail(QDialog):
 class AnswerChoice(QFrame):
     def __init__(self, caption, value):
         super().__init__()
+        self._caption = caption
+        self._verdict = ""
         self.setObjectName("AnswerChoice")
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 10, 14, 10)
-        row.setSpacing(10)
-        self.radio = QRadioButton(f"{caption}.")
+        row.setContentsMargins(14, 11, 14, 11)
+        row.setSpacing(12)
+        self.radio = QRadioButton(f"{caption}")
         self.radio.setObjectName("OptionLetter")
         self.radio.setAccessibleName(f"选项 {caption} {value}")
-        row.addWidget(self.radio)
+        row.addWidget(self.radio, 0, Qt.AlignmentFlag.AlignTop)
         self.text = label(str(value))
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.text.installEventFilter(self)
@@ -582,11 +584,31 @@ class AnswerChoice(QFrame):
             return True
         return super().eventFilter(target, event)
 
+    def _repolish(self):
+        for widget in (self, self.radio):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
+
+    def set_verdict(self, state):
+        self._verdict = state or ""
+        self.setProperty("verdict", self._verdict)
+        if self._verdict == "correct":
+            self.radio.setText(f"{self._caption} ✓")
+            self.radio.setProperty("state", "correct")
+        elif self._verdict == "wrong":
+            self.radio.setText(f"{self._caption} ✗")
+            self.radio.setProperty("state", "wrong")
+        else:
+            self.radio.setText(f"{self._caption}")
+            self.radio.setProperty("state", "chosen" if self.radio.isChecked() else "")
+        self._repolish()
+
     def update_selection(self, selected):
         self.setProperty("chosen", selected)
-        self.style().unpolish(self)
-        self.style().polish(self)
-        self.update()
+        if not self._verdict:
+            self.radio.setProperty("state", "chosen" if selected else "")
+        self._repolish()
 
 
 class Practice(QDialog):
@@ -730,7 +752,8 @@ class Practice(QDialog):
         self.stem = label("", "QuestionStem")
         self.stem.setTextFormat(Qt.TextFormat.RichText)
         self.stem.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.verdict = label("", "Kicker")
+        self.verdict = label("", "VerdictBanner")
+        self.verdict.hide()
         self.detail_button = button("解析与笔记", self.details, "Quiet")
         self.redo_mastery = button("标记为已掌握", self.mark_redone, "AccentSoft")
         self.custom_audio = button("打开试卷音频", self.open_custom_audio, "Quiet")
@@ -864,10 +887,36 @@ class Practice(QDialog):
             item.setSizeHint(QSize(48, 34))
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             item.setToolTip(section_title(self.questions[index]))
+            self._style_nav_item(item, index)
             self.navigation.addItem(item)
         self.navigation.setCurrentRow(self.visible.index(self.selected))
         self.navigation.blockSignals(False)
         self.render_question()
+
+    def _style_nav_item(self, item, index):
+        q = self.questions[index]
+        colors = theme_colors()
+        result = ((self.session.get("result") or {}).get("detail") or {}).get(q["uid"], {}).get("verdict")
+        if result == "correct":
+            item.setBackground(QBrush(QColor(colors["success_bg"])))
+            item.setForeground(QBrush(QColor(colors["success"])))
+        elif result == "wrong":
+            item.setBackground(QBrush(QColor(colors["danger_bg"])))
+            item.setForeground(QBrush(QColor(colors["danger"])))
+        elif self.answers.get(q["uid"]):
+            item.setBackground(QBrush(QColor(colors["selected"])))
+            item.setForeground(QBrush(QColor(colors["accent"])))
+        else:
+            item.setBackground(QBrush(QColor(colors["sheet"])))
+            item.setForeground(QBrush(QColor(colors["ink"])))
+
+    def _set_verdict(self, text, state=""):
+        self.verdict.setText(text)
+        self.verdict.setProperty("state", state)
+        self.verdict.setVisible(bool(text))
+        self.verdict.style().unpolish(self.verdict)
+        self.verdict.style().polish(self.verdict)
+        self.verdict.update()
 
     def nav_text(self, index):
         q = self.questions[index]
@@ -953,14 +1002,16 @@ class Practice(QDialog):
                 or ("请听录音并选择答案。" if q["section"] == "listening" else "请根据左侧材料作答。")
             )
             self.raw_stem = join_pdf_lines(raw_stem)
-        self.verdict.setText("")
+        self._set_verdict("")
         self.custom_audio.setVisible(bool((self.material_data.get("content") or {}).get("audio_url")))
         self.refresh_redo_feedback()
+        info = {}
         if self.reviewing:
             info = ((self.session.get("result") or {}).get("detail") or {}).get(uid, {})
-            verdict = {"correct": "答对", "wrong": "答错", "unanswered": "未作答", "no_key": "无参考答案"}
+            verdict = {"correct": "✓ 答对", "wrong": "✗ 答错", "unanswered": "未作答", "no_key": "无参考答案"}
             if info:
-                self.verdict.setText(f"{verdict.get(info.get('verdict'), '参考')} · 你的作答 {info.get('choice') or '—'} · 参考答案 {info.get('answer') or '—'}")
+                state = info.get("verdict") if info.get("verdict") in ("correct", "wrong") else ""
+                self._set_verdict(f"{verdict.get(info.get('verdict'), '参考')} · 你的作答 {info.get('choice') or '—'} · 参考答案 {info.get('answer') or '—'}", state)
         self.draft.blockSignals(True)
         text = self.answers.get(uid) or ""
         if subjective:
@@ -990,13 +1041,20 @@ class Practice(QDialog):
                                 and {key for _, key, _ in options} == set("ABCD") and not self.reviewing)
         self.shuffle.setEnabled(not self.reviewing and not self.answers)
         self.unanswered_control.setEnabled(not self.reviewing and bool(self.unanswered()))
+        ref_answer = info.get("answer") if self.reviewing else None
+        chosen_answer = self.answers.get(uid)
         for caption, key, value in options:
             wrapper = AnswerChoice(caption, value)
             radio = wrapper.radio
             self.group.addButton(radio)
-            radio.setChecked(key == self.answers.get(uid))
+            radio.setChecked(key == chosen_answer)
             radio.setEnabled(not self.reviewing and not locked)
             radio.toggled.connect(lambda checked, k=key, question=uid: self.set_answer(question, k) if checked else None)
+            if self.reviewing and ref_answer:
+                if key == ref_answer:
+                    wrapper.set_verdict("correct")
+                elif key == chosen_answer:
+                    wrapper.set_verdict("wrong")
             self.options_body.addWidget(wrapper)
         if not options and not subjective:
             self.options_body.addWidget(label("这道题暂无可选答案。", "Muted"))
@@ -1216,6 +1274,7 @@ class Practice(QDialog):
         current_item = self.navigation.currentItem()
         if current_item:
             current_item.setText(self.nav_text(self.selected))
+            self._style_nav_item(current_item, self.selected)
         self.update_progress()
         self.shuffle.setEnabled(not self.answers)
         self.unanswered_control.setEnabled(bool(self.unanswered()))
@@ -1229,7 +1288,7 @@ class Practice(QDialog):
         uid = self.current["uid"]
         choice = self.answers.get(uid)
         if not choice or not self.current.get("has_answer"):
-            self.verdict.clear()
+            self._set_verdict("")
             return
         if uid not in self.redo_keys:
             try:
@@ -1238,8 +1297,9 @@ class Practice(QDialog):
                 return
         answer = self.redo_keys[uid]
         if answer:
-            self.verdict.setText("回答正确" if choice == answer else f"回答有误 · 正确答案 {answer}")
-            self.redo_mastery.setVisible(choice == answer)
+            ok = choice == answer
+            self._set_verdict("✓ 回答正确" if ok else f"✗ 回答有误 · 正确答案 {answer}", "correct" if ok else "wrong")
+            self.redo_mastery.setVisible(ok)
 
     def mark_redone(self):
         uid = self.current["uid"]

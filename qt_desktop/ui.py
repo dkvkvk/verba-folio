@@ -824,8 +824,11 @@ def stylesheet(dark, preset=None, fonts=None):
     QMainWindow, QDialog, QScrollArea {{ background:{bg}; }}
     QFrame#Sidebar {{ background:{nav}; border:0; border-right:1px solid {border}; }}
     QFrame#Flat {{ background:transparent; border:0; }}
-    QFrame#Card, QFrame#Panel, QFrame#SidePanel, QFrame#FocusPanel, QFrame#Flashcard {{
+    QFrame#Card, QFrame#Panel, QFrame#SidePanel, QFrame#FocusPanel {{
         background:{sheet}; border:1px solid {border}; border-radius:16px;
+    }}
+    QFrame#Flashcard {{
+        background:{sheet}; border:1.5px solid {selected_border}; border-radius:20px;
     }}
     QFrame#HeroCard {{
         background:{selected}; border:1px solid {selected_border}; border-radius:16px;
@@ -864,6 +867,20 @@ def stylesheet(dark, preset=None, fonts=None):
     QLabel#TourDirBadge {{
         color:{accent}; background:{selected}; border:1px solid {selected_border};
         border-radius:10px; padding:3px 10px; font-size:12px; font-weight:700;
+    }}
+    QLabel#PhoneticsBadge {{
+        font-family:{font_mono}; font-size:13.5px; color:{mute};
+        background:{faint}; border:1px solid {border}; border-radius:10px; padding:3px 12px;
+    }}
+    QLabel#VerdictBanner {{
+        background:{faint}; border:1px solid {border}; border-radius:12px;
+        padding:8px 13px; font-size:13.5px; font-weight:700; color:{accent};
+    }}
+    QLabel#VerdictBanner[state="correct"] {{
+        background:{success_bg}; border-color:{success}; color:{success};
+    }}
+    QLabel#VerdictBanner[state="wrong"] {{
+        background:{danger_bg}; border-color:{danger}; color:{danger};
     }}
     QLabel#ContextQuote {{
         font-family:{font_reading}; background:{faint}; border:1px solid {border}; border-radius:12px;
@@ -954,6 +971,9 @@ def stylesheet(dark, preset=None, fonts=None):
     QPlainTextEdit#ChatPrompt {{
         border:0; background:transparent; padding:4px;
     }}
+    QPlainTextEdit#StudioEditor {{
+        font-family:{font_reading}; font-size:17px; padding:14px; border-radius:14px;
+    }}
     QTextEdit#CardMeaning {{
         font-family:{font_reading}; background:transparent; border:0; padding:4px; font-size:17px; color:{ink_soft};
     }}
@@ -963,14 +983,30 @@ def stylesheet(dark, preset=None, fonts=None):
     }}
     QScrollArea#AnswerOptions, QWidget#AnswerContent, QRadioButton {{ background:{sheet}; }}
     QFrame#AnswerChoice {{
-        background:{sheet}; border:1px solid {border}; border-radius:13px;
+        background:{sheet}; border:1.5px solid {border}; border-radius:14px;
     }}
     QFrame#AnswerChoice:hover {{ background:{hover_card}; border-color:{border_strong}; }}
     QFrame#AnswerChoice[chosen="true"] {{
         background:{selected}; border-color:{accent};
     }}
+    QFrame#AnswerChoice[verdict="correct"] {{
+        background:{success_bg}; border-color:{success};
+    }}
+    QFrame#AnswerChoice[verdict="wrong"] {{
+        background:{danger_bg}; border-color:{danger};
+    }}
     QRadioButton#OptionLetter {{
-        font-family:{font_mono}; background:transparent; padding:3px 6px; font-weight:700; color:{accent};
+        font-family:{font_mono}; background:{faint}; border:1px solid {border};
+        border-radius:9px; padding:4px 9px; font-weight:700; color:{accent};
+    }}
+    QRadioButton#OptionLetter[state="chosen"] {{
+        background:{accent}; border-color:{accent}; color:{on};
+    }}
+    QRadioButton#OptionLetter[state="correct"] {{
+        background:{success}; border-color:{success}; color:{on};
+    }}
+    QRadioButton#OptionLetter[state="wrong"] {{
+        background:{danger}; border-color:{danger}; color:{on};
     }}
     QRadioButton#OptionLetter::indicator {{ image:none; width:0; height:0; border:0; }}
     QRadioButton#OptionLetter:focus {{ color:{accent}; }}

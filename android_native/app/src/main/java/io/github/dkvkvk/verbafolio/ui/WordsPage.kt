@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -151,10 +154,10 @@ internal fun WordsPage(model: FolioModel) {
                     TextButton({ sheet = "词书" }) { Text("换词书") }
                 }
             }
-            if (!review) Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton({ sheet = "词块" }) { Text("熟词僻义与搭配") }
-                TextButton({ sheet = "考频" }) { Text("真题高频词") }
-                TextButton({ sheet = "导出" }) { Text("Anki TSV") }
+            if (!review) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip({ sheet = "词块" }, { Text("熟词僻义与搭配") }, shape = RoundedCornerShape(10.dp))
+                AssistChip({ sheet = "考频" }, { Text("真题高频词") }, shape = RoundedCornerShape(10.dp))
+                AssistChip({ sheet = "导出" }, { Text("Anki TSV") }, shape = RoundedCornerShape(10.dp))
             }
             if (loading != null) {
                 val fraction by model.bookProgress.collectAsStateWithLifecycle()
@@ -186,17 +189,23 @@ internal fun WordsPage(model: FolioModel) {
                     Button({ resume() }) { Text("继续背词") }
                 }
                 else -> {
-                    LinearProgressIndicator(progress = { (current + 1f) / pool.size }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { (current + 1f) / pool.size },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
                     key(id, mode, round, safeChapter, current, word.term) {
                         WordPractice(model, word, entry, words, mode, current + 1, pool.size, speak, ::next)
                     }
                 }
             }
             if (!review) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton({ change(DUE) }) { Text("到期 ${due.size}") }
-                    TextButton({ change(WRONG) }) { Text("错词 ${wrong.size}") }
-                    TextButton({ sheet = "词本" }) { Text("个人词本") }
+                StudyCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton({ change(DUE) }) { Text("到期 ${due.size}") }
+                        TextButton({ change(WRONG) }) { Text("错词 ${wrong.size}") }
+                        TextButton({ sheet = "词本" }) { Text("个人词本") }
+                    }
                 }
             }
         }
@@ -279,14 +288,21 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
             }) { _, delta -> total += delta }
         }
     StudyCard(swipe) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("$number / $count", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("$number / $count", modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            Spacer(Modifier.weight(1f))
             if (!spelling || result != null) {
                 if (entry == null) TextButton({
                     if (chunk == null) model.collect(word.term)
                     else model.collect(chunk.expr, definition = chunk.definition, tag = chunk.label)
                 }) { Text("收入词本") }
-                else Text("已收录", style = MaterialTheme.typography.labelSmall)
+                else Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Text("已收录", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             TextButton({ speak(word.term) }) { Text("听发音") }
         }
@@ -298,6 +314,7 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                 } else Text(prompt, style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(typed, { if (result == null) typed = it.take(160) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true, readOnly = result != null, label = { Text("输入英文") },
+                    shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (typed.isNotBlank()) rate(diff?.errors == 0) }))
                 if (result == null) Button({ rate(diff?.errors == 0) }, enabled = typed.isNotBlank() && !busy,
@@ -305,9 +322,19 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                 else SpellingFeedback(checkNotNull(diff), word.term)
             }
             else -> {
-                Text(word.term, style = MaterialTheme.typography.headlineMedium)
-                if (word.us.isNotBlank() || word.uk.isNotBlank()) Text("/" + word.us.ifBlank { word.uk } + "/",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(word.term, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+                    if (word.us.isNotBlank() || word.uk.isNotBlank()) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Text("/" + word.us.ifBlank { word.uk } + "/",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 if (mode == "释义" && word.meaning.isNotBlank() && words.size > 1) {
                     val answers = remember(word, words) {
                         val random = kotlin.random.Random(word.term.hashCode())
@@ -323,30 +350,43 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
                             else -> MaterialTheme.colorScheme.background
                         }
                         Surface(onClick = { if (result == null && !busy) { choice = option; rate(option == word.meaning) } },
-                            modifier = Modifier.fillMaxWidth(), color = background, shape = MaterialTheme.shapes.medium) {
+                            modifier = Modifier.fillMaxWidth(), color = background, shape = RoundedCornerShape(12.dp)) {
                             Text((if (correct) "✓ " else if (selected) "✗ " else "") + option,
-                                Modifier.padding(horizontal = 12.dp, vertical = 13.dp))
+                                Modifier.padding(horizontal = 14.dp, vertical = 13.dp))
                         }
                     }
                 } else if (!revealed) {
-                    if (context != null) Text(context.str("sentence"), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    if (context != null) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Text(context.str("sentence"), modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    }
                     Button({ pulse(); revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("显示释义") }
                 } else {
-                    Text(prompt, style = MaterialTheme.typography.titleMedium)
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(prompt, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.titleMedium)
+                    }
                     if (result == null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton({ rate(false) }, Modifier.weight(1f), enabled = !busy) { Text("还不熟") }
                             Button({ rate(true) }, Modifier.weight(1f), enabled = !busy) { Text("记得") }
                         }
-                        Text("左滑还不熟，右滑记得", style = MaterialTheme.typography.labelSmall)
+                        Text("左滑还不熟 · 右滑记得", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     }
                 }
             }
         }
         if (chunk != null && (result != null || revealed)) {
-            Text("常见义：" + chunk.common)
-            Text("考场义：" + chunk.meaning, color = MaterialTheme.colorScheme.primary)
-            Text(chunk.example)
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("常见义：" + chunk.common, style = MaterialTheme.typography.bodyMedium)
+                    Text("考场义：" + chunk.meaning, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(chunk.example, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         if (result != null) {
             Text(if (result == true) "已掌握，本轮记录已更新" else "已加入错词，10 分钟后再复习",
@@ -361,14 +401,19 @@ private fun WordPractice(model: FolioModel, word: Word, entry: JsonObject?, word
 private fun SpellingFeedback(diff: Difference, term: String) {
     val error = MaterialTheme.colorScheme.error
     val primary = MaterialTheme.colorScheme.primary
-    Text(buildAnnotatedString {
-        diff.edits.forEach { edit ->
-            withStyle(SpanStyle(color = if (edit.matches) primary else error)) {
-                append(edit.expected.ifEmpty { "[+${edit.actual}]" })
-            }
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(buildAnnotatedString {
+                diff.edits.forEach { edit ->
+                    withStyle(SpanStyle(color = if (edit.matches) primary else error)) {
+                        append(edit.expected.ifEmpty { "[+${edit.actual}]" })
+                    }
+                }
+            }, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+            if (diff.errors > 0) Text("正确拼写 · $term", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
-    if (diff.errors > 0) Text("正确拼写 · $term", style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

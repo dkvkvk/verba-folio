@@ -238,7 +238,9 @@ private fun ReadingSplit(id: String, passage: @Composable () -> Unit, card: @Com
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { passage() }
             Surface(Modifier.fillMaxWidth().height(height * fraction.coerceIn(minimum, .86f)),
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp), shadowElevation = 8.dp) {
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(32.dp).testTag("handle")
                         .draggable(rememberDraggableState { delta -> fraction = (fraction - delta / pixels).coerceIn(minimum, .86f) },
@@ -265,6 +267,12 @@ private fun AnswerSheet(model: FolioModel, paper: Paper, choices: Map<String, St
                 val score = Practice.grade(paper.parts.flatMap(Part::items), choices)
                 Heading(if (report) "整卷报告" else "答题卡", if (report) "客观题答对 ${score.correct} / ${score.total} · ${score.percentage}%"
                     else "已答 ${paper.parts.sumOf { it.items.count(done) }} 题 · 点题号跳转")
+                Text(
+                    "图例：· 已答　✓ 答对　× 答错　★ 已收藏",
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             val objective = paper.parts.filter { part -> part.items.any { it.options.isNotEmpty() } }
             if (report && objective.isNotEmpty() && objective.all { it.id in graded }) {
@@ -274,13 +282,22 @@ private fun AnswerSheet(model: FolioModel, paper: Paper, choices: Map<String, St
                 Text(part.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     part.items.forEach { q ->
+                        val isGraded = part.id in graded && q.options.isNotEmpty()
+                        val isCorrect = isGraded && done(q) && choices[q.uid] == q.answer
+                        val isWrong = isGraded && done(q) && choices[q.uid] != q.answer
                         val result = when {
                             !done(q) -> ""
-                            part.id !in graded || q.options.isEmpty() -> " ·"
-                            choices[q.uid] == q.answer -> " ✓"
+                            !isGraded -> " ·"
+                            isCorrect -> " ✓"
                             else -> " ×"
                         }
-                        FilterChip(done(q), { go(part, q.uid) }, { Text((if (q.uid in bookmarks) "★ " else "") + q.number + result) })
+                        val chipColors = if (isWrong) FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ) else FilterChipDefaults.filterChipColors()
+                        FilterChip(done(q), { go(part, q.uid) },
+                            { Text((if (q.uid in bookmarks) "★ " else "") + q.number + result) },
+                            colors = chipColors)
                     }
                 }
             }
@@ -300,12 +317,41 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
         Text(question.stem, style = MaterialTheme.typography.bodyLarge)
         if (reveal && !question.answer.isNullOrBlank()) {
             val chosen = if (redo) retried else choices[question.uid]
-            Text("你的答案 ${chosen.orEmpty().ifBlank { "未答" }}  ·  正确答案 ${question.answer}", color = MaterialTheme.colorScheme.primary)
-            if (question.explanation.isNotBlank()) Text(question.explanation)
-            if (chosen != question.answer && !chosen.isNullOrBlank()) MistakePanel(model, question.uid)
+            val isRight = chosen == question.answer
+            val isWrong = !chosen.isNullOrBlank() && !isRight
+            val bannerBg = when {
+                isRight -> MaterialTheme.colorScheme.secondaryContainer
+                isWrong -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val bannerFg = when {
+                isRight -> MaterialTheme.colorScheme.onSecondaryContainer
+                isWrong -> MaterialTheme.colorScheme.onErrorContainer
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = bannerBg,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        (if (isRight) "✓ 答对 · " else if (isWrong) "✗ 答错 · " else "") +
+                            "你的答案 ${chosen.orEmpty().ifBlank { "未答" }}  ·  正确答案 ${question.answer}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = bannerFg,
+                    )
+                    if (question.explanation.isNotBlank()) {
+                        HorizontalDivider(color = bannerFg.copy(alpha = 0.18f))
+                        Text(question.explanation, style = MaterialTheme.typography.bodyMedium, color = bannerFg)
+                    }
+                }
+            }
+            if (isWrong) MistakePanel(model, question.uid)
             VideoGuide(model, VideoTarget(header.key, header.title, part.id, part.title, question.uid, question.number.toString()))
             if (redo) Button(model::closePaper) { Text("返回复习") }
-        } else if (question.type == "blank") Text("共享词库 · 再点已选词可取消", style = MaterialTheme.typography.labelMedium)
+        } else if (question.type == "blank") Text("共享词库 · 再点已选词可取消", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChoiceGrid(question.options, question.type) { option ->
             val assigned = if (!redo && question.type == "blank") part.items.firstOrNull {
                 it.uid != question.uid && choices[it.uid] == option.key
@@ -343,14 +389,44 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
                 } else model.answer(question, option.key)
             }, enabled = !reveal && assigned == null,
                 modifier = Modifier.fillMaxWidth().fillMaxHeight().testTag("option-${question.number}-${option.key}"),
-                shape = MaterialTheme.shapes.medium, color = background, contentColor = foreground,
-                border = BorderStroke(1.dp, if (selected || correct) colors.primary else colors.outlineVariant)) {
-                Box(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = if (compact) 6.dp else 12.dp,
-                    vertical = if (compact) 6.dp else 11.dp), contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart) {
-                    Text(if (question.type == "match") option.key + suffix else "${option.key}. ${option.label}$suffix",
-                        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (selected || correct || assigned != null) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = if (compact) TextAlign.Center else TextAlign.Start)
+                shape = RoundedCornerShape(14.dp), color = background, contentColor = foreground,
+                border = BorderStroke(if (selected || correct || missed) 1.5.dp else 1.dp,
+                    when {
+                        missed -> colors.error
+                        selected || correct -> colors.primary
+                        else -> colors.outlineVariant
+                    })) {
+                if (compact) {
+                    Box(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(if (question.type == "match") option.key + suffix else "${option.key}. ${option.label}$suffix",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected || correct || assigned != null) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Center)
+                    }
+                } else {
+                    Row(Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val badgeBg = when {
+                            selected -> colors.onPrimary.copy(alpha = 0.2f)
+                            correct -> colors.primary
+                            missed -> colors.error
+                            else -> colors.surfaceVariant
+                        }
+                        val badgeFg = when {
+                            selected -> colors.onPrimary
+                            correct -> colors.onPrimary
+                            missed -> colors.onError
+                            else -> colors.primary
+                        }
+                        Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
+                            Text(option.key, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = badgeFg)
+                        }
+                        Text("${option.label}$suffix", Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected || correct) FontWeight.SemiBold else FontWeight.Normal)
+                    }
                 }
             }
         }
