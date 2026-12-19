@@ -1800,7 +1800,7 @@ class Window(QMainWindow):
     def command_entries(self):
         pages = [Command(nav.text(), "插件" if key.startswith("plugin:") else "栏目", lambda name=key: self.go(name),
                          f"{key} {'研习案台' if key == 'papers' else 'plugin 扩展 商店' if key == 'plugins' else ''}")
-                 for key, nav in self.navigation.items() if nav.isVisible()]
+                 for key, nav in self.navigation.items() if not nav.isHidden()]
         pages.append(Command("云端互通", "栏目", self.show_cloud_sync, "sync"))
         for row in self.plugins.list_plugins():
             if not row["enabled"]:
