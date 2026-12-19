@@ -118,6 +118,7 @@ html[data-theme="dark"] {
 :root { --reading-size: 16px; --reading-line: 1.85; }
 :root[data-reading-scale="compact"] { --reading-size: 14px; --reading-line: 1.58; }
 :root[data-reading-scale="large"] { --reading-size: 19px; --reading-line: 1.98; }
+html { background: var(--bg); }
 
 [data-highlight-color="yellow"], [data-mark-color="yellow"] { --mark-fill: #ffecab; --mark-ink: #2d230c; }
 [data-highlight-color="green"], [data-mark-color="green"] { --mark-fill: #c8ead3; --mark-ink: #163222; }

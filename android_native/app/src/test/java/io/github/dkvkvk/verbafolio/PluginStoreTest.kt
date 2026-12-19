@@ -17,12 +17,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class PluginStoreTest {
-    @Test fun parsesBundledRegistryAndVerifiesOnDemandInstallAndTamperRejection() = runBlocking {
+    @Test fun parsesBundledRegistryAndVerifiesOnDemandInstallAndTamperRejection(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundled = context.assets.open("plugins-registry.json").bufferedReader().use { it.readText() }
         val entries = PluginSpecs.parseRegistry(bundled)

@@ -604,7 +604,7 @@
 
       <section class="card plugin-toolbar">
         <div class="row space-between plugin-toolbar-top">
-          <input id="plugins-search" class="input-control plugin-search" type="search" value="${escapeHtml(ui.query)}" placeholder="搜索插件名称、学习场景或标签（如 词根 / 作文 / 估分）" aria-label="搜索插件" />
+          <input id="plugins-search" class="input-control plugin-search" type="search" value="${escapeHtml(ui.query)}" placeholder="搜索插件名称、场景或标签…" aria-label="搜索插件" />
           <span class="muted plugin-count-hint">显示 ${filtered.length} / ${rows.length} 款扩展</span>
         </div>
         <div class="row plugin-cat-row" role="tablist" aria-label="插件分类">
