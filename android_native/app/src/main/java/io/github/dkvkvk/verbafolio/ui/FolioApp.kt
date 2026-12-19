@@ -208,8 +208,8 @@ internal fun StudyCard(modifier: Modifier = Modifier, content: @Composable Colum
 }
 
 @Composable
-internal fun ExamPicker(exam: String, select: (String) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+internal fun ExamPicker(exam: String, select: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         listOf("cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研").forEach { (key, label) ->
             FilterChip(exam == key, { select(key) }, { Text(label) })
         }
@@ -237,7 +237,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val dailyCard: @Composable (Modifier) -> Unit = { modifier ->
         StudyCard(modifier) {
             Text("考试倒计时", style = MaterialTheme.typography.titleLarge)
-            ExamPicker(exam, model::selectExam, Modifier.tourTarget(tourAnchors, "exam"))
+            Box(Modifier.tourTarget(tourAnchors, "exam")) { ExamPicker(exam, model::selectExam) }
             Text(
                 when {
                     countdown == null -> "请选择考试日期"
