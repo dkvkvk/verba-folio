@@ -1298,7 +1298,7 @@ class Practice(QDialog):
         answer = self.redo_keys[uid]
         if answer:
             ok = choice == answer
-            self._set_verdict("✓ 回答正确" if ok else f"✗ 回答有误 · 正确答案 {answer}", "correct" if ok else "wrong")
+            self._set_verdict("回答正确" if ok else f"回答有误 · 正确答案 {answer}", "correct" if ok else "wrong")
             self.redo_mastery.setVisible(ok)
 
     def mark_redone(self):
