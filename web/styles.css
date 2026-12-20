@@ -2583,13 +2583,13 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 }
 .sheet-q-btn.is-right {
   border-color: var(--ok);
-  background: var(--ok-soft);
-  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 15%, var(--surface));
+  color: var(--text);
 }
 .sheet-q-btn.is-wrong {
   border-color: var(--bad);
   background: color-mix(in srgb, var(--bad) 15%, var(--surface));
-  color: var(--bad);
+  color: var(--text);
 }
 
 /* Paper Library Grid */
