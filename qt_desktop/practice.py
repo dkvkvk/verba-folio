@@ -950,7 +950,7 @@ class Practice(QDialog):
             self.sheet_toggle.setText("隐藏答题卡")
         else:
             self.right_dock.setCurrentIndex(0)
-            show_sheet = self.sheet_open and not self.zen and self.width() >= 1020
+            show_sheet = self.sheet_open and not self.zen
             self.nav_panel.setVisible(show_sheet)
             self.right_dock.setVisible(show_sheet)
             self.sheet_toggle.setVisible(True)
@@ -1057,7 +1057,7 @@ class Practice(QDialog):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if hasattr(self, "right_dock") and not self.zen and self.desk_mode == "standard" and self.width() < 1020 and self.right_dock.isVisible():
+        if hasattr(self, "right_dock") and not self.zen and self.desk_mode == "standard" and self.width() < 860 and self.right_dock.isVisible():
             self.nav_panel.setVisible(False)
             self.right_dock.setVisible(False)
             self.sheet_toggle.setText("答题卡")
