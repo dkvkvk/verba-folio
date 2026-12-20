@@ -257,10 +257,12 @@ class VocabularyPage(QWidget):
         self.zen_ambient = button("专注白噪音", style="Quiet")
         self.zen_focus.hide()
         self.zen_ambient.hide()
-        self.block_deck = menu_button("熟词僻义与搭配", (("闪卡速刷", lambda: self.open_blocks("quick-flash")),
-                                                    ("释义测验", lambda: self.open_blocks("meaning"))))
-        panel.addLayout(toolbar(label("拾词温故", "Title"), None, self.block_deck, button("真题高频词", self.open_frequency),
-                                self.zen_focus, self.zen_ambient, self.zen_button))
+        self.book_tools = menu_button("词书与专项", (("精选词库", self.open_directory),
+                                                  ("真题高频词", self.open_frequency),
+                                                  ("错词集中营", self.open_error_book)))
+        self.block_menu = self.book_tools.menu().addMenu("熟词僻义与搭配")
+        self.block_menu.addAction("闪卡速刷", lambda: self.open_blocks("quick-flash"))
+        self.block_menu.addAction("释义测验", lambda: self.open_blocks("meaning"))
         self.mode = ChoiceBox()
         for key, name in (("due", "到期复习"), ("all", "全部词卡"), ("new", "未掌握")):
             self.mode.addItem(name, key)
@@ -269,13 +271,13 @@ class VocabularyPage(QWidget):
         self.practice_paper.currentIndexChanged.connect(lambda _: self.start())
         self.restart = button("开始一轮", self.restart_round)
         self.book_toggle = button("单词本管理", lambda: self.tabs.setCurrentIndex(1 - self.tabs.currentIndex()))
-        self.error_book_btn = button("错词集中营", self.open_error_book)
-        transfer = menu_button("导入 / 导出", (("导入到生词本", self.import_words), ("导出词表", self.export_words),
+        self.transfer = menu_button("导入 / 导出", (("导入到生词本", self.import_words), ("导出词表", self.export_words),
                                              ("导出 Anki TSV", lambda: self.export_study_words("tsv")),
                                              ("增强 Anki TSV", lambda: self.export_study_words("enhanced")),
                                              ("导出 Markdown 速记单", lambda: self.export_study_words("md"))))
-        panel.addLayout(toolbar(self.mode, self.restart, None, self.error_book_btn,
-                                 button("精选词库", self.open_directory), self.book_toggle, transfer))
+        panel.addLayout(toolbar(label("拾词温故", "Title"), None, self.book_tools, self.book_toggle,
+                                self.transfer, self.zen_focus, self.zen_ambient, self.zen_button))
+        self.transfer.hide()
         self.tabs = QStackedWidget()
         panel.addWidget(self.tabs, 1)
 
@@ -293,14 +295,12 @@ class VocabularyPage(QWidget):
         self.loop_select.setAccessibleName("单词循环次数")
         for times, title in ((1, "单次"), (3, "连拼 3 遍"), (5, "连拼 5 遍"), (0, "无限循环")):
             self.loop_select.addItem(title, times)
-        self.accent = ChoiceBox()
-        self.accent.setAccessibleName("发音口音")
-        self.accent.addItem("美式发音", "us")
-        self.accent.addItem("英式发音", "uk")
-        review_body.addLayout(toolbar(self.study_mode, self.mask, self.loop_select, None, self.accent,
-                                      button("练习设置", self.edit_settings)))
+        self.practice_controls, controls = box("Flat", 0, 6)
+        controls.addLayout(toolbar(self.mode, self.restart, self.study_mode, self.mask, self.loop_select, None,
+                                   button("练习设置", self.edit_settings)))
+        review_body.addWidget(self.practice_controls)
         self.practice_paper_button = button("专练本卷生词", lambda: self.practice_from_paper(self.practice_paper))
-        review_body.addLayout(toolbar(self.practice_paper, self.practice_paper_button, None))
+        controls.addLayout(toolbar(self.practice_paper, self.practice_paper_button, None))
         self.chapter_bar, chapter_body = box("AudioShelf", 14, 6)
         self.chapter_info = label("", "Muted")
         self.chapter_number = QSpinBox(minimum=1, keyboardTracking=False, accessibleName="章节号")
@@ -439,13 +439,12 @@ class VocabularyPage(QWidget):
         library_body.addWidget(self.editor_similarity.widget)
         self.clear_practice_tag = button("取消标签筛选", self.clear_tag_practice, "Quiet")
         self.clear_practice_tag.hide()
-        panel.insertWidget(2, self.clear_practice_tag)
+        panel.insertWidget(1, self.clear_practice_tag)
         self.tabs.addWidget(library)
         self.tabs.currentChanged.connect(self.switch_view)
         self.study_mode.currentIndexChanged.connect(self.change_mode)
         self.mask.currentIndexChanged.connect(self.change_mask)
         self.loop_select.currentIndexChanged.connect(self.change_loop)
-        self.accent.currentIndexChanged.connect(self.change_accent)
         self.chapter_number.valueChanged.connect(self.select_chapter)
         speak_shortcut = QShortcut(QKeySequence("Ctrl+J"), review)
         speak_shortcut.setAutoRepeat(False)
@@ -471,6 +470,9 @@ class VocabularyPage(QWidget):
 
     def set_zen(self, enabled):
         self.zen_button.setText("退出沉浸" if enabled else "沉浸书斋")
+        self.book_tools.setVisible(not enabled)
+        self.book_toggle.setVisible(not enabled or self.tabs.currentIndex() != 0)
+        self.practice_controls.setVisible(not enabled)
         self.zen_focus.setVisible(enabled)
         self.zen_ambient.setVisible(enabled)
 
@@ -499,6 +501,8 @@ class VocabularyPage(QWidget):
         reviewing = index == 0
         self.mode.setVisible(reviewing and not self.chapter_source)
         self.restart.setVisible(reviewing)
+        self.transfer.setVisible(not reviewing)
+        self.book_toggle.setVisible(not reviewing or not self.practice_controls.isHidden())
         self.book_toggle.setText("单词本管理" if reviewing else "返回词卡")
         if not reviewing:
             self.pause_typing()
@@ -982,7 +986,7 @@ class VocabularyPage(QWidget):
 
     def reload_study(self, *, vocabulary_changed=False):
         self.configure_sounds()
-        for choice, key in ((self.mask, "mask"), (self.accent, "accent"), (self.loop_select, "loop_times")):
+        for choice, key in ((self.mask, "mask"), (self.loop_select, "loop_times")):
             with QSignalBlocker(choice):
                 choice.setCurrentIndex(choice.findData(self.study.setting(key)))
         restored = self.restore_active_book()
@@ -1171,10 +1175,6 @@ class VocabularyPage(QWidget):
         if self.round:
             self.round.set_loop_times(times)
             self.render_typing(focus=True)
-
-    def change_accent(self, _):
-        self.attempt(lambda: self.study.set_setting("accent", self.accent.currentData()))
-        self.audio.stop()
 
     def edit_settings(self):
         if self.attempt(lambda: open_settings(self, self.study)):

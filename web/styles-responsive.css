@@ -16,9 +16,55 @@
     visibility: visible;
     transform: translateX(0);
   }
-  .mobile-bar {
-    display: flex;
+  .mobile-bar { display: flex; gap: 8px; }
+  .mobile-tools { position: relative; }
+  .mobile-tools summary {
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
   }
+  .mobile-tools summary::before { display: none; }
+  .mobile-tools-menu {
+    display: grid;
+    gap: 6px;
+    position: absolute;
+    right: 0;
+    top: 100%;
+    padding: 8px;
+    min-width: 144px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-hover);
+    background: var(--surface);
+  }
+  .mobile-bar .mobile-tools-menu button { width: 100%; min-height: 44px; }
+  .mobile-bar .mobile-tools-menu [data-theme-toggle] { font-size: 14px; }
+  .mobile-bar .mobile-brand { flex: 1; text-align: left; }
+  .vocab-card:has(.flash-actions) { min-height: min(420px, 52dvh); padding: 20px 10px; }
+  .vocab-card .flash-grades, .vocab-card .flash-actions { gap: 6px; }
+  .vocab-card .flash-grades button, .vocab-card .flash-actions button { padding-inline: 8px; }
+  .workbench-library-bar .plugin-pill { min-height: 40px; }
+  .paper-lib-actions button { min-height: 44px; }
+  .paper-section-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-block: 3px; }
+  .paper-section-tabs button { flex-shrink: 0; }
+  .workbench-header .page-sub { margin: 2px 0 0; }
+  .workbench-header .page-title { font-size: 21px; }
+  .workbench-header-actions { gap: 4px; }
+  .workbench-header-actions button { min-height: 40px; padding-inline: 8px; }
+  .workbench-subbar, .workbench-header, .paper-section-nav { margin-bottom: 10px; }
+  .workbench-subbar-left { flex: 1 1 65%; }
+  .workbench-subbar-left #paper-picker { flex: 1 1 135px; min-width: 0; width: 100%; }
+  .workbench-subbar .wb-tools { margin-left: auto; }
+  .library-header { flex-direction: row; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .workbench-library-bar { padding: 0; background: none; border: 0; box-shadow: none; }
+  .wb-lib-pills { gap: 5px; }
+  .wb-lib-summary { margin: 0; flex-basis: 100%; }
+  .paper-lib-card { gap: 8px; padding: 14px; }
+  .page-root:has(.workbench-library) { padding-top: 14px; }
+
   .mobile-bar :is(.mobile-tool, [data-theme-toggle]) { min-width: 40px; min-height: 40px; }
   .mobile-bar :is(#menu-toggle, #quick-sync-btn) { min-height: 40px; }
   .nav-item { min-height: 44px; }
@@ -105,9 +151,8 @@
     padding-bottom: calc(84px + env(safe-area-inset-bottom));
   }
   .workbench-subbar { padding: 8px 10px; gap: 6px; }
-  .vocab-subtabs, .workbench-mode-switch { width: 100%; }
-  .vocab-subtabs .wb-seg-btn, .workbench-mode-switch .wb-seg-btn { flex: 1 1 0; justify-content: center; padding-inline: 8px; }
-  .vocab-quick-dock { justify-content: flex-start; padding: 6px 8px; margin: 8px 0; }
+  .vocab-subtabs { width: 100%; }
+  .vocab-subtabs .wb-seg-btn { flex: 1 1 0; justify-content: center; padding-inline: 8px; }
   :is(.page-header, .card, .exam-dialog, .quick-dialog) .row > :not(input[type=checkbox],input[type=radio]) {
     min-width: 0; max-width: 100%; overflow-wrap: anywhere;
   }
@@ -166,7 +211,7 @@
   .vocab-report-metrics > div { padding: 9px; }
 }
 
-@media (max-width: 399px) {
+@media (max-width: 349px) {
   .mobile-brand { display: none; }
 }
 
@@ -196,7 +241,7 @@
   .workbench-passage-card, .workbench-passage-text, .workbench-paired .workbench-questions, .workbench-listening-shelf:not([hidden]) {
     position: static; max-height: none; overflow: visible;
   }
-  .paper-section-nav, .section-pager, #workbench-listening, .shared-bank, .workbench-subbar, .workbench-mode-switch, .workbench-sheet-popover, .mobile-bottom-nav { display: none !important; }
+  .paper-section-nav, .section-pager, #workbench-listening, .shared-bank, .workbench-subbar, .workbench-sheet-popover, .mobile-bottom-nav { display: none !important; }
   :is(#sidebar, .mobile-bar, .mobile-sync-state, .zen-toolbar, .page-header > .row, .update-notice,
       dialog, audio, #toast, #workbench-listening, #workbench-collector, .workbench-mode, .storage-warning,
       #paper-note, label[for="paper-note"], #objective-workbench .explain-box,

@@ -2470,7 +2470,6 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 }
 .workbench-header { margin-bottom: 12px; }
 .workbench-header-actions { flex-wrap: wrap; gap: 8px; align-items: center; }
-.workbench-mode-switch,
 .vocab-subtabs {
   display: inline-flex;
   align-items: center;
@@ -2613,12 +2612,28 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
   gap: 6px;
   align-items: center;
 }
-.wb-pill-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  margin-inline: 4px;
+#wb-filters:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
+.wb-lib-summary { margin-left: auto; }
+.library-header { align-items: center; }
+.library-header .page-title { margin: 0; }
+.workbench-library-bar { padding: 16px; }
+.workbench-library-top .wb-lib-search { flex: 1; min-width: 0; }
+.wb-tools { max-width: 100%; }
+.wb-tools:not([open]) .workbench-subbar-tools,
+.mobile-tools:not([open]) .mobile-tools-menu { display: none; }
+.wb-tools[open] { width: 100%; }
+.wb-tools summary, .optional-listening summary, #vocab-options summary { cursor: pointer; }
+.workbench-subbar-tools { padding-top: 8px; }
+.optional-listening { margin: 0 0 16px; }
+.optional-listening > summary { color: var(--accent); font-weight: 600; padding: 8px 0; }
+.optional-listening[open] > summary { margin-bottom: 6px; }
 .paper-library-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2675,20 +2690,6 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 
 /* 3-Tab Vocab & Book Center */
 .vocab-header { margin-bottom: 14px; align-items: center; }
-.vocab-quick-dock {
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-}
-.vocab-quick-dock .btn-quiet {
-  font-size: 12.5px;
-  padding: 5px 10px;
-}
 .vocab-books-center {
   display: grid;
   gap: 16px;
@@ -2750,3 +2751,26 @@ body[data-mobile-focus="true"] .mobile-bottom-nav {
   }
   .wb-pill-sep { display: none; }
 }
+
+/* Keep the study surface quiet. Management and practice have separate tabs. */
+#today-schedule[hidden] { display: none; }
+button.countdown-pill { cursor: pointer; border: 0; min-height: 36px; }
+.nav-plugins-group > summary.nav-section { display: list-item; cursor: pointer; }
+.vocab-workspace .vocab-controls { padding: 0; box-shadow: none; border: 0; background: none; }
+.vocab-options-row { gap: 12px; align-items: center; flex-wrap: wrap; }
+#vocab-options { max-width: 100%; margin-left: auto; }
+#vocab-options[open] { width: 100%; }
+.vocab-card:has(.flash-actions) {
+  display: flex;
+  flex-flow: column;
+  justify-content: center;
+  min-height: clamp(320px, 51vh, 540px);
+  max-width: 760px;
+  margin-inline: auto;
+  padding: clamp(18px, 4vw, 48px);
+}
+.vocab-card:has(.flash-actions) .vocab-word { margin: 24px 0 4px; font-size: clamp(26px, 5vw, 44px); line-height: 1.2; }
+.flash-actions { margin-block: 16px 12px; }
+.flash-grades .rate-word { padding-inline: 16px; }
+.flash-actions button, .flash-grades button { min-height: 44px; }
+.flash-actions:has(.btn-primary) + .flash-grades .btn-primary { background: var(--surface); color: var(--accent); border-color: var(--border); }

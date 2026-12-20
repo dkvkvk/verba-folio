@@ -374,14 +374,6 @@
           delete document.body.dataset.mobileFocus;
         }
       }
-      const quickDock = `
-        <div class="vocab-quick-dock row" aria-label="词书与学习工具">
-          <button class="btn-quiet" id="vocab-directory-open" type="button">精选词库</button>
-          <button class="btn-quiet" id="exam-frequency" type="button">真题高频词</button>
-          <button class="btn-quiet" id="collocations-deck" type="button">熟词僻义与搭配</button>
-          <button class="btn-quiet" id="vocab-errorbook-open" type="button">错词集中营</button>
-          ${this.source ? "" : `<button class="btn-quiet" id="vocab-library-open" type="button">${this.library ? "返回练习" : "生词本管理"}</button>`}
-        </div>`;
       root.innerHTML = `
         <div class="vocab-workspace">
           <div class="page-header vocab-header">
@@ -395,21 +387,18 @@
             <div class="vocab-subtabs" role="tablist" aria-label="背词栏目">
               <button type="button" role="tab" class="wb-seg-btn${activeTab === "study" ? " active" : ""}" data-vocab-tab="study" aria-selected="${activeTab === "study"}">学习</button>
               <button type="button" role="tab" class="wb-seg-btn${activeTab === "books" ? " active" : ""}" data-vocab-tab="books" aria-selected="${activeTab === "books"}">词书</button>
-              <button type="button" role="tab" class="wb-seg-btn${activeTab === "mine" ? " active" : ""}" data-vocab-tab="mine" aria-selected="${activeTab === "mine"}">我的词本</button>
+              <button type="button" role="tab" class="wb-seg-btn${activeTab === "mine" ? " active" : ""}" data-vocab-tab="mine" id="vocab-library-open" aria-selected="${activeTab === "mine"}">我的词本</button>
             </div>
           </div>
-          ${activeTab === "mine" ? `${quickDock}${this.libraryMarkup()}` : activeTab === "books" ? `${quickDock}${this.booksCenterMarkup()}` : `
+          ${activeTab === "mine" ? this.libraryMarkup() : activeTab === "books" ? this.booksCenterMarkup() : `
           <div class="card vocab-controls">
             ${this.practiceTag && !this.source ? `<button type="button" class="btn-quiet" id="vocab-clear-tag">取消标签 · ${this.escape(this.practiceTag)}</button>` : ""}
-            <div class="row space-between">
-              <div class="row vocab-modes" role="group" aria-label="词汇练习模式">
-                ${MODES.map(([key, name]) => `<button class="${this.mode === key ? "btn-primary" : "btn-secondary"}" data-vocab-mode="${key}" aria-pressed="${this.mode === key}">${name}</button>`).join("")}
-              </div>
-              <label class="vocab-inline">发音
-                <select class="select-control" id="vocab-accent"><option value="us">美音</option><option value="uk">英音</option></select>
+            <div class="row vocab-options-row">
+              <label class="vocab-inline vocab-modes">
+                <select id="vocab-mode" class="select-control" aria-label="词汇练习模式">
+                  ${MODES.map(([key, name]) => `<option value="${key}" ${this.mode === key ? "selected" : ""}>${name}</option>`).join("")}
+                </select>
               </label>
-            </div>
-            <div class="row space-between vocab-options-row">
               ${this.mode === "dictation" ? `<label class="vocab-inline">默写档位 <select class="select-control" id="vocab-mask">
                 ${Object.entries(core.MASKS).map(([value, name]) => `<option value="${value}">${name}</option>`).join("")}
               </select></label>` : ""}
@@ -419,6 +408,9 @@
               <details id="vocab-options">
                 <summary>练习设置</summary>
                 <div class="vocab-preferences">
+                  <label class="vocab-inline">发音
+                    <select class="select-control" id="vocab-accent"><option value="us">美音</option><option value="uk">英音</option></select>
+                  </label>
                   ${OPTIONS.map(([key, name]) => `<label><input type="checkbox" data-vocab-setting="${key}" ${this.setting(key) ? "checked" : ""}> ${name}</label>`).join("")}
                   <label class="vocab-inline">按键音色 <select class="select-control" id="vocab-sound-style">
                     <option value="mechanical">清脆机械</option><option value="soft">柔和木质</option>
@@ -434,9 +426,7 @@
             ${this.source ? "" : '<div id="vocab-paper-filter" class="row vocab-paper-filter" hidden></div>'}
           </div>
           ${this.source ? this.chapterMarkup() : ""}
-          <div id="vocab-exercise-page"></div>
-          ${quickDock}
-          ${this.source ? "" : this.addMarkup()}`}
+          <div id="vocab-exercise-page"></div>`}
           <p id="vocab-notice" class="muted" role="status">${this.escape(this.notification)}</p>
           <dialog id="vocab-directory" aria-labelledby="vocab-directory-title" class="vocab-directory"></dialog>
           <dialog id="vocab-wordlist" aria-labelledby="vocab-wordlist-title" class="vocab-directory vocab-sheet"></dialog>
@@ -472,29 +462,22 @@
           }
         };
       });
-      this.el("collocations-deck").onclick = event => { this.booksTab = false; window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget); };
-      this.el("exam-frequency").onclick = () => { this.booksTab = false; window.ExamTools.frequency(this,this.api.exam()); };
-      this.el("vocab-directory-open").onclick = () => this.openDirectory();
-      this.el("vocab-errorbook-open").onclick = () => this.openErrorBook();
       const clearTag = this.el("vocab-clear-tag");
       if (clearTag) clearTag.onclick = () => {
         this.practiceTag = "";
         this.setMode(this.mode, this.personalPool().slice(0, core.CHAPTER_SIZE));
       };
-      const library = this.el("vocab-library-open");
-      if (library) library.onclick = () => { this.booksTab = false; this.toggleLibrary(); };
       if (activeTab === "books") {
         this.bindBooksCenter();
         return;
       }
       this.renderPaperFilter();
       if (this.library) {
+        this.el("vocab-errorbook-open").onclick = () => this.openErrorBook();
         this.bindLibrary();
         return;
       }
-      root.querySelectorAll("[data-vocab-mode]").forEach((button) => {
-        button.onclick = () => this.setMode(button.dataset.vocabMode);
-      });
+      this.el("vocab-mode").onchange = event => this.setMode(event.target.value);
       const accent = this.el("vocab-accent");
       accent.value = this.setting("accent");
       accent.onchange = () => {
@@ -560,17 +543,6 @@
         };
       }
       if (this.source) this.bindChapter();
-      else this.el("vocab-add").onsubmit = (event) => {
-        event.preventDefault();
-        const row = core.normalizeWord({ term: this.el("new-word-input").value, meaning: this.el("new-meaning-input").value });
-        if (!row) {
-          this.notice("请输入一条英文单词或短语。");
-          return;
-        }
-        this.collect([row], "已收入生词本");
-        this.el("vocab-add").reset();
-        this.refreshPersonal(true);
-      };
       if (this.isQuick()) this.renderQuick();
       else if (flash) this.renderFlash();
       else {
@@ -599,19 +571,19 @@
             <div class="row space-between"><span class="plugin-badge">真题考频</span><span class="muted">Top 50</span></div>
             <h3 class="paper-lib-title">真题高频词</h3>
             <p class="muted">按当前考试真题频次自动聚合的高频词，附原卷出处例句，适合考前冲刺。</p>
-            <div class="row"><button type="button" class="btn-secondary" id="vb-card-freq">立即研习</button></div>
+            <div class="row"><button type="button" class="btn-secondary" id="exam-frequency">立即研习</button></div>
           </article>
           <article class="card vocab-book-card">
             <div class="row space-between"><span class="plugin-badge">高阶精研</span><span class="muted">485 条</span></div>
             <h3 class="paper-lib-title">熟词僻义与固定搭配</h3>
             <p class="muted">四六级与考研高频熟词僻义及短语搭配，支持闪卡与真题回溯。</p>
-            <div class="row"><button type="button" class="btn-secondary" id="vb-card-colloc">打开词组</button></div>
+            <div class="row"><button type="button" class="btn-secondary" id="collocations-deck">打开词组</button></div>
           </article>
           <article class="card vocab-book-card">
             <div class="row space-between"><span class="plugin-badge">自定义源</span><span class="muted">JSON / 镜像</span></div>
             <h3 class="paper-lib-title">导入本地词书与镜像</h3>
             <p class="muted">支持自定义 HTTPS 镜像地址或导入本地 JSON 词库离线学习。</p>
-            <div class="row"><button type="button" class="btn-secondary" id="vb-card-dir">管理词库与镜像</button></div>
+            <div class="row"><button type="button" class="btn-secondary" id="vocab-directory-open">精选词库</button></div>
           </article>
         </div>
         <div class="card">
@@ -637,9 +609,9 @@
         this.save();
         this.resetSource();
       };
-      this.el("vb-card-freq").onclick = () => { this.booksTab = false; window.ExamTools.frequency(this, this.api.exam()); };
-      this.el("vb-card-colloc").onclick = (event) => { this.booksTab = false; window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget); };
-      this.el("vb-card-dir").onclick = () => this.openDirectory();
+      this.el("exam-frequency").onclick = () => window.ExamTools.frequency(this, this.api.exam());
+      this.el("collocations-deck").onclick = event => window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget);
+      this.el("vocab-directory-open").onclick = () => this.openDirectory();
       const grid = this.el("vb-catalog-grid");
       const status = this.el("vb-catalog-status");
       const [catalog, cachedIds] = await Promise.all([dicts.catalog().catch(() => null), dicts.cachedIds()]);
@@ -677,7 +649,6 @@
             const mirror = book.url ? readMirror(localStorage) : "";
             const result = await dicts.openBook(book, mirror, false);
             if (!book.url) scores.registerLocal(this.study, book);
-            this.booksTab = false;
             this.activateBook(book, result);
           } catch (error) {
             this.notice("词书加载失败 · " + error.message);
@@ -686,14 +657,6 @@
           }
         };
       });
-    }
-
-    addMarkup() {
-      return `<form class="card vocab-add" id="vocab-add">
-        <input id="new-word-input" class="input-control" aria-label="英文单词或短语" required maxlength="160" placeholder="英文单词或短语" />
-        <input id="new-meaning-input" class="input-control" aria-label="中文释义（可选）" maxlength="3000" placeholder="中文释义（可选）" />
-        <button id="add-word-btn" type="submit" class="btn-secondary">收入生词本</button>
-      </form>`;
     }
 
     wordsChanged(message) {
@@ -787,7 +750,7 @@
       if (!card) {
         stage.innerHTML = this.source
           ? '<div class="vocab-card"><p>本章闪卡已完成。</p><button class="btn-primary" id="vocab-dictate">整章进入默写模式</button></div>'
-          : '<div class="card"><p class="muted">可添加生词，或从精选词库开始。</p></div>';
+          : '<div class="card"><p class="muted">打开「词书」选择词库，或在「我的词本」添加单词。</p></div>';
         const dictate = this.el("vocab-dictate");
         if (dictate) dictate.onclick = () => this.setMode("dictation");
         return;
@@ -800,13 +763,15 @@
         <div class="vocab-word">${this.escape(card.term)}</div>
         <p class="muted vocab-phones">${this.phonetics(card)}</p>
         <div class="vocab-meaning">${this.revealed ? this.escape(card.meaning || "暂无释义") : "先回忆词义，再揭晓释义"}</div>
-        <div class="row vocab-centered">
-          <button id="vocab-speak" class="btn-secondary">朗读 · Ctrl+J</button>
-          <button id="reveal-word-btn" class="btn-secondary">${this.revealed ? "隐藏释义" : "显示释义"}</button>
+        <div class="row vocab-centered flash-actions">
+          <button id="vocab-speak" class="btn-quiet" title="Ctrl+J">朗读</button>
+          <button id="reveal-word-btn" class="${this.revealed ? "btn-secondary" : "btn-primary"}">${this.revealed ? "隐藏释义" : "显示释义"}</button>
+          <button id="ask-word-ai" class="btn-quiet">AI 辨析</button>
+        </div>
+        <div class="row vocab-centered flash-grades">
           ${this.source
             ? '<button class="btn-secondary rate-word" data-grade="1">还需复习</button><button class="btn-primary rate-word" data-grade="3">已掌握</button><button id="vocab-collect" class="btn-quiet">收入生词本</button>'
             : '<button class="btn-secondary rate-word" data-grade="1">生疏 · 明天</button><button class="btn-secondary rate-word" data-grade="2">模糊 · 3天</button><button class="btn-primary rate-word" data-grade="3">熟记 · 7天</button>'}
-          <button id="ask-word-ai" class="btn-quiet">AI 辨析</button>
         </div>
         <div id="vocab-audio-status" class="muted" role="status"></div>
         ${this.contexts(card)}

@@ -588,7 +588,12 @@ def open_settings(parent, study):
     goal.setRange(5, 200)
     goal.setValue(study.setting("daily_goal"))
     goal.setSuffix(" 词")
-    body.addLayout(toolbar(label("每日词汇目标"), goal, None))
+    accent = ChoiceBox()
+    accent.setAccessibleName("发音口音")
+    accent.addItem("美式发音", "us")
+    accent.addItem("英式发音", "uk")
+    accent.setCurrentIndex(accent.findData(study.setting("accent")))
+    body.addLayout(toolbar(label("每日词汇目标"), goal, None, label("发音口音"), accent))
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
     buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
     buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
@@ -599,7 +604,7 @@ def open_settings(parent, study):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             study.set_settings({**{key: control.isChecked() for key, control in settings.items()},
                                 "key_sound_style": style.currentData(), "key_sound_volume": volume.value(),
-                                "daily_goal": goal.value()})
+                                "daily_goal": goal.value(), "accent": accent.currentData()})
             return True
     finally:
         dialog.deleteLater()

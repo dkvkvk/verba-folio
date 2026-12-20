@@ -87,6 +87,7 @@ const types = {".html":"text/html", ".js":"text/javascript", ".css":"text/css", 
     assert.ok((await page.textContent("#page-root")).includes("v" + version));
 
     await nav("workbench");
+    await click(".wb-tools summary");
     await click("#import-reader-btn");
     const input = name => page.locator(".reader-form [name=" + name + "]");
     await input("title").fill("<b>Read safely</b>");
@@ -148,10 +149,12 @@ const types = {".html":"text/html", ".js":"text/javascript", ".css":"text/css", 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     await page.setViewportSize({width:1366,height:850});
     await nav("vocab");
+    await click("[data-vocab-tab=books]");
     await click("#collocations-deck");
     await click("dialog [data-mode=quick-flash]");
     await click("#quick-flip");
     assert.equal(await page.getAttribute("#quick-flip","aria-pressed"),"true");
+    await click("[data-vocab-tab=books]");
     await click("#collocations-deck");
     await page.selectOption('dialog [aria-label="卡组范围"]',"polysemy");
     await click("dialog [data-mode=meaning]");

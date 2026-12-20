@@ -42,7 +42,7 @@
       } catch { /* Appearance still applies when storage is unavailable. */ }
       root.dataset.theme = mode === "system" ? (themeQuery.matches ? "dark" : "light") : mode;
       document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-        button.textContent = button.closest(".mobile-bar") ? "◐" : themeNames[mode];
+        button.textContent = themeNames[mode];
         button.setAttribute("aria-label", "切换主题 · " + themeNames[mode]);
       });
       ["ui", "display", "reading", "mono"].forEach((role) => {

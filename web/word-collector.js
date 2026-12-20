@@ -111,7 +111,15 @@
         event.stopPropagation();
       }
     };
-    root.querySelector("#grab-selection-btn").onclick = collect;
+    // Opening the tools disclosure must not clear the text awaiting collection.
+    const grab = root.querySelector("#grab-selection-btn");
+    const summary = root.querySelector(".wb-tools summary");
+    for (const control of [summary, grab]) {
+      control?.addEventListener("mousedown", event => {
+        if (event.button === 0 && !window.getSelection().isCollapsed) event.preventDefault();
+      });
+    }
+    grab.onclick = collect;
     root.scanSelection = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(collect);

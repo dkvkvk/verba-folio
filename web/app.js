@@ -345,6 +345,8 @@
   }
 
   function renderWorkbench(root) {
+    // Browsing the catalogue never needs to load the selected paper.
+    if (workbenchPage.isLibraryOpen()) return workbenchPage.render(root);
     const paper = paperLibrary.get(state.activePaperKey);
     const waitingForDefault = !hadStoredState && !paperChosen;
     const waitingForSelected = !paper && !allPapers().some((entry) => entry.paper_key === state.activePaperKey);
@@ -521,9 +523,9 @@
             <h1 class="page-title">今日日课</h1>
             <p class="page-sub">${monthDay} · 保持节奏，专注眼前的这一轮学习。</p>
           </div>
-          <span id="sprint-countdown" class="countdown-pill" role="status">${countdown}</span>
+          <button id="sprint-countdown" class="countdown-pill" aria-controls="today-schedule" aria-expanded="false">${countdown}</button>
         </div>
-        <div class="today-countdown-strip sprint-card">
+        <div class="today-countdown-strip sprint-card" id="today-schedule" hidden>
           <div class="row sprint-fields">
             <label for="sprint-target" class="muted">目标考试</label>
             <select id="sprint-target" class="select-control">
@@ -549,7 +551,7 @@
               <div class="today-continue-item">
                 <div>
                   <span class="plugin-badge">未完成写译草稿</span>
-                  <strong class="today-continue-title">${escapeHtml(activeDraft.paper_key || "写译练习")}</strong>
+                  <strong class="today-continue-title">${escapeHtml(allPapers().find(p => p.paper_key === activeDraft.paper_key)?.title || (activeDraft.customPrompt ? "自拟题目" : "写译练习"))}</strong>
                   <div class="muted">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
                 </div>
                 <button class="btn-secondary" type="button" id="resume-draft-btn">继续写译</button>
@@ -568,7 +570,7 @@
             <div class="today-plugins-shelf">
               <div class="muted today-shelf-label">已挂载扩展</div>
               <div class="row">
-                ${enabledPlugins.slice(0, 5).map((p) =>
+                ${enabledPlugins.slice(0, 2).map((p) =>
                   `<button class="btn-quiet" type="button" data-today-plugin="${escapeHtml(p.id)}">${escapeHtml(p.tabTitle || p.name)}</button>`).join("")}
               </div>
             </div>` : ""}
@@ -603,6 +605,12 @@
         ? vocabularyPage.recordQuick(card, grade, "polysemy", [])
         : vocabularyPage.recordQuick(card, grade, skills.PERSONAL_BOOK),
     });
+    const schedule = root.querySelector("#today-schedule");
+    const countdownButton = root.querySelector("#sprint-countdown");
+    countdownButton.onclick = () => {
+      schedule.hidden = !schedule.hidden;
+      countdownButton.setAttribute("aria-expanded", String(!schedule.hidden));
+    };
     root.querySelector("#sprint-target").onchange = (event) => {
       skills.setSetting(state.snapshot.vocab_study ||= scores.normalize({}), "exam_target", event.target.value);
       saveState();
@@ -644,7 +652,10 @@
       navigate("workbench");
     };
     const draftBtn = root.querySelector("#resume-draft-btn");
-    if (draftBtn) draftBtn.onclick = () => navigate("studio");
+    if (draftBtn) draftBtn.onclick = () => {
+      pendingStudioTask = { resume: { paper_key: activeDraft.paper_key, uid: activeDraft.uid } };
+      navigate("studio");
+    };
     root.querySelectorAll("[data-today-plugin]").forEach((btn) => {
       btn.onclick = () => navigate(`plugin:${btn.dataset.todayPlugin}`);
     });
@@ -718,8 +729,9 @@
           type: type === "translation" ? "translation" : "writing",
           exam: state.exam,
         };
+        const taskTitle = pendingStudioTask.title;
         navigate("studio");
-        showToast(`已将「${pendingStudioTask.title}」发送到写译工坊`);
+        showToast(`已将「${taskTitle}」发送到写译工坊`);
       },
     };
   }
@@ -974,6 +986,16 @@
         if (state.page === "sync") window.VerbaSyncPage.refreshOverview(state);
       }
     });
+    const more = document.querySelector(".mobile-tools");
+    document.addEventListener("pointerdown", event => {
+      if (more.open && !more.contains(event.target) && !event.target.closest("dialog")) more.open = false;
+    });
+    more.addEventListener("keydown", event => {
+      if (event.key === "Escape" && more.open) {
+        more.open = false;
+        more.querySelector("summary").focus();
+      }
+    });
     appearance.bindTheme();
     document.querySelectorAll("[data-theme-toggle]").forEach((button) => { button.onclick = cycleTheme; });
     document.addEventListener("selectionchange", () => document.getElementById("page-root").scanSelection?.());
@@ -993,7 +1015,10 @@
       btn.onclick = () => navigate(btn.dataset.page);
     });
     document.querySelectorAll(".mobile-nav-item").forEach((btn) => {
-      btn.onclick = () => navigate(btn.dataset.mobilePage);
+      btn.onclick = () => {
+        if (btn.dataset.mobilePage === "workbench") workbenchPage.openLibrary();
+        navigate(btn.dataset.mobilePage);
+      };
     });
     const syncPluginSidebar = () => window.VerbaPlugins.applySidebar(pluginManager, state.page, navigate);
     pluginManager.onChange(() => {

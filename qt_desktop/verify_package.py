@@ -132,7 +132,14 @@ def verify(application, output):
             return control.isVisible() and window.rect().contains(QRect(control.mapTo(window, QPoint()), control.size()))
         assert not window.content.bank_ready() and window.api.client is None
         assert len(window.book.items) >= 60 and window.papers.download.isEnabled()
-        assert window.current == "today" and window.today.priority == 0 and visible_inside(window.today.primary)
+        assert window.current == "today" and window.today.priority == 0
+        assert all(visible_inside(button) for button in window.today.round_buttons)
+        assert visible_inside(window.today.single_toggle) and not window.today.primary.isVisible()
+        window.today.single_toggle.click()
+        application.processEvents()
+        assert visible_inside(window.today.primary) and visible_inside(window.today.budget)
+        window.today.single_toggle.click()
+        application.processEvents()
         for key, exam in ((Qt.Key.Key_Up, "cet4"), (Qt.Key.Key_Down, "cet6")):
             application.sendEvent(window.selector, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
             assert window.selector.currentData() == window.exam == exam

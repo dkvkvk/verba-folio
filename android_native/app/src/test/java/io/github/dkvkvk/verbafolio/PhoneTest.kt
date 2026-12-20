@@ -280,6 +280,7 @@ class PhoneTest {
 
     @Test fun importAndReadPersonalArticleWithChunks() {
         compose.onNodeWithText("真题").performClick()
+        compose.onNodeWithTag("catalog-tools").performClick()
         compose.onNodeWithText("快速导入英文短文").performClick()
         compose.onNodeWithTag("reading-title").performTextInput("Today")
         compose.onNodeWithTag("reading-body").performTextInput("Address the problem.\n\nAnother line.")
@@ -486,6 +487,7 @@ class PhoneTest {
         try {
             ShadowStatFs.registerStats(directory, 4096 * blocks, 2048 * blocks, 2048 * blocks)
             compose.onNodeWithText("真题").performClick()
+            compose.onNodeWithTag("catalog-tools").performClick()
             compose.onNodeWithText("离线管理").performClick()
             compose.waitUntil(15000) { model.library.freeBytes.value == 2048L * 1024 * 1024 }
             compose.onNodeWithText("本机可用 2.0 GiB").assertIsDisplayed()
@@ -553,6 +555,7 @@ class PhoneTest {
             ShadowStatFs.registerStats(directory, 2048, 0, 0)
             Assert.assertEquals(4096L, model.assets.audioResource(track, "测试").partial)
             compose.onNodeWithText("真题").performClick()
+            compose.onNodeWithTag("catalog-tools").performClick()
             compose.onNodeWithText("离线管理").performClick()
             compose.onNodeWithText("听力").performClick()
             compose.waitUntil(15000) {
@@ -588,6 +591,7 @@ class PhoneTest {
         compose.waitUntil(15000) { model.papers.value.isNotEmpty() }
         compose.onNodeWithText("真题文库").assertIsDisplayed()
         capture("catalog")
+        compose.onNodeWithTag("catalog-tools").performClick()
         compose.onNodeWithText("离线管理").performClick()
         compose.waitUntil(15000) { model.library.resources.value.isNotEmpty() }
         compose.onNodeWithText("全部真题与题图").assertIsDisplayed()
@@ -821,6 +825,22 @@ class PhoneTest {
         compose.onNodeWithTag("tour-card").assertDoesNotExist()
         Assert.assertFalse(model.tourOpen.value)
         Assert.assertEquals(1, model.prefs.getInt("tour-version", 0))
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun catalogFiltersFitSmallScreensAndCanBeReset() {
+        compose.onNodeWithText("真题").performClick()
+        compose.waitUntil(10000) { model.papers.value.isNotEmpty() }
+        val year = model.papers.value.first().title.take(4)
+        compose.onNodeWithText("各年份").assertDoesNotExist()
+        compose.onNodeWithTag("catalog-filter").performClick()
+        compose.onNode(hasText("未开始") and isSelectable()).performClick()
+        compose.onNode(hasText(year) and isSelectable()).performScrollTo().performClick()
+        compose.onNodeWithText("应用筛选").performClick()
+        compose.onNodeWithTag("catalog-filter").assertTextContains("$year · 未开始").performClick()
+        compose.onNodeWithText("重置").performClick()
+        compose.onNodeWithText("应用筛选").performClick()
+        compose.onNodeWithTag("catalog-filter").assertTextContains("筛选")
     }
 
     @Test fun pluginCenterListsOfficialCatalogAndOpensGuide() {

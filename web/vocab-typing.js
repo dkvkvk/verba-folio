@@ -518,7 +518,7 @@
             return;
           }
           if (event.key === " " && this.mode === "quick-flash" && (!event.target.closest?.("button") ||
-              event.target === this.el("quick-flip") || event.target.matches("[data-vocab-mode]"))) {
+              event.target === this.el("quick-flip"))) {
             event.preventDefault();
             if (!event.repeat) this.flipQuick();
             return;

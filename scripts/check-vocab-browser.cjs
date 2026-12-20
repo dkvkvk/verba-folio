@@ -184,6 +184,14 @@ async function checkLayout(page, selectors) {
   assert.ok(layout.scrollWidth <= layout.width + 1, "document scrolls horizontally: " + JSON.stringify(layout));
 }
 
+async function openMobileTools(page) {
+  if (await page.locator(".mobile-tools:not([open])").isVisible()) await page.locator(".mobile-tools summary").click();
+}
+async function openAudio(page) {
+  const collapsed = page.locator("details#workbench-listening:not([open]) > summary");
+  if (await collapsed.isVisible()) await collapsed.click();
+}
+
 async function navigate(page, name, useMobile) {
   if (useMobile) await page.locator("#menu-toggle").click();
   await page.locator(".nav-item").filter({ hasText: name }).click();
@@ -285,16 +293,17 @@ async function run(browser, base, viewport, useMobile = false) {
     const device = await storedDevice();
     assert.match(device, /^[a-z0-9-]{1,32}$/);
     assert.match(await page.locator(".vocab-phones").innerText(), /əˌkɑməˈdeɪʃən/);
-    assert.equal(await mode("闪卡回忆").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#vocab-mode").inputValue(), "flash");
     assert.equal(fetched, 0, "dictionary downloaded before opening");
-    await checkLayout(page, [".vocab-add .input-control", ".vocab-modes button", "#vocab-directory-open"]);
+    await checkLayout(page, [".vocab-subtabs", "#vocab-mode", "#vocab-options"]);
+    await page.locator("[data-vocab-tab=books]").click();
     await mode("精选词库").click();
     await ready("#vocab-book-load");
     assert.equal(await sheet().locator("option").count(), 12);
     assert.equal(fetched, 0, "opening directory eagerly fetched a dictionary");
     await checkLayout(page, ["#vocab-directory", "#vocab-book-select", ".vocab-directory-actions button"]);
     await chooseBook();
-    await mode("打开词书").click();
+    await page.locator("#vocab-book-load").click();
     await page.getByText("本章已学 0 / 20 词").waitFor();
     assert.equal(fetched, 1);
     await page.getByText("ˈekoʊ", { exact: false }).first().waitFor();
@@ -303,9 +312,9 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.getByText("本章已学 0 / 1 词").waitFor();
     await page.locator("#vocab-prev").click();
     await mode("整章收入生词本").click();
-    await mode("拼写练习").click();
+    await page.locator("#vocab-mode").selectOption("spelling");
     await field.waitFor();
-    await checkLayout(page, ["#vocab-input", ".vocab-modes button", "#vocab-chapter-input"]);
+    await checkLayout(page, ["#vocab-input", "#vocab-mode", "#vocab-chapter-input"]);
     await checkFirstScreen();
     await field.focus();
     await page.keyboard.insertText("ec");
@@ -403,10 +412,12 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.keyboard.up("Tab");
     assert.equal((await slots()).filter((letter) => letter === "_").length, 2);
     await page.keyboard.press("Control+v");
-    assert.equal(await mode("拼写练习").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#vocab-mode").inputValue(), "spelling");
     await page.keyboard.press("Control+v");
-    assert.equal(await mode("默写模式").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#vocab-mode").inputValue(), "dictation");
+    await page.locator("#vocab-options summary").click();
     await page.locator("#vocab-accent").selectOption("uk");
+    await page.locator("#vocab-options summary").click();
     await field.focus();
     await page.keyboard.press("Control+j");
     await page.waitForFunction(() => window.spoken.length === 1);
@@ -419,6 +430,7 @@ async function run(browser, base, viewport, useMobile = false) {
       await mkdir(process.env.VERBA_BROWSER_SCREENSHOTS, { recursive: true });
       await page.screenshot({ path: join(process.env.VERBA_BROWSER_SCREENSHOTS, viewport.width + ".png"), fullPage: true });
     }
+    await page.locator("[data-vocab-tab=books]").click();
     await mode("精选词库").click();
     await ready("#vocab-book-load");
     await page.evaluate(() => Object.defineProperty(crypto, "subtle", { value: undefined, configurable: true }));
@@ -457,11 +469,12 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.goto(base + "?page=vocab");
     await page.getByText("本地测试", { exact: true }).waitFor();
     assert.equal(await storedDevice(), device);
+    await page.locator("[data-vocab-tab=books]").click();
     await mode("精选词库").click();
     await ready("#vocab-book-load");
     await chooseBook();
     await page.getByText("本机可用", { exact: false }).waitFor();
-    await mode("打开词书").click();
+    await page.locator("#vocab-book-load").click();
     await page.getByText("本章已学 1 / 20 词").waitFor();
     await page.locator("#vocab-next").click();
     await page.getByText("本章已学 0 / 1 词").waitFor();
@@ -474,7 +487,7 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.getByText("本轮 0 / 1 · 0 次错按").waitFor();
 
     await mode("返回生词本").click();
-    await mode("生词本管理").click();
+    await page.locator("[data-vocab-tab=mine]").click();
     const search = page.getByRole("searchbox", { name: "搜索生词本" });
     await search.fill("回声");
     const result = page.locator("#vocab-library-results li").filter({ hasText: "echo" });
@@ -509,12 +522,13 @@ async function run(browser, base, viewport, useMobile = false) {
     const emptyLibrary = page.locator("#vocab-library-results");
     await emptyLibrary.getByText("没有匹配的词条。清除筛选，或在原文中选词加入词本。", { exact: true }).waitFor();
     assert.equal(await emptyLibrary.locator("[data-vocab-card]").count(), 0);
-    await mode("返回练习").click();
+    await page.locator("[data-vocab-tab=study]").click();
     await field.waitFor();
     for (let remaining = 20; remaining > 0; remaining -= 1) await mode("跳过").click();
     await mode("继续下一轮").click();
     await page.getByText("本轮 0 / 20 · 0 次错按").waitFor();
 
+    await page.locator("[data-vocab-tab=books]").click();
     await mode("精选词库").click();
     await ready("#vocab-book-load");
     await page.locator("#vocab-book-select").selectOption("CET6_T");
@@ -524,15 +538,16 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.locator("#vocab-mirror").fill("https://mirror.example/only.JSON?v=2");
     await mode("保存镜像地址").click();
     assert.equal(await page.evaluate(() => localStorage.getItem("verba-folio-dictionary-mirror")), "https://mirror.example/books");
-    await mode("打开词书").click();
+    await page.locator("#vocab-book-load").click();
     await page.getByRole("button", { name: "返回生词本", exact: true }).waitFor();
-    await mode("闪卡回忆").click();
+    await page.locator("#vocab-mode").selectOption("flash");
     await page.getByText("temporary mirror", { exact: true }).waitFor();
+    await page.locator("[data-vocab-tab=books]").click();
     await mode("精选词库").click();
     await ready("#vocab-book-load");
     await page.locator("#vocab-book-select").selectOption("KaoYan_3_T");
     assert.equal(await page.locator("#vocab-mirror").inputValue(), "https://mirror.example/books");
-    await mode("打开词书").click();
+    await page.locator("#vocab-book-load").click();
     await page.getByText("directory mirror", { exact: true }).waitFor();
     assert.deepEqual(mirrorRequests, ["/only.JSON", "/books/KaoYan_3_T.json"]);
     await page.evaluate(() => {
@@ -544,7 +559,7 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.reload();
     await page.getByText("上次使用的词书在本机尚未缓存，已打开生词本。").waitFor();
     assert.equal(fetched, 1);
-    await mode("生词本管理").click();
+    await page.locator("[data-vocab-tab=mine]").click();
     await mode("错词集中营").click();
     const errorBook = page.locator("#vocab-errorbook");
     const echo = errorBook.locator("li").filter({ has: page.getByText("echo", { exact: true }) });
@@ -560,6 +575,7 @@ async function run(browser, base, viewport, useMobile = false) {
       document.querySelector("#vocab-input").value === "");
     await page.keyboard.type("echo");
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("verba_folio_web_state_v1")).snapshot.vocab_study.cleared.echo.value);
+    await page.locator("[data-vocab-tab=mine]").click();
     await mode("错词集中营").click();
     await echo.getByText("已攻克", { exact: true }).waitFor();
     assert.deepEqual(errors, [], "browser reported console/page errors");
@@ -599,7 +615,7 @@ async function checkVersion28(browser, base, viewport, useMobile) {
       }));
     });
     await page.goto(base + "?page=vocab");
-    await page.getByRole("button", { name: "生词本管理", exact: true }).click();
+    await page.locator("[data-vocab-tab=mine]").click();
     await page.locator("#vocab-library-search").press("?");
     const shortcuts = page.locator("#shortcuts");
     assert.equal(await shortcuts.isVisible(), false);
@@ -608,7 +624,7 @@ async function checkVersion28(browser, base, viewport, useMobile) {
     assert.equal(await page.locator("#vocab-library-results li strong").textContent(), "echo");
     await page.getByRole("button", { name: "专练本卷生词" }).click();
     await page.getByText("本轮 0 / 1 · 0 次错按").waitFor();
-    await page.getByRole("button", { name: "默写模式", exact: true }).click();
+    await page.locator("#vocab-mode").selectOption("dictation");
     const field = page.locator("#vocab-input");
     const cloze = page.locator("#vocab-cloze");
     await cloze.waitFor();
@@ -659,7 +675,7 @@ async function checkVersion28(browser, base, viewport, useMobile) {
     await context.setOffline(true);
     await page.goto(base + "?page=vocab");
     await page.getByRole("heading", { name: "拾词温故" }).waitFor();
-    await page.getByRole("button", { name: "默写模式", exact: true }).click();
+    await page.locator("#vocab-mode").selectOption("dictation");
     await page.locator("#vocab-paper").selectOption("first");
     assert.equal(await cloze.isVisible(), false);
     console.log(viewport.width + "×" + viewport.height + ": cloze, paper practice, daily goal, shortcuts, listening and offline reload passed");
@@ -687,6 +703,7 @@ function listeningWav() {
 }
 
 async function checkListening(page) {
+  await openAudio(page);
   const wav = listeningWav();
   const player = page.locator(".listening-panel audio");
   await page.locator('.listening-panel input[type="file"]').setInputFiles({ name: "listening.wav", mimeType: "audio/wav", buffer: wav });
@@ -745,6 +762,7 @@ async function checkSprint(browser, base) {
     await page.locator("#weekly-export").click();
     assert.match(await readFile(await (await download).path(), "utf8"), /正确率 100%/);
     await page.goto(base + "?page=workbench");
+    await openAudio(page);
     const panel = page.locator(".listening-panel");
     await panel.locator('input[type="file"]').setInputFiles({ name: "test.wav", mimeType: "audio/wav", buffer: listeningWav() });
     await panel.locator('[data-marker="a"]').click();
@@ -886,6 +904,10 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     await button("暂停").click();
     assert.equal(await page.locator("#paper-question-2 .option-btn").last().isDisabled(), true);
     await button("继续").click();
+    await page.locator("#workbench-view-library").click();
+    await page.locator("#workbench-view-practice").click();
+    assert.equal(await page.locator("#mock-toggle").innerText(), "继续");
+    await button("继续").click();
     await page.locator("#paper-question-2 .option-btn").last().click();
     await button("交卷").click();
     const report = page.locator("#mock-report");
@@ -908,6 +930,7 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     assert.match(await readFile(await exportedMistakes.path(), "utf8"), /How was the hall/);
     await checkLayout(page, [".mistake-filters input", ".mistake-filters select"]);
 
+    await openMobileTools(page);
     const theme = page.locator(useMobile ? ".mobile-bar [data-theme-toggle]" : ".sidebar [data-theme-toggle]");
     await theme.click();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
@@ -942,11 +965,15 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     assert.ok((await stored()).snapshot.vocabulary.some((row) => row.term === "imported"));
     await page.goto(base + "?page=workbench");
     assert.equal(await page.locator("#paper-picker").inputValue(), "custom-listening-hall");
+    await page.locator(".wb-tools summary").click();
     await button("删除本卷").click();
     await page.locator("dialog.quick-dialog").getByRole("button", { name: "确认", exact: true }).click();
     await page.locator('#paper-picker option[value="custom-listening-hall"]').waitFor({ state: "detached" });
     assert.ok((await stored()).snapshot.vocabulary.some((row) => row.term === "echo"));
-    await checkLayout(page, ["#paper-picker", "#import-paper-btn", ".mobile-bar [data-theme-toggle]"]);
+    await page.locator(".wb-tools summary").click();
+    await checkLayout(page, ["#paper-picker", "#import-paper-btn"]);
+    await openMobileTools(page);
+    await checkLayout(page, [useMobile ? ".mobile-bar [data-theme-toggle]" : ".sidebar [data-theme-toggle]"]);
     console.log(viewport.width + "×" + viewport.height + ": selection capture, custom papers, mock review, mistake replay, theme and backups passed");
   } finally {
     await context.close();
@@ -997,6 +1024,7 @@ async function checkVersion30Part1(browser, base, viewport, useMobile) {
       const [file] = await Promise.all([page.waitForEvent("download"), button(name).click()]);
       return readFile(await file.path(), "utf8");
     };
+    await openMobileTools(page);
     if (useMobile) await page.locator(".mobile-bar [data-theme-toggle]").click();
     else await page.locator(".sidebar [data-theme-toggle]").click();
     if (await page.locator("html").getAttribute("data-theme") !== "dark") {
@@ -1138,12 +1166,14 @@ async function checkVersion30Sprint(browser, base, viewport, useMobile) {
       day.setDate(day.getDate() + 5);
       return VerbaVocabStudy.localDay(day);
     });
+    await page.locator("#sprint-countdown").click();
     await select("#sprint-target").selectOption("kaoyan2");
     assert.equal(await select("[data-date-label]").innerText(), "选择年 / 月 / 日");
     await select("#sprint-date").fill(exam);
     await select("#sprint-date").press("Tab");
     assert.match(await select("#sprint-countdown").textContent(), /还有 5 天/);
     await page.reload();
+    await page.locator("#sprint-countdown").click();
     assert.equal(await select("#sprint-target").inputValue(), "kaoyan2");
     assert.equal(await select("#sprint-date").inputValue(), exam);
     assert.match(await select("[data-date-label]").innerText(), /^\d{4} 年 \d{1,2} 月 \d{1,2} 日$/);
@@ -1170,6 +1200,7 @@ async function checkVersion30Sprint(browser, base, viewport, useMobile) {
     await run("林间微风");
     await page.waitForFunction(() => ambientStarts === 1);
     const ambientButton = select(useMobile ? ".mobile-bar [data-ambient]" : ".sidebar [data-ambient]");
+    await openMobileTools(page);
     await ambientButton.click();
     assert.equal(await select("#ambient-preset").inputValue(), "wind");
     await select("#ambient-volume").evaluate((node) => {
@@ -1181,6 +1212,7 @@ async function checkVersion30Sprint(browser, base, viewport, useMobile) {
     await select("#ambient-dialog").getByRole("button", { name: "关闭" }).click();
     await page.reload();
     assert.equal(await page.evaluate(() => ambientStarts), 0);
+    await openMobileTools(page);
     await ambientButton.click();
     assert.equal(await select("#ambient-preset").inputValue(), "wind");
     assert.equal(await select("#ambient-volume").inputValue(), "64");
@@ -1308,6 +1340,7 @@ async function checkVersion31(browser, base, viewport, useMobile) {
     await page.clock.install();
     await page.goto(base + "?page=today");
 
+    await openMobileTools(page);
     await on("data-ambient").click();
     await select("#ambient-preset").selectOption("rain");
     await select("#ambient-dialog").getByRole("button", { name: "关闭" }).click();
@@ -1338,7 +1371,7 @@ async function checkVersion31(browser, base, viewport, useMobile) {
     assert.match(await select("#today-focus").textContent(), /今日专注 5 分钟.*近 14 天 5 分钟.*近 30 天 5 分钟/);
 
     await nav("拾词温故");
-    await button("选义速刷").click();
+    await page.locator("#vocab-mode").selectOption("meaning");
     assert.equal(await select("[data-quick-grade]").count(), 4);
     await select("#quick-listen").check();
     assert.equal(await select(".quick-vocab .vocab-word").textContent(), "听发音，选择词义");
@@ -1351,7 +1384,7 @@ async function checkVersion31(browser, base, viewport, useMobile) {
     await incorrect.click();
     assert.match(await select(".quick-feedback").textContent(), /已记入错词/);
     assert.equal((await stored()).snapshot.vocabulary.find((row) => row.term === "lesson").wrong_count, 1);
-    await button("闪卡速刷").click();
+    await page.locator("#vocab-mode").selectOption("quick-flash");
     assert.equal(await select("[data-quick-grade]").count(), 0);
     if (useMobile) await select("#quick-flip").click();
     else await page.keyboard.press("Space");
@@ -1510,6 +1543,7 @@ async function checkVersion32(browser, base, site, viewport, useMobile) {
     for (const [attribute, dialog, first] of [["data-commands", "#commands", "#command-query"],
       ["data-focus", "#focus-dialog", "#focus-start"], ["data-ambient", "#ambient-dialog", "#ambient-preset"]]) {
       const trigger = find(`${useMobile ? ".mobile-bar" : "#sidebar"} [${attribute}]`);
+      if (attribute !== "data-commands") await openMobileTools(page);
       await trigger.click();
       assert.equal(await find(first).evaluate((el) => el === document.activeElement), true);
       await page.keyboard.press("Escape");
@@ -1543,7 +1577,7 @@ async function checkVersion32(browser, base, site, viewport, useMobile) {
     await badge.filter({ hasNotText: "离线模式" }).waitFor();
 
     await nav("拾词温故");
-    await find('[data-vocab-mode="quick-flash"]').click();
+    await find("#vocab-mode").selectOption("quick-flash");
     await find("#quick-flip").click();
     await find('[data-quick-grade="2"]').click();
     const primary = find("[data-vocab-report-primary]");
@@ -1600,6 +1634,7 @@ async function checkVersion33(browser, base, viewport, useMobile) {
     });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.goto(base + "?page=workbench");
+    await openAudio(page);
     await page.getByRole("button", { name: "逐句听写", exact: true }).click();
     await find("[data-rate]").selectOption("1.25");
     await find("[data-line-play]").click();
@@ -1739,6 +1774,7 @@ async function checkVersion34(browser, base, viewport, useMobile) {
     });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.goto(base + "?page=workbench");
+    await page.locator(".wb-tools summary").click();
     await find("#build-paper-btn").click();
     const builder = find(".paper-builder");
     assert.equal(await builder.locator("[data-save]").isDisabled(), true);
@@ -1973,10 +2009,32 @@ async function checkDirectAssets(browser, base) {
     await page.goto(base + "?page=today");
     await page.locator('.open-paper-btn[data-paper]:not([data-paper$="-sample"])').first().waitFor();
     assert.deepEqual(requestedPapers, [], "catalog must not request paper bodies");
+    const originalViewport = page.viewportSize();
+    for (const [width, height] of [[375, 812], [390, 844], [430, 932]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator(width === 390 ? '[data-mobile-page="workbench"]' : "#go-papers-all").click();
+      const first = page.locator("#workbench-library .paper-lib-card").first();
+      await first.waitFor();
+      assert.equal(await page.locator("#paper-picker, #import-paper-btn").count(), 0);
+      assert.equal(await page.locator("#wb-lib-year").isVisible(), false);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const card = await first.boundingBox();
+      const nav = await page.locator("#mobile-bottom-nav").boundingBox();
+      assert.ok(card.y >= 0 && card.y + card.height <= nav.y, `${width}px: first paper must fit above navigation`);
+      await page.locator("#wb-filters-toggle").click();
+      await page.locator('[data-lib-exam="cet6"]').click();
+      assert.equal(await page.locator('[data-lib-exam="cet6"]').getAttribute("aria-pressed"), "true");
+      await page.locator('[data-lib-exam="all"]').click();
+      await page.locator("#wb-filters-toggle").click();
+      await page.locator('[data-mobile-page="today"]').click();
+    }
+    await page.setViewportSize(originalViewport);
+    assert.deepEqual(requestedPapers, [], "opening or filtering the library must not download a paper");
     const screenshots = process.env.VERBA_SCREENSHOTS;
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });
-      await page.locator(".sprint-card").first().screenshot({ path: join(screenshots, "date-zh-light-390x844.png") });
+      await page.locator("#sprint-countdown").click();
+    await page.locator(".sprint-card").first().screenshot({ path: join(screenshots, "date-zh-light-390x844.png") });
       await page.emulateMedia({ colorScheme: "dark" });
       await page.locator("#sprint-date").fill("2026-12-19");
       assert.equal(await page.locator("[data-date-label]").innerText(), "2026 年 12 月 19 日");
@@ -2150,6 +2208,7 @@ async function checkSections(browser, base) {
       getSelection().addRange(range);
       return range.toString();
     });
+    await page.locator(".wb-tools summary").click();
     await page.locator("#grab-selection-btn").click();
     await page.locator('[data-mark-color="yellow"]').click();
     await tab("reading2").click();
@@ -2362,6 +2421,33 @@ async function checkPublicListeningSources(browser, base, site) {
   }
 }
 
+async function checkDraftResume(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    await page.addInitScript(() => localStorage.setItem("verba_folio_web_state_v1",
+      JSON.stringify({ onboardingVersion: 99, starterVocabLoaded: true })));
+    await page.goto(base + "?page=studio");
+    await page.locator(".ws-list button").nth(6).click();
+    const prompt = await page.locator(".ws-pre").innerText();
+    const editor = page.locator("#ws-editor");
+    await editor.fill("Keep my original draft.");
+    const backToToday = () => navigate(page, "今日日课", true);
+    await backToToday();
+    await page.locator("#resume-draft-btn").click();
+    assert.equal(await editor.inputValue(), "Keep my original draft.");
+    assert.equal(await page.locator(".ws-pre").innerText(), prompt);
+    await editor.fill("Continue my original draft.");
+    await backToToday();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("verba_folio_web_state_v1")).webRecords.compositions);
+    assert.equal(saved.length, 1, "resume must edit the original draft");
+    assert.equal(saved[0].draft, "Continue my original draft.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const site = server();
   let browser;
@@ -2382,6 +2468,7 @@ async function main() {
       await checkPublicListeningSources(browser, base, site);
       return;
     }
+    await checkDraftResume(browser, base);
     await checkSprint(browser, base);
     if (process.argv.includes("--sprint")) return;
     await run(browser, base, { width: 1366, height: 850 });

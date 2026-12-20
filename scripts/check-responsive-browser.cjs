@@ -26,7 +26,7 @@ const highlights = ["Public libraries", "digitizing cities", "civic workshops"].
 const coreViews = [
   { name: "today", route: "today", panel: ".today-focus-grid" },
   { name: "reading", route: "workbench", panel: "#passage-area", localScope: ".workbench-grid" },
-  { name: "spelling", route: "vocab", click: '[data-vocab-mode="spelling"]', panel: "#vocab-input", localScope: ".vocab-card" },
+  { name: "spelling", route: "vocab", mode: "spelling", panel: "#vocab-input", localScope: ".vocab-card" },
   { name: "listening", route: "workbench", click: "button:has-text('逐句听写')", panel: ".listening-dictation", localScope: ".listening-panel" },
   { name: "notebook", route: "mistakes", click: '[data-mistakes-tab="phrases"]', panel: ".phrasebook-card", localScope: "#phrase-results" },
   { name: "sync", route: "sync", panel: "#cloud-mode" },
@@ -344,6 +344,11 @@ async function main() {
           try {
             errors.length = 0;
             await page.goto(base + "?page=" + view.route);
+            if (view.mode) await page.locator("#vocab-mode").selectOption(view.mode);
+            if (view.name === "listening") {
+              const summary = page.locator("details#workbench-listening:not([open]) > summary");
+              if (await summary.isVisible()) await summary.click();
+            }
             if (view.click) await page.locator(view.click).first().click();
             const panel = page.locator(view.panel).first();
             await panel.waitFor();

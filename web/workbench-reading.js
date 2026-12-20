@@ -30,6 +30,7 @@
     let mockTimer = null;
     let workshopOpen = false;
     let libraryOpen = false;
+    let filtersOpen = false;
     let libQuery = "";
     let libExam = "all";
     let libYear = "";
@@ -226,21 +227,26 @@
             <div class="row space-between workbench-library-top">
               <input id="wb-lib-search" type="search" class="input-control wb-lib-search"
                 aria-label="搜索真题试卷" placeholder="搜索年份、套次或试卷标题…" value="${escapeHtml(libQuery)}" />
+              <button type="button" class="btn-quiet" id="wb-filters-toggle" aria-expanded="${filtersOpen}" aria-controls="wb-filters">筛选${[libYear, libExam !== "all", libSource !== "all"].filter(Boolean).length || ""} ${filtersOpen ? "▴" : "▾"}</button>
+            </div>
+            <div class="row wb-lib-pills" role="group" aria-label="按进度筛选">
+              ${statusPills.map(([id, label]) =>
+                `<button type="button" class="plugin-pill${libStatus === id ? " active" : ""}" data-lib-status="${id}" aria-pressed="${libStatus === id}">${label}</button>`).join("")}
+              <span class="muted wb-lib-summary" role="status">${filtered.length} / ${papers.length} 套 · 已完成 ${completedCount} 套</span>
+            </div>
+            <div id="wb-filters" ${filtersOpen ? "" : "hidden"}>
               <select id="wb-lib-year" class="select-control" aria-label="按年份筛选">
                 <option value="">全部年份</option>
                 ${years.map((y) => `<option value="${escapeHtml(y)}" ${libYear === y ? "selected" : ""}>${escapeHtml(y)} 年</option>`).join("")}
               </select>
-              <span class="muted wb-lib-summary">共 ${filtered.length} / ${papers.length} 套 · 已完成 ${completedCount} 套</span>
-            </div>
-            <div class="row wb-lib-pills" role="group" aria-label="按考试筛选">
-              ${examPills.map(([id, label]) =>
-                `<button type="button" class="plugin-pill${libExam === id ? " active" : ""}" data-lib-exam="${id}" aria-pressed="${libExam === id}">${label}</button>`).join("")}
-              <span class="wb-pill-sep" aria-hidden="true"></span>
-              ${statusPills.map(([id, label]) =>
-                `<button type="button" class="plugin-pill${libStatus === id ? " active" : ""}" data-lib-status="${id}" aria-pressed="${libStatus === id}">${label}</button>`).join("")}
-              <span class="wb-pill-sep" aria-hidden="true"></span>
-              ${sourcePills.map(([id, label]) =>
-                `<button type="button" class="plugin-pill${libSource === id ? " active" : ""}" data-lib-source="${id}" aria-pressed="${libSource === id}">${label}</button>`).join("")}
+              <div class="row wb-lib-pills" role="group" aria-label="按考试筛选">
+                ${examPills.map(([id, label]) =>
+                  `<button type="button" class="plugin-pill${libExam === id ? " active" : ""}" data-lib-exam="${id}" aria-pressed="${libExam === id}">${label}</button>`).join("")}
+              </div>
+              <div class="row wb-lib-pills" role="group" aria-label="按来源筛选">
+                ${sourcePills.map(([id, label]) =>
+                  `<button type="button" class="plugin-pill${libSource === id ? " active" : ""}" data-lib-source="${id}" aria-pressed="${libSource === id}">${label}</button>`).join("")}
+              </div>
             </div>
           </div>
           ${filtered.length ? `<div class="paper-library-grid">
@@ -274,15 +280,57 @@
         </section>`;
     }
 
+    function renderLibrary(root, papers) {
+      delete document.body.dataset.mobileFocus;
+      pauseMock();
+      collectorSpeech.stop();
+      listeningPanel?.pause();
+      root.innerHTML = `<header class="page-header library-header">
+        <h1 class="page-title">真题文库</h1>
+        <button id="workbench-view-practice" type="button" class="btn-secondary">当前作答 →</button>
+      </header>${libraryMarkup(papers, state.activePaperKey)}`;
+      root.querySelector("#workbench-view-practice").onclick = () => {
+        libraryOpen = false;
+        renderPage();
+        window.scrollTo(0, 0);
+      };
+      const toggle = root.querySelector("#wb-filters-toggle");
+      toggle.onclick = () => {
+        filtersOpen = !filtersOpen;
+        renderPage();
+        root.querySelector("#wb-filters-toggle").focus({ preventScroll: true });
+      };
+      const libSearch = root.querySelector("#wb-lib-search");
+      if (libSearch) libSearch.oninput = () => {
+        libQuery = libSearch.value;
+        const pos = libSearch.selectionStart;
+        renderPage();
+        const next = root.querySelector("#wb-lib-search");
+        if (next) { next.focus({ preventScroll: true }); try { next.setSelectionRange(pos, pos); } catch {} }
+      };
+      const libYearSelect = root.querySelector("#wb-lib-year");
+      if (libYearSelect) libYearSelect.onchange = () => { libYear = libYearSelect.value; renderPage(); };
+      for (const btn of root.querySelectorAll("[data-lib-exam]")) btn.onclick = () => { libExam = btn.dataset.libExam; renderPage(); };
+      for (const btn of root.querySelectorAll("[data-lib-status]")) btn.onclick = () => { libStatus = btn.dataset.libStatus; renderPage(); };
+      for (const btn of root.querySelectorAll("[data-lib-source]")) btn.onclick = () => { libSource = btn.dataset.libSource; renderPage(); };
+      for (const btn of root.querySelectorAll("[data-lib-open]")) btn.onclick = () => {
+        libraryOpen = false;
+        openPaperCommand(paperByKey(btn.dataset.libOpen));
+        window.scrollTo(0, 0);
+      };
+      for (const btn of root.querySelectorAll("[data-lib-exam-start]")) btn.onclick = () => {
+        fullExam(paperByKey(btn.dataset.libExamStart));
+      };
+    }
+
     function renderWorkbench(root) {
       disposeCollector?.();
+      disposeCollector = null;
       const papers = allPapers();
+      if (libraryOpen) return renderLibrary(root, papers);
       const paper = paperByKey(state.activePaperKey);
       if (mock && mock.key !== paper.paper_key) { pauseMock(); mock = null; }
-      if (typeof document !== "undefined" && document.body) {
-        if (libraryOpen) delete document.body.dataset.mobileFocus;
-        else document.body.dataset.mobileFocus = "true";
-      }
+      document.body.dataset.mobileFocus = "true";
       const noteObj = state.webRecords.notes.find((n) => n.uid === paper.paper_key);
       const latestAnswers = new Map((mock ? mock.report?.details || [] : state.webRecords.attempts)
         .map((row) => [mock ? row.row.uid : row.uid, row]));
@@ -424,19 +472,14 @@
         <div class="page-header workbench-header">
           <div>
             <h1 class="page-title">研习案台</h1>
-            <p class="page-sub">${escapeHtml(paper.title)} · ${reading ?
-              `${paper.words} 词 · 约 ${paper.minutes} 分钟${paper.category ? " · " + escapeHtml(paper.category) : ""} · 仅存本机` :
-              `${totalObjective ? `已答 ${answeredCount} / ${totalObjective} 题 · ` : ""}选中文本可直收词本，做题记录可云端同步。`}</p>
+            <p class="page-sub">${reading ? `${paper.words} 词 · 约 ${paper.minutes} 分钟 · 仅存本机` :
+              totalObjective ? `已答 ${answeredCount} / ${totalObjective} 题` : escapeHtml(paper.title)}</p>
           </div>
           <div class="row workbench-header-actions">
-            <div class="workbench-mode-switch" role="group" aria-label="案台视图">
-              <button id="workbench-view-practice" type="button" class="wb-seg-btn${!libraryOpen ? " active" : ""}" aria-pressed="${!libraryOpen}">当前作答</button>
-              <button id="workbench-view-library" type="button" class="wb-seg-btn${libraryOpen ? " active" : ""}" aria-pressed="${libraryOpen}">真题文库 <span class="wb-seg-count">${papers.length}</span></button>
-            </div>
+            <button id="workbench-view-library" type="button" class="btn-quiet">真题文库</button>
             ${reading ? '<button id="export-reader-btn" class="btn-secondary">导出短文 JSON</button>' :
               `<button id="full-exam" class="btn-primary">${rootExamLabel()}</button>`}
             <button class="btn-secondary" type="button" data-zen-toggle>沉浸书斋</button>
-            <button id="ask-paper-ai" class="btn-secondary">按本卷问 AI</button>
           </div>
         </div>
         <div class="workbench-subbar row space-between">
@@ -452,17 +495,20 @@
             ${experience.readingPicker(readingScale(), "workbench-reading-scale")}
             ${!segmented && paper.tasks?.length ? `<button id="workshop-toggle" class="btn-secondary" aria-pressed="${workshopOpen || !paper.questions.length}">写作 / 翻译</button>` : ""}
           </div>
-          <div class="row workbench-subbar-tools">
+          <details class="wb-tools">
+            <summary>更多工具</summary>
+            <div class="row workbench-subbar-tools">
+            <button id="ask-paper-ai" class="btn-quiet">按本卷问 AI</button>
             <button id="grab-selection-btn" class="btn-quiet">划词入本</button>
             <button id="import-reader-btn" class="btn-quiet">快速导入英文短文</button>
             <button id="import-paper-btn" class="btn-quiet">导入试卷 JSON</button>
             <button id="build-paper-btn" class="btn-quiet">制作试卷</button>
             <input id="import-paper-input" type="file" accept=".json,application/json" hidden />
             ${paper.custom ? '<button id="delete-paper-btn" class="btn-quiet">删除本卷</button>' : ""}
-          </div>
+            </div>
+          </details>
         </div>
 
-        ${libraryOpen ? libraryMarkup(papers, paper.paper_key) : `
         ${!segmented ? `<div id="workshop" ${paper.tasks?.length && showingWorkshop ? "" : "hidden"}></div>` : ""}
         <div id="objective-workbench" ${!segmented && showingWorkshop ? "hidden" : ""}>
         ${segmented ? `<div class="paper-section-nav">
@@ -504,7 +550,7 @@
             <button type="button" class="btn-secondary" data-highlight-note>附带札记</button>
           </div>
         </form>
-        ${segmented ? shown.map(sectionMarkup).join("") : `<div id="workbench-listening" hidden></div>
+        ${segmented ? shown.map(sectionMarkup).join("") : `<details id="workbench-listening" class="optional-listening" hidden><summary>听力精听与听写</summary></details>
         <div class="workbench-grid${reading ? " workbench-one-column reader-study" : ""}">
           <div class="card workbench-passage-card" data-passage-scroll="legacy">
             <h2 class="card-title">原文精读</h2>
@@ -550,14 +596,14 @@
               </form>
             </dialog>
         </div>
-        </div>`}
+        </div>
       `;
 
-      const viewPractice = root.querySelector("#workbench-view-practice");
-      const viewLibrary = root.querySelector("#workbench-view-library");
-      if (viewPractice) viewPractice.onclick = () => { if (libraryOpen) { libraryOpen = false; renderPage(); } };
-      if (viewLibrary) viewLibrary.onclick = () => { if (!libraryOpen) { libraryOpen = true; listeningPanel?.pause(); renderPage(); } };
-
+      root.querySelector("#workbench-view-library").onclick = () => {
+        libraryOpen = true;
+        renderPage();
+        window.scrollTo(0, 0);
+      };
       const input = document.getElementById("import-paper-input");
       document.getElementById("import-paper-btn").onclick = () => input.click();
       const saveCustomPaper = (imported) => {
@@ -609,30 +655,6 @@
       document.getElementById("ask-paper-ai").onclick = () => {
         openAssistant("sentence", paper.paper_key, `请针对试卷《${paper.title}》精讲原文主旨与长难句脉络：\n\n${paper.passage}`);
       };
-
-      if (libraryOpen) {
-        const libSearch = root.querySelector("#wb-lib-search");
-        if (libSearch) libSearch.oninput = () => {
-          libQuery = libSearch.value;
-          const pos = libSearch.selectionStart;
-          renderPage();
-          const next = root.querySelector("#wb-lib-search");
-          if (next) { next.focus({ preventScroll: true }); try { next.setSelectionRange(pos, pos); } catch {} }
-        };
-        const libYearSelect = root.querySelector("#wb-lib-year");
-        if (libYearSelect) libYearSelect.onchange = () => { libYear = libYearSelect.value; renderPage(); };
-        for (const btn of root.querySelectorAll("[data-lib-exam]")) btn.onclick = () => { libExam = btn.dataset.libExam; renderPage(); };
-        for (const btn of root.querySelectorAll("[data-lib-status]")) btn.onclick = () => { libStatus = btn.dataset.libStatus; renderPage(); };
-        for (const btn of root.querySelectorAll("[data-lib-source]")) btn.onclick = () => { libSource = btn.dataset.libSource; renderPage(); };
-        for (const btn of root.querySelectorAll("[data-lib-open]")) btn.onclick = () => {
-          libraryOpen = false;
-          openPaperCommand(paperByKey(btn.dataset.libOpen));
-        };
-        for (const btn of root.querySelectorAll("[data-lib-exam-start]")) btn.onclick = () => {
-          fullExam(paperByKey(btn.dataset.libExamStart));
-        };
-        return;
-      }
 
       for (const btn of root.querySelectorAll("[data-sheet-jump]")) btn.onclick = () => {
         const popover = btn.closest("details");
@@ -686,6 +708,14 @@
       if (listeningPanel && shelf) {
         shelf.hidden = false;
         shelf.appendChild(listeningPanel.panel);
+        if (shelf.matches("details")) {
+          shelf.open = listeningPanel.expanded ?? Boolean(paper.listening_file || paper.audio_url);
+          const player = listeningPanel;
+          shelf.ontoggle = () => {
+            player.expanded = shelf.open;
+            if (!shelf.open) player.pause();
+          };
+        }
       } else listeningPanel?.pause();
 
       disposeCollector = window.VerbaWordCollector.bind(root, paper, {
@@ -841,6 +871,7 @@
         listeningPanel?.dispose();
         disposeCollector = listeningPanel = null;
       },
+      isLibraryOpen: () => libraryOpen,
       openLibrary() { libraryOpen = true; },
       showObjectives() { workshopOpen = false; expandedPaper = ""; libraryOpen = false; },
       navigateQuestion,

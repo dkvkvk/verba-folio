@@ -66,10 +66,10 @@
         <button class="nav-item" data-page="mistakes"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10M9 12h10M9 19h10"/><circle cx="4.5" cy="5" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="19" r="1.2"/></svg><span>错题拾遗</span></button>
         <button class="nav-item" data-page="analytics"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-4M12 16V7M17 16v-6"/></svg><span>学情析微</span></button>
 
-        <div id="nav-plugins" class="nav-plugins-group" hidden>
-          <div class="nav-section">扩展插件</div>
+        <details id="nav-plugins" class="nav-plugins-group" hidden>
+          <summary class="nav-section">扩展插件</summary>
           <div id="nav-plugins-items" class="nav-plugins-items"></div>
-        </div>
+        </details>
 
         <div class="nav-divider" aria-hidden="true"></div>
         <div class="nav-section">器用</div>
@@ -108,9 +108,14 @@
         <span class="mobile-brand">素笺研习<span class="mobile-brand-en"> · Verba Folio</span></span>
         <button id="quick-sync-btn" class="btn-quiet" data-quick-sync type="button">云端互通</button>
         <button class="btn-quiet mobile-tool" data-commands type="button" aria-label="打开命令面板" aria-haspopup="dialog">⌕</button>
-        <button class="btn-quiet mobile-tool" data-ambient type="button" aria-label="专注白噪音" aria-haspopup="dialog">♫</button>
-        <button class="btn-quiet mobile-tool" data-focus type="button" aria-label="番茄专注钟" aria-haspopup="dialog">◷</button>
-        <button class="btn-quiet" data-theme-toggle type="button">跟随系统</button>
+        <details class="mobile-tools">
+          <summary aria-label="更多工具">•••</summary>
+          <div class="mobile-tools-menu">
+            <button class="btn-quiet mobile-tool" data-ambient type="button" aria-label="专注白噪音" aria-haspopup="dialog">专注音</button>
+            <button class="btn-quiet mobile-tool" data-focus type="button" aria-label="番茄专注钟" aria-haspopup="dialog">番茄钟</button>
+            <button class="btn-quiet" data-theme-toggle type="button">跟随系统</button>
+          </div>
+        </details>
       </header>
       <div class="mobile-sync-state sync-badge" role="status" id="mobile-sync-badge" hidden></div>
       <div id="zen-toolbar" class="row zen-toolbar" hidden>

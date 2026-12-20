@@ -18,7 +18,10 @@
 
       libraryMarkup() {
         return `<section class="card vocab-library" aria-labelledby="vocab-library-title">
-          <h2 class="card-title" id="vocab-library-title">生词本管理</h2>
+          <div class="row space-between">
+            <h2 class="card-title" id="vocab-library-title">生词本管理</h2>
+            <button class="btn-secondary" type="button" id="vocab-errorbook-open">错词集中营</button>
+          </div>
           <div class="row vocab-library-tools">
             <input id="vocab-library-search" type="search" class="input-control" aria-label="搜索生词本" placeholder="搜索英文或中文释义" />
             <select id="vocab-library-tag" class="select-control" aria-label="按标签筛选"></select>

@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QColor, QDesktopServices, QKeySequence, QPixma
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QInputDialog, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QRadioButton, QScrollArea, QSlider, QSplitter,
-    QStackedWidget, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+    QSizePolicy, QStackedWidget, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from prompts import build_question_prompt
 from runtime import ASSETS, EXAMS, exam_of, paper_title, read_json, section_title, write_json
@@ -787,8 +787,8 @@ class Practice(QDialog):
         self.redo_mastery = button("标记为已掌握", self.mark_redone, "AccentSoft")
         self.custom_audio = button("打开试卷音频", self.open_custom_audio, "Quiet")
         self.ask = button("问 AI", self.ask_assistant, "AccentSoft")
-        self.ask_sentence = button("拆长难句", lambda: self.ask_assistant_mode("sentence"), "Quiet")
-        self.ask_more = button("更多 AI ▾", style="MiniAction")
+        # Sentence analysis already lives in the contextual AI menu.
+        self.ask_more = button("更多 AI", style="MiniAction")
         self.ask_more.setAccessibleName("更多 AI 功能")
         self.ask_more.setToolTip("针对当前题目或选中文本选择专项 AI 功能")
         self.ask_menu = rounded_menu(self.ask_more)
@@ -830,8 +830,10 @@ class Practice(QDialog):
         self.choice_layout = choice_layout
         choice_scroll.setWidget(choice_content)
         answer_body.addWidget(choice_scroll, 1)
-        answer_body.addLayout(toolbar(self.detail_button, self.redo_mastery, self.custom_audio, self.ask, self.ask_sentence, self.ask_more,
-                                      None, button("清除答案", self.clear_answer, "Quiet")))
+        # Fit the text at the current font and scale, also after a splitter drag.
+        for action in (self.detail_button, self.ask, self.ask_more):
+            action.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        answer_body.addLayout(toolbar(self.detail_button, None, self.ask, self.ask_more))
         columns.addWidget(answer)
         self.study_panel, study_outer = box("Panel", 12, 8)
         self.study_panel.setMinimumWidth(220)
@@ -883,7 +885,9 @@ class Practice(QDialog):
         columns.splitterMoved.connect(self._remember_splitter)
 
         self.status = label("进度每 5 秒自动保存 · Ctrl+S 保存 · Alt+←/→ 切题", "Muted")
-        shell.addLayout(toolbar(self.prev, self.next, None, self.save_button, self.submit_button))
+        self.clear_button = button("清除答案", self.clear_answer, "Quiet")
+        shell.addLayout(toolbar(self.prev, self.next, self.clear_button, None, self.custom_audio,
+                                self.redo_mastery, self.save_button, self.submit_button))
         shell.addWidget(self.status)
         for key, handler in (("Ctrl+S", self.manual_save), ("Alt+Left", lambda: self.step(-1)), ("Alt+Right", lambda: self.step(1))):
             shortcut = QShortcut(QKeySequence(key), self)
@@ -1318,8 +1322,7 @@ class Practice(QDialog):
             self.ask.setToolTip("")
             self.ask.setEnabled(not testing and (not subjective or bool(text.strip())))
             self.ask_more.show()
-        self.ask_sentence.setVisible(not subjective and (q["section"] != "listening" or bool(transcript)))
-        self.ask_sentence.setEnabled(not testing)
+        self.clear_button.setVisible(not self.reviewing)
         self.ask_more.setEnabled(not testing)
         self.pdf_button.setEnabled(not testing)
         self.star.setEnabled(True)

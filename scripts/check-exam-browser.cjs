@@ -162,6 +162,7 @@ function silentWav() {
     await page.emulateMedia({media:"screen"});
     await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
     await click(".nav-item[data-page=vocab]");
+    await click("[data-vocab-tab=books]");
     await click("#exam-frequency");
     await page.waitForSelector(".exam-dialog [data-entries] article");
     await click(".exam-dialog [data-add]");

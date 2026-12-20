@@ -215,7 +215,16 @@ class TodayPage(QWidget):
         self.plan_note.setWordWrap(False)
         self.primary = button("开始复习", self.start_priority, "Secondary")
         self.primary.setMinimumWidth(112)
-        task_body.addLayout(toolbar(self.budget, self.plan_note, None, self.primary))
+        self.single_toggle = button("单项复习 ▸", style="Quiet")
+        self.single_toggle.setCheckable(True)
+        self.single_panel, single_body = box("Flat", 0, 6)
+        single_body.addLayout(toolbar(self.budget, None, self.primary))
+        self.single_panel.hide()
+        self.single_toggle.toggled.connect(self.single_panel.setVisible)
+        self.single_toggle.toggled.connect(lambda opened: self.single_toggle.setText(
+            "收起单项复习 ▾" if opened else "单项复习 ▸"))
+        task_body.addLayout(toolbar(self.single_toggle, self.plan_note, None))
+        task_body.addWidget(self.single_panel)
         left_col.addWidget(tasks)
         left_col.addStretch(1)
 

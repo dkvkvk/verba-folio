@@ -6,7 +6,7 @@ const fixture = require("./fixtures/v42-archive.json");
 const key = "verba_folio_web_state_v1";
 const sample = fixture.web_records.attempts[0].paper_key;
 const routes = {
-  today:"[data-round-minutes]", vocab:"#exam-frequency", workbench:"#passage-area", studio:"#ws-random",
+  today:"[data-round-minutes]", vocab:"#vocab-mode", workbench:"#passage-area", studio:"#ws-random",
   mistakes:"#mistake-results .mistake-tags", analytics:"[data-print]", assistant:"#ai-prompt-input",
   sync:"#archive-overview", settings:"#set-preset",
 };
@@ -177,7 +177,8 @@ async function narrow(browser, base, width, height, preset, mode) {
       assert.equal(await page.getAttribute("html","data-preset"),preset);
       await audit(page,name,route === "studio" ? ".ws-bar, .ws-list" : "");
       if (route === "vocab") {
-        await page.locator(selector).click();
+        await page.locator("[data-vocab-tab=books]").click();
+        await page.locator("#exam-frequency").click();
         await page.locator("[data-entries] article").first().waitFor();
         await audit(page,name+" frequency",".exam-dialog, [data-entries] article");
         await page.locator(".exam-dialog [data-close]").click();
@@ -189,6 +190,7 @@ async function narrow(browser, base, width, height, preset, mode) {
         await page.locator(".exam-dialog [data-close]").click();
       }
       if (route === "workbench") {
+        await page.locator(".wb-tools summary").click();
         await page.locator("#import-reader-btn").click();
         await page.locator(".reader-form [name=title]").fill("A word in context");
         await page.locator(".reader-form [name=passage]").fill("Although we address a problem, we account for costs. An example follows.");

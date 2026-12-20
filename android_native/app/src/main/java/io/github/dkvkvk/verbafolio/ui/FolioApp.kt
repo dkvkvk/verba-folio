@@ -318,15 +318,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                     Text(if (lastPaper.isEmpty()) "打开试卷" else "继续")
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                TextButton(onClick = { model.startWords() }) { Text("继续背词 · $book") }
-                TextButton(onClick = { model.pluginCenterOpen.value = true }) { Text("插件中心") }
-            }
+            TextButton(onClick = { model.startWords() }) { Text("继续背词 · $book") }
         }
     }
 
@@ -412,7 +404,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                     TextButton({ model.pluginCenterOpen.value = true }) { Text("管理全部") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    enabledPlugins.forEach { st ->
+                    enabledPlugins.take(2).forEach { st ->
                         FilledTonalButton(onClick = { model.openPluginId.value = st.entry.id }) {
                             Text(st.entry.tabTitle)
                         }

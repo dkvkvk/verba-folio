@@ -123,11 +123,13 @@ internal fun ReviewPage(model: FolioModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { model.startWords(DUE) },
+                                    enabled = due > 0,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp),
                                 ) { Text("到期复习 · $due") }
                                 OutlinedButton(
                                     onClick = { model.startWords(WRONG) },
+                                    enabled = wrongWords > 0,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp),
                                 ) { Text("错词重练 · $wrongWords") }
@@ -137,7 +139,7 @@ internal fun ReviewPage(model: FolioModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("按错因与题型定向刷错题", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("按错因与题型重练", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 FilterChip(
                                     selected = showDrillSetup,
                                     onClick = { showDrillSetup = !showDrillSetup },

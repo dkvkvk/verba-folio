@@ -104,6 +104,12 @@ def verify_passages(window, app, report):
     dialog = Practice(window, sid)
     dialog.show()
     app.processEvents()
+    dialog.resize(992, 672)
+    app.processEvents()
+    for control in (dialog.detail_button, dialog.ask, dialog.ask_more, dialog.clear_button):
+        assert control.isVisible() and control.width() >= control.sizeHint().width(), (control.text(), control.width())
+    dialog._populate_ai_menu()
+    assert any("长难句" in action.text() for action in dialog.ask_menu.actions())
     dialog.selected = next(i for i, q in enumerate(dialog.questions) if q["has_answer"] and len(q["options"]) == 4)
     dialog.refresh_nav()
     uid = dialog.current["uid"]
@@ -159,6 +165,9 @@ def verify_study_plans(window, app, report, paper, questions):
     assert window.today.pending_audio["id"] == sid
     assert all(control.isEnabled() for control in window.today.actions)
     assert window.grab().save(str(report / "today-review.png"))
+    assert window.today.single_panel.isHidden()
+    window.today.single_toggle.click()
+    assert not window.today.single_panel.isHidden()
     window.today.primary.click()
     assert window.current == "words" and window.words.total == 10
     window.words.show_meaning()

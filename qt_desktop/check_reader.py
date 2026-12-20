@@ -228,7 +228,7 @@ class ReaderTests(unittest.TestCase):
         desk.close()
         win.go("words")
         with patch.object(win.words, "maybe_speak"):
-            for action, mode in zip(win.words.block_deck.menu().actions(), ("quick-flash", "meaning")):
+            for action, mode in zip(win.words.block_menu.actions(), ("quick-flash", "meaning")):
                 action.trigger()
                 self.assertEqual(win.words.practice_mode, mode)
                 self.assertTrue(win.words.quick_rows)

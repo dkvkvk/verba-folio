@@ -8,12 +8,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dkvkvk.verbafolio.data.BANK
 import io.github.dkvkvk.verbafolio.domain.*
 import kotlinx.serialization.json.JsonObject
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun Catalog(model: FolioModel) {
     var reading by rememberSaveable { mutableStateOf(false) }
@@ -42,11 +44,16 @@ internal fun Catalog(model: FolioModel) {
     val failed by model.failedPaper.collectAsStateWithLifecycle()
     val previous by model.lastPaper.collectAsStateWithLifecycle()
     var filter by rememberSaveable(exam) { mutableStateOf("全部") }
+    var year by rememberSaveable(exam) { mutableStateOf("") }
+    var filtering by rememberSaveable(exam) { mutableStateOf(false) }
+    var toolsOpen by remember { mutableStateOf(false) }
+    val years = remember(papers) { papers.map { it.title.take(4) }.distinct() }
     val attempted = remember(archive) {
         val records = archive.obj("web_records")
         (records.rows("attempts") + records.rows("compositions")).mapTo(mutableSetOf()) { it.str("paper_key") }
     }
     val groups = papers.filter { row ->
+        if (year.isNotEmpty() && row.title.take(4) != year) return@filter false
         val state = progress[row.key]
         when (filter) {
             "已离线" -> row.key in available
@@ -56,7 +63,42 @@ internal fun Catalog(model: FolioModel) {
             else -> true
         }
     }.groupBy { it.title.take(4) }
-    var year by rememberSaveable(exam, filter) { mutableStateOf("") }
+    if (filtering) {
+        var selected by rememberSaveable { mutableStateOf(filter) }
+        var selectedYear by rememberSaveable { mutableStateOf(year) }
+        ModalBottomSheet(
+            onDismissRequest = { filtering = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("筛选试卷", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton({ selected = "全部"; selectedYear = "" }) { Text("重置") }
+                }
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    item {
+                        Text("学习状态", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (value in listOf("全部", "进行中", "未开始", "已完成", "已离线")) {
+                                FilterChip(selected == value, { selected = value }, { Text(value) })
+                            }
+                        }
+                        Text("年份", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (value in listOf("") + years) {
+                                FilterChip(selectedYear == value, { selectedYear = value }, { Text(value.ifEmpty { "各年份" }) })
+                            }
+                        }
+                    }
+                }
+                Button({
+                    year = selectedYear
+                    filter = selected
+                    filtering = false
+                }, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("应用筛选") }
+            }
+        }
+    }
     val job = jobs[BANK]
     val latest = papers.find { it.key == previous }
     BackHandler(opening != null || failed != null) { model.closePaper() }
@@ -64,24 +106,27 @@ internal fun Catalog(model: FolioModel) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
             Text("真题文库", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             if ("writing" !in hiddenModules) TextButton({ studio = true }) { Text("写译专项") }
-            TextButton({ model.offline.value = true }) {
-                Text(if (job?.active == true) job.message else "离线管理")
-            }
-        }
-        if ("personal_reading" !in hiddenModules) TextButton({ reading = true }) { Text("快速导入英文短文") }
-        ExamPicker(exam, model::selectExam)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("全部", "进行中", "未开始", "已完成", "已离线")) { value ->
-                FilterChip(filter == value, { filter = value }, { Text(value) })
-            }
-        }
-        if (groups.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(listOf("") + groups.keys) { value ->
-                TextButton({ year = value }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text(value.ifEmpty { "各年份" }, color = if (value == year) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        style = if (value == year) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
+            Box {
+                TextButton({ toolsOpen = true }, Modifier.testTag("catalog-tools")) { Text("更多") }
+                DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                    DropdownMenuItem(text = { Text("离线管理") }, onClick = {
+                        toolsOpen = false
+                        model.offline.value = true
+                    })
+                    if ("personal_reading" !in hiddenModules) DropdownMenuItem(
+                        text = { Text("快速导入英文短文") },
+                        onClick = { toolsOpen = false; reading = true },
+                    )
                 }
             }
+        }
+        if (job?.active == true) TextButton({ model.offline.value = true }) { Text(job.message) }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            ExamPicker(exam, model::selectExam)
+            val caption = listOf(year, filter.takeUnless { it == "全部" }.orEmpty())
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            FilterChip(caption.isNotEmpty(), { filtering = true }, { Text(caption.ifEmpty { "筛选" }) },
+                modifier = Modifier.testTag("catalog-filter"))
         }
         if (opening != null) LinearProgressIndicator(Modifier.fillMaxWidth())
         failed?.let { header ->
@@ -102,7 +147,7 @@ internal fun Catalog(model: FolioModel) {
                 if (groups.isEmpty()) item {
                     Text(if (papers.isEmpty()) "正在整理目录…" else "当前筛选下暂无试卷。")
                 }
-                groups.filterKeys { year == it || year !in groups }.forEach { (label, rows) ->
+                groups.forEach { (label, rows) ->
                     item { Text(label + " 年", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
                     items(rows, key = PaperHeader::key) { header ->
                         val state = progress[header.key]

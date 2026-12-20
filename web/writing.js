@@ -191,7 +191,26 @@
         box.scrollIntoView();
       }
     }
-    if (initialTask && initialTask.prompt) {
+    if (initialTask?.resume) {
+      // Resume by the original composite key, including personal and sample papers.
+      const row = get(initialTask.resume);
+      if (!row) {
+        catalog();
+        showToast("这份草稿已变更，请重新选择。");
+        return;
+      }
+      const paper = [...(state.customPapers || []), ...(root.VERBA_SAMPLE_PAPERS || [])]
+        .find(p => p.paper_key === row.paper_key);
+      const task = tasks.find(t => t.paper_key === row.paper_key && t.uid === row.uid)
+        || paper?.tasks?.find(t => t.uid === row.uid);
+      edit({
+        ...task, uid: row.uid, paper_key: row.paper_key, type: row.type || task?.type,
+        exam: row.exam || task?.exam || paper?.exam || state.exam,
+        title: task?.title || paper?.title || (row.customPrompt ? "自拟题目" : "写译草稿"),
+        prompt: task?.prompt || row.customPrompt || "本机暂无原题，可继续编辑已保存的草稿。",
+        images: task?.images || [], customPrompt: row.customPrompt,
+      });
+    } else if (initialTask && initialTask.prompt) {
       edit({
         title: initialTask.title || "插件导入练习",
         paper_key: "custom",

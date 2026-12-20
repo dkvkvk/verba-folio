@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QTimer, Qt, QtMsgType, qInstallMessageHandler
-from PySide6.QtWidgets import QCheckBox, QDialog, QPushButton
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QPushButton
 
 from archive_health import confirm_import, overview, preview_import
 from cloud_sync import (build_sync_payload, encrypt_payload, loaded_web_records, merge_web_records,
@@ -216,6 +216,41 @@ class RoundTests(unittest.TestCase):
                 needed = control.fontMetrics().horizontalAdvance(text)
                 self.assertGreaterEqual(control.width(), needed + 8, (view.windowTitle(), text, control.sizeHint()))
         self.assertFalse(view.grab().isNull())
+
+    def test_word_controls_fit_and_management_is_separate(self):
+        window = self.window
+        window.go("words")
+        page = window.words
+        self.assertFalse(page.transfer.isVisible())
+        self.assertTrue(page.book_tools.isVisible())
+        for mode in ("flash", "dictation", "spelling"):
+            page.study_mode.setCurrentIndex(page.study_mode.findData(mode))
+            self.check_controls(window)
+            self.assertEqual(window.viewport.horizontalScrollBar().maximum(), 0, mode)
+
+        def save_settings(dialog):
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            dialog.show()
+            self.check_controls(dialog)
+            accent = next(c for c in dialog.findChildren(QComboBox) if c.accessibleName() == "发音口音")
+            accent.setCurrentIndex(accent.findData("uk"))
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(QDialog, "exec", save_settings):
+            page.edit_settings()
+        self.assertEqual(page.study.setting("accent"), "uk")
+        page.book_toggle.click()
+        self.assertTrue(page.transfer.isVisible())
+        page.set_zen(True)
+        self.assertTrue(page.book_toggle.isVisible())
+        page.book_toggle.click()
+        self.assertFalse(page.transfer.isVisible())
+        self.assertFalse(page.practice_controls.isVisible())
+        self.assertFalse(page.book_tools.isVisible())
+        self.assertFalse(page.book_toggle.isVisible())
+        page.set_zen(False)
+        self.assertTrue(page.practice_controls.isVisible())
 
     def test_narrow_dialogs_and_timer_lifetimes(self):
         window = self.window
