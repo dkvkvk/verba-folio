@@ -1971,8 +1971,7 @@ async function checkDirectAssets(browser, base) {
   });
   try {
     await page.goto(base + "?page=today");
-    const open = page.locator(`[data-paper="${reading.paper_key}"]`);
-    await open.waitFor();
+    await page.locator('.open-paper-btn[data-paper]:not([data-paper$="-sample"])').first().waitFor();
     assert.deepEqual(requestedPapers, [], "catalog must not request paper bodies");
     const screenshots = process.env.VERBA_SCREENSHOTS;
     if (screenshots) {
@@ -1984,7 +1983,14 @@ async function checkDirectAssets(browser, base) {
       await page.locator(".sprint-card").first().screenshot({ path: join(screenshots, "date-zh-dark-390x844.png") });
       await page.emulateMedia({ colorScheme: "light" });
     }
-    await open.click();
+    const open = page.locator(`[data-paper="${reading.paper_key}"]`);
+    if (await open.count()) {
+      await open.first().click();
+    } else {
+      await page.locator(".mobile-bar [data-commands]").click();
+      await page.locator("#command-query").fill(reading.paper_key);
+      await page.locator('#command-results [role="option"]').first().click();
+    }
     await page.locator('[data-paper-section="listening"]').click();
     const audio = page.locator(".listening-panel audio");
     await audio.waitFor({ state: "attached" });
