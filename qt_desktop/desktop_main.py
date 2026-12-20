@@ -1080,12 +1080,23 @@ class Preferences(QWidget):
 
 
 class PageStack(QStackedWidget):
-    """A hidden table or editor must not impose its minimum geometry on the homepage."""
+    """A hidden table or editor must not impose its minimum geometry on other pages."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._fade_anim = None
         self._fade_widget = None
+        self._policies = {}
+
+    def addWidget(self, widget):
+        self._policies[widget] = widget.sizePolicy()
+        if self.count() > 0:
+            widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        return super().addWidget(widget)
+
+    def removeWidget(self, widget):
+        self._policies.pop(widget, None)
+        super().removeWidget(widget)
 
     def setCurrentWidget(self, widget):
         prev = self.currentWidget()
@@ -1095,7 +1106,18 @@ class PageStack(QStackedWidget):
         if self._fade_widget is not None:
             self._fade_widget.setGraphicsEffect(None)
             self._fade_widget = None
+        for index in range(self.count()):
+            page = self.widget(index)
+            if page is widget:
+                page.setSizePolicy(self._policies.get(page, QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)))
+            else:
+                if page not in self._policies:
+                    self._policies[page] = page.sizePolicy()
+                page.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         super().setCurrentWidget(widget)
+        if self.layout() is not None:
+            self.layout().invalidate()
+        self.updateGeometry()
         app = QApplication.instance()
         if (
             prev is not None
@@ -1132,6 +1154,16 @@ class PageStack(QStackedWidget):
     def sizeHint(self):
         page = self.currentWidget()
         return page.sizeHint() if page else QSize(0, 0)
+
+    def hasHeightForWidth(self):
+        page = self.currentWidget()
+        return page.hasHeightForWidth() if page else False
+
+    def heightForWidth(self, width):
+        page = self.currentWidget()
+        if page and page.hasHeightForWidth():
+            return page.heightForWidth(width)
+        return self.sizeHint().height()
 
 
 class Window(QMainWindow):

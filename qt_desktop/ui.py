@@ -881,8 +881,8 @@ def stylesheet(dark, preset=None, fonts=None, density=None):
     return """
     QWidget {{ background:{bg}; color:{ink}; font-family:{font_ui}; font-size:{base_font}px; }}
     QMainWindow, QDialog, QScrollArea {{ background:{bg}; }}
-    QMenuBar {{ background:{nav}; color:{ink_soft}; border-bottom:1px solid {border}; padding:2px 8px; spacing:4px; }}
-    QMenuBar::item {{ background:transparent; padding:5px 10px; border-radius:8px; }}
+    QMenuBar {{ background:{nav}; color:{ink_soft}; border-bottom:1px solid {border}; padding:1px 8px; spacing:2px; }}
+    QMenuBar::item {{ background:transparent; padding:3px 9px; border-radius:7px; }}
     QMenuBar::item:selected {{ background:{hover}; color:{ink}; }}
     QMenuBar::item:pressed {{ background:{selected}; color:{accent}; }}
     QFrame#Sidebar {{ background:{nav}; border:0; border-right:1px solid {border}; }}
