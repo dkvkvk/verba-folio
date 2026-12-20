@@ -93,6 +93,7 @@
         this.restoreToken += 1;
         this.finishRound();
         this.library = false;
+        this.booksTab = false;
         if (mode) this.mode = mode;
         this.source = { book, words: result.words };
         this.chapter = Math.min(core.chapterCount(result.words), scores.book(this.study, this.id).chapter || 1);

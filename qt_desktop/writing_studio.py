@@ -11,11 +11,11 @@ from PySide6.QtCore import Qt, QSize, QSignalBlocker, QThreadPool, QTimer
 from PySide6.QtGui import QPixmap, QIcon
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
-    QProgressBar, QPushButton, QScrollArea, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
+    QProgressBar, QPushButton, QScrollArea, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from cloud_sync import loaded_web_records, merge_web_records, web_records_path
 from runtime import ASSETS, read_json, write_json
-from ui import Job, box, button, fit_dialog, label, scroll_body, toolbar, wrap_list
+from ui import ChoiceBox, Job, box, button, fit_dialog, label, scroll_body, toolbar, wrap_list
 
 GUIDE = read_json(ASSETS / "writing-guide.json", {})
 EXAMS = {"cet4": "四级", "cet6": "六级", "kaoyan": "考研"}
@@ -63,7 +63,7 @@ def stats(records):
 
 
 def combo(items):
-    control = QComboBox()
+    control = ChoiceBox()
     control.addItems(list(items))
     return control
 
@@ -244,25 +244,35 @@ class Studio(QWidget):
             self.save()
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 18, 24, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(20, 14, 20, 14)
+        layout.setSpacing(10)
         self.timer = button("", self.toggle, "AccentSoft")
         task_title = label(task["title"], "Heading")
         task_title.setWordWrap(False)
-        type_badge = label(TYPES[task["type"]], "PillBadge")
+        type_badge = label(f"{EXAMS.get(task.get('exam'), '')} · {TYPES[task['type']]}".strip(" ·"), "PillBadge")
         type_badge.setWordWrap(False)
+        self.autosave_badge = label("已自动保存", "Muted")
+        self.autosave_badge.setWordWrap(False)
+        self.assistant_toggle = button("收起助手", self.toggle_assistant_pane, "Quiet")
         layout.addLayout(toolbar(
             button("← 写译专项", self.refresh, "Quiet"),
             task_title,
             type_badge,
+            self.autosave_badge,
             None,
             self.timer,
             button("重置", self.reset, "Quiet"),
+            self.assistant_toggle,
         ))
-        split = QSplitter()
+        split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
+        split.setHandleWidth(8)
+        self.editor_split = split
         layout.addWidget(split, 1)
+
+        # Left pane: Writing prompt, requirements & reference figures
         left_card, left_outer = box("Card", 16, 10)
+        left_card.setMinimumWidth(220)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -275,53 +285,182 @@ class Studio(QWidget):
         sidebar = QVBoxLayout(left)
         sidebar.setContentsMargins(0, 0, 4, 0)
         sidebar.setSpacing(10)
-        sidebar.addWidget(label("题目与材料", "Heading"))
+        sidebar.addWidget(label("题目与要求", "Heading"))
+        _, target_hint, _, _ = check(self.record["draft"], task)
+        req_text = f"目标篇幅：{target_hint[0]}–{target_hint[1]} 词 · 建议 30 分钟内完成" if target_hint else "按中文原意忠实自然译为英文"
+        req_badge = label(req_text, "Muted")
+        sidebar.addWidget(req_badge)
         sidebar.addWidget(plain(task["prompt"]))
         for src in task.get("images", []):
             sidebar.addWidget(Figure(self, src))
-        self.bank = QWidget()
-        self.bank.setStyleSheet("background: transparent;")
-        self.bank.setVisible(False)
-        toggle = button("高分表达与句型", lambda: self.bank.setVisible(not self.bank.isVisible()), "AccentSoft")
-        sidebar.addWidget(toggle)
-        sidebar.addWidget(self.bank)
-        panel = QVBoxLayout(self.bank)
-        panel.setContentsMargins(0, 4, 0, 0)
-        panel.setSpacing(8)
-        self.query = QLineEdit(placeholderText="搜索英文或中文")
-        self.group = combo(["全部分类", *dict.fromkeys(p["group"] for p in GUIDE["phrases"])])
-        panel.addWidget(self.query)
-        panel.addWidget(self.group)
-        self.phrases = QListWidget()
-        self.phrases.setMinimumHeight(330)
-        wrap_list(self.phrases)
-        panel.addWidget(self.phrases)
-        self.query.textChanged.connect(self.filter_phrases)
-        self.group.currentIndexChanged.connect(self.filter_phrases)
-        self.phrases.itemClicked.connect(lambda item: self.editor.insertPlainText(self.matches[self.phrases.row(item)]["en"]+" "))
-        self.filter_phrases()
         sidebar.addStretch()
-        right, body = box("Card", 18, 10)
-        split.addWidget(right)
-        split.setSizes([420, 720])
-        self.count = label("", "Muted")
+
+        # Center pane: Distraction-free manuscript editor
+        center_card, body = box("Card", 18, 10)
+        center_card.setMinimumWidth(360)
+        split.addWidget(center_card)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
-        self.progress.setMaximumHeight(8)
+        self.progress.setMaximumHeight(6)
         self.editor = QPlainTextEdit(self.record["draft"])
         self.editor.setObjectName("StudioEditor")
-        self.editor.setPlaceholderText("写下第一句…")
-        body.addWidget(label("我的习作", "Heading"))
-        body.addWidget(self.count)
+        self.editor.setPlaceholderText("写下第一句，右侧可随时呼出高分表达、提纲模板与历史稿件…")
         body.addWidget(self.progress)
         body.addWidget(self.editor, 1)
         self.version = button("保存稿件", self.revise)
         body.addLayout(toolbar(self.version, button("AI 精批", self.grade, "AccentSoft"), None,
                                button("完成与复盘", self.review, "Primary")))
+
+        # Right collapsible pane: Writing Assistant (Phrases / Outline / Revisions)
+        self.assistant_pane, assist_outer = box("Card", 14, 8)
+        self.assistant_pane.setMinimumWidth(265)
+        assist_outer.addWidget(label("写作助手", "Heading"))
+        self.assistant_tabs = QTabWidget()
+        self.assistant_tabs.tabBar().setUsesScrollButtons(False)
+        self.assistant_tabs.tabBar().setExpanding(True)
+        assist_outer.addWidget(self.assistant_tabs, 1)
+
+        self.bank = QWidget()
+        self.bank.setStyleSheet("background: transparent;")
+        panel = QVBoxLayout(self.bank)
+        panel.setContentsMargins(0, 8, 0, 0)
+        panel.setSpacing(8)
+        self.query = QLineEdit(placeholderText="搜索高分表达（中/英）")
+        self.group = combo(["全部分类", *dict.fromkeys(p["group"] for p in GUIDE["phrases"])])
+        panel.addWidget(self.query)
+        panel.addWidget(self.group)
+        self.phrases = QListWidget()
+        self.phrases.setMinimumHeight(240)
+        wrap_list(self.phrases)
+        panel.addWidget(self.phrases, 1)
+        self.query.textChanged.connect(self.filter_phrases)
+        self.group.currentIndexChanged.connect(self.filter_phrases)
+        self.phrases.itemClicked.connect(lambda item: self.editor.insertPlainText(self.matches[self.phrases.row(item)]["en"]+" "))
+        self.filter_phrases()
+        self.assistant_tabs.addTab(self.bank, "表达")
+
+        outline_tab = QWidget()
+        outline_layout = QVBoxLayout(outline_tab)
+        outline_layout.setContentsMargins(0, 8, 0, 0)
+        outline_layout.setSpacing(8)
+        outline_layout.addWidget(label("点击即可将参考框架插入当前光标处：", "Muted"))
+        self.outline_list = QListWidget()
+        wrap_list(self.outline_list)
+        templates = (
+            [
+                ("首段破题 · 现象引入", "In recent years, ... has sparked widespread discussion across campus and society. From my perspective, ..."),
+                ("主体一段 · 核心论点", "First and foremost, ... plays a pivotal role in ... A concrete illustration is that ..."),
+                ("主体二段 · 深入展开", "Equally important is the fact that ... Without ..., individuals and institutions may struggle to ..."),
+                ("结尾段 · 建议展望", "Taking all these factors into account, it is imperative that we ... Only in this way can we ..."),
+            ] if task["type"] == "writing" else [
+                ("主干先行 · 拆分长句", "先找中文主语与核心动词，定语和状语拆为定语从句、分词或介词短语。"),
+                ("无主句转化", "中文无主句可优先转为被动语态、it is + adj. + to do 或 there be 句型。"),
+                ("四字格意译", "四字成语避免逐字直译，先提炼逻辑义，再用自然英文动词短语表达。"),
+                ("时态与冠词核查", "历史背景多用一般过去时，现状与发展多用一般现在时或现在完成时。"),
+            ]
+        )
+        self._outline_templates = templates
+        for head, body_text in templates:
+            item = QListWidgetItem(f"{head}\n{body_text}")
+            item.setToolTip("点击插入到编辑区" if task["type"] == "writing" else body_text)
+            self.outline_list.addItem(item)
+        if task["type"] == "writing":
+            self.outline_list.itemClicked.connect(
+                lambda item: self.editor.insertPlainText(self._outline_templates[self.outline_list.row(item)][1] + "\n")
+            )
+        outline_layout.addWidget(self.outline_list, 1)
+        self.assistant_tabs.addTab(outline_tab, "提纲")
+
+        rev_tab = QWidget()
+        rev_layout = QVBoxLayout(rev_tab)
+        rev_layout.setContentsMargins(0, 8, 0, 0)
+        rev_layout.setSpacing(8)
+        self.rev_list = QListWidget()
+        wrap_list(self.rev_list)
+        self.rev_preview = QPlainTextEdit()
+        self.rev_preview.setReadOnly(True)
+        self.rev_preview.setMaximumHeight(140)
+        self.rev_preview.setPlaceholderText("保存稿件后可在此预览并回溯历史版本。")
+        self.rev_list.currentRowChanged.connect(self._preview_revision)
+        rev_layout.addWidget(self.rev_list, 1)
+        rev_layout.addWidget(self.rev_preview)
+        rev_layout.addLayout(toolbar(button("载入此稿", self._restore_revision, "Secondary"), None))
+        self.assistant_tabs.addTab(rev_tab, "稿件")
+        split.addWidget(self.assistant_pane)
+
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 5)
+        split.setStretchFactor(2, 2)
+        prefs = getattr(self.app, "prefs", {}) if isinstance(getattr(self.app, "prefs", None), dict) else {}
+        show_assist = bool(prefs.get("studio_assistant_open", True)) and self.width() >= 1020
+        self.assistant_pane.setVisible(show_assist)
+        self.assistant_toggle.setText("收起助手" if show_assist else "写作助手")
+        saved_split = prefs.get("studio_splitter_sizes")
+        if isinstance(saved_split, list) and len(saved_split) == 3 and sum(saved_split) > 100 and show_assist:
+            split.setSizes([int(v) for v in saved_split])
+        else:
+            split.setSizes([270, 590, 300] if show_assist else [320, 820, 0])
+        split.splitterMoved.connect(self._remember_studio_splitter)
+
+        # Bottom slim manuscript status bar
+        status_bar, status_row = box("AudioShelf", 10, 0)
+        self.count = label("", "MonoLabel")
+        self.count.setWordWrap(False)
+        self.hint_status = label("自动保存正常", "Muted")
+        self.hint_status.setWordWrap(False)
+        status_row.addLayout(toolbar(self.count, None, self.hint_status))
+        layout.addWidget(status_bar)
+
         self.editor.textChanged.connect(self.changed)
+        self._refresh_revisions()
         self.update_counts()
         self.stack.addWidget(page)
         self.stack.setCurrentWidget(page)
+
+    def _remember_studio_splitter(self, *_):
+        if not hasattr(self, "editor_split") or not self.assistant_pane.isVisible():
+            return
+        sizes = self.editor_split.sizes()
+        if len(sizes) == 3 and sum(sizes) > 100 and isinstance(getattr(self.app, "prefs", None), dict):
+            self.app.prefs["studio_splitter_sizes"] = sizes
+            self.app.save_prefs()
+
+    def toggle_assistant_pane(self):
+        show = not self.assistant_pane.isVisible()
+        self.assistant_pane.setVisible(show)
+        self.assistant_toggle.setText("收起助手" if show else "写作助手")
+        if isinstance(getattr(self.app, "prefs", None), dict):
+            self.app.prefs["studio_assistant_open"] = show
+            self.app.save_prefs()
+        self.editor_split.setSizes([280, 620, 280] if show else [320, 820, 0])
+
+    def _refresh_revisions(self):
+        if not hasattr(self, "rev_list"):
+            return
+        revs = self.record.get("revisions", [])
+        self.rev_list.clear()
+        for idx, rev in enumerate(revs):
+            n_words = len(words(rev.get("text", "")))
+            stamp = time.strftime("%m-%d %H:%M", time.localtime(rev.get("at") or time.time()))
+            tag = "初稿 v1" if idx == 0 else f"修订稿 v{idx + 1}"
+            self.rev_list.addItem(f"{tag} · {n_words} 词 · {stamp}")
+        if revs:
+            self.rev_list.setCurrentRow(len(revs) - 1)
+        else:
+            self.rev_preview.clear()
+
+    def _preview_revision(self, row_idx):
+        revs = self.record.get("revisions", [])
+        if 0 <= row_idx < len(revs):
+            self.rev_preview.setPlainText(revs[row_idx].get("text", ""))
+        else:
+            self.rev_preview.clear()
+
+    def _restore_revision(self):
+        revs = self.record.get("revisions", [])
+        idx = self.rev_list.currentRow()
+        if 0 <= idx < len(revs):
+            self.editor.setPlainText(revs[idx].get("text", ""))
 
     def zoom(self, path):
         dialog = QDialog(self)
@@ -354,8 +493,10 @@ class Studio(QWidget):
         self.update_counts()
 
     def update_counts(self):
-        n, target, summary, _ = check(self.record["draft"], self.task)
+        n, target, summary, notes = check(self.record["draft"], self.task)
         self.count.setText(summary + ("　目标 %d–%d 词" % target if target else "　按原文完整表达"))
+        if hasattr(self, "hint_status"):
+            self.hint_status.setText(notes[0] if notes else "自动保存正常")
         self.progress.setVisible(bool(target))
         if target:
             self.progress.setMaximum(target[1])
@@ -383,6 +524,7 @@ class Studio(QWidget):
         if self.record["draft"].strip():
             self.save(revisions=self.record.get("revisions",[])+[dict(text=self.record["draft"],at=time.time())])
             self.version.setText(f"已存 v{len(self.record['revisions'])} · 再存一稿")
+            self._refresh_revisions()
 
     def grade(self):
         text = self.record["draft"]

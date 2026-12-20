@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QColor, QDesktopServices, QKeySequence, QPixma
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QInputDialog, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QRadioButton, QScrollArea, QSlider, QSplitter,
-    QTextEdit, QVBoxLayout, QWidget)
+    QStackedWidget, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from prompts import build_question_prompt
 from runtime import ASSETS, EXAMS, exam_of, paper_title, read_json, section_title, write_json
@@ -639,11 +639,17 @@ class Practice(QDialog):
         self.listening = self.session.get("mode") == "redo" and all(q["section"] == "listening" for q in self.questions)
         self.image_job = None
         self.setWindowTitle("研习案台 · 素笺研习")
-        self.setMinimumSize(960, 620)
-        self.resize(1280, 780)
+        self.setMinimumSize(940, 600)
+        saved_size = parent.prefs.get("practice_size") if isinstance(getattr(parent, "prefs", None), dict) else None
+        target_w, target_h = (int(saved_size[0]), int(saved_size[1])) if (isinstance(saved_size, list) and len(saved_size) == 2) else (1280, 780)
+        screen = parent.screen().availableGeometry() if parent.screen() is not None else None
+        if screen is not None and QApplication.platformName() != "offscreen":
+            target_w = min(max(940, target_w), max(940, screen.width() - 32))
+            target_h = min(max(600, target_h), max(600, screen.height() - 48))
+        self.resize(target_w, target_h)
         shell = QVBoxLayout(self)
-        shell.setContentsMargins(23, 16, 23, 17)
-        shell.setSpacing(11)
+        shell.setContentsMargins(20, 14, 20, 14)
+        shell.setSpacing(10)
         title = paper_title(self.paper)
         mode = "听力专项" if self.listening else {"full": "整卷练习", "passage": "篇目练习",
                                                     "mock": "限时模考"}.get(self.session["mode"], "复习练习")
@@ -658,6 +664,27 @@ class Practice(QDialog):
         title_block.setSpacing(2)
         title_block.addWidget(label("研习案台", "Title"))
         title_block.addWidget(self.title)
+        self.desk_mode = "mock" if self.mock_clock else (
+            parent.prefs.get("practice_mode", "standard")
+            if parent.prefs.get("practice_mode") in ("standard", "intensive", "mock") else "standard"
+        )
+        self.sheet_open = bool(parent.prefs.get("practice_sheet_open", True)) if self.desk_mode == "standard" else True
+        mode_track = QFrame()
+        mode_track.setObjectName("SegmentTrack")
+        mode_row = QHBoxLayout(mode_track)
+        mode_row.setContentsMargins(3, 3, 3, 3)
+        mode_row.setSpacing(2)
+        self.mode_group = QButtonGroup(self)
+        self.mode_buttons = {}
+        for m_key, m_label in (("standard", "标准模式"), ("intensive", "精读模式"), ("mock", "模考模式")):
+            btn = button(m_label, lambda k=m_key: self.set_desk_mode(k), "Segment")
+            btn.setCheckable(True)
+            btn.setChecked(self.desk_mode == m_key)
+            self.mode_group.addButton(btn)
+            self.mode_buttons[m_key] = btn
+            mode_row.addWidget(btn)
+        self.sheet_toggle = button("答题卡", self.toggle_answer_sheet, "Quiet")
+        self.sheet_toggle.setToolTip("展开或折叠右侧答题卡")
         self.reading_scale = reading_scale_choice(parent.book.study.setting("reading_scale"))
         self.zen_button = button("沉浸书斋", self.toggle_zen, "Quiet")
         self.zen_focus = button(parent.focus_button.text(), parent.open_focus, "Quiet")
@@ -665,7 +692,7 @@ class Practice(QDialog):
         self.zen = False
         self.zen_focus.hide()
         self.zen_ambient.hide()
-        header_row = toolbar(self.reading_scale, self.zen_button, self.zen_focus, self.zen_ambient,
+        header_row = toolbar(mode_track, self.sheet_toggle, self.reading_scale, self.zen_button, self.zen_focus, self.zen_ambient,
                              self.timer_control, button("返回", self.close, "Quiet"))
         header_row.insertLayout(0, title_block, 1)
         header_body.addLayout(header_row)
@@ -690,11 +717,12 @@ class Practice(QDialog):
         columns = QSplitter(Qt.Orientation.Horizontal)
         columns.setChildrenCollapsible(False)
         columns.setHandleWidth(8)
+        self.columns = columns
         shell.addWidget(columns, 1)
         nav, nav_body = box("Panel", 12, 8)
         self.nav_panel = nav
         nav.setMinimumWidth(196)
-        nav.setMaximumWidth(244)
+        nav.setMaximumWidth(280)
         self.section_filter = ChoiceBox()
         self.section_filter.addItem("全部题型", "")
         for section in dict.fromkeys(q["section"] for q in self.questions):
@@ -805,12 +833,56 @@ class Practice(QDialog):
         answer_body.addLayout(toolbar(self.detail_button, self.redo_mastery, self.custom_audio, self.ask, self.ask_sentence, self.ask_more,
                                       None, button("清除答案", self.clear_answer, "Quiet")))
         columns.addWidget(answer)
-        columns.addWidget(nav)
-        columns.setSizes([440, 410, 195])
-        columns.setStretchFactor(0, 3)
-        columns.setStretchFactor(1, 3)
+        self.study_panel, study_outer = box("Panel", 12, 8)
+        self.study_panel.setMinimumWidth(220)
+        self.study_panel.setMaximumWidth(360)
+        study_outer.addWidget(label("精读助手", "Heading"))
+        self.study_tabs = QTabWidget()
+        study_outer.addWidget(self.study_tabs, 1)
+        dict_tab = QWidget()
+        dict_layout = QVBoxLayout(dict_tab)
+        dict_layout.setContentsMargins(0, 8, 0, 0)
+        dict_layout.setSpacing(8)
+        self.dict_query = QLineEdit(placeholderText="输入或划选原文单词…")
+        self.dict_query.returnPressed.connect(lambda: self.lookup_word(self.dict_query.text()))
+        dict_layout.addWidget(self.dict_query)
+        dict_layout.addLayout(toolbar(button("查选词", self.lookup_selected_word, "AccentSoft"),
+                                      button("查询", lambda: self.lookup_word(self.dict_query.text()), "Quiet"), None))
+        self.dict_result = QTextEdit()
+        self.dict_result.setReadOnly(True)
+        self.dict_result.setPlaceholderText("在左侧原文中划选单词后点击「查选词」，或直接输入查询本地词库。")
+        dict_layout.addWidget(self.dict_result, 1)
+        dict_layout.addLayout(toolbar(button("收入生词本", self.collect_lookup_word, "Secondary"), None))
+        self.study_tabs.addTab(dict_tab, "词典")
+        note_tab = QWidget()
+        note_layout = QVBoxLayout(note_tab)
+        note_layout.setContentsMargins(0, 8, 0, 0)
+        note_layout.setSpacing(8)
+        self.study_note = QPlainTextEdit()
+        self.study_note.setPlaceholderText("记录本题长难句拆解、生词搭配或解题思路…")
+        note_layout.addWidget(self.study_note, 1)
+        self.study_note_status = label("", "Muted")
+        note_layout.addLayout(toolbar(self.study_note_status, None, button("保存笔记", self.save_study_note, "Primary")))
+        self.study_tabs.addTab(note_tab, "笔记")
+        analysis_tab = QWidget()
+        analysis_layout = QVBoxLayout(analysis_tab)
+        analysis_layout.setContentsMargins(0, 8, 0, 0)
+        analysis_layout.setSpacing(8)
+        self.study_analysis = QTextEdit()
+        self.study_analysis.setReadOnly(True)
+        analysis_layout.addWidget(self.study_analysis, 1)
+        self.study_tabs.addTab(analysis_tab, "解析")
+        self._core_lexicon = None
+        self.right_dock = QStackedWidget()
+        self.right_dock.addWidget(nav)
+        self.right_dock.addWidget(self.study_panel)
+        columns.addWidget(self.right_dock)
+        columns.setStretchFactor(0, 6)
+        columns.setStretchFactor(1, 4)
+        columns.setStretchFactor(2, 0)
+        columns.splitterMoved.connect(self._remember_splitter)
 
-        self.status = label("进度每 5 秒自动保存。", "Muted")
+        self.status = label("进度每 5 秒自动保存 · Ctrl+S 保存 · Alt+←/→ 切题", "Muted")
         shell.addLayout(toolbar(self.prev, self.next, None, self.save_button, self.submit_button))
         shell.addWidget(self.status)
         for key, handler in (("Ctrl+S", self.manual_save), ("Alt+Left", lambda: self.step(-1)), ("Alt+Right", lambda: self.step(1))):
@@ -826,9 +898,169 @@ class Practice(QDialog):
         self.selected = next((i for i, q in enumerate(self.questions) if q["uid"] == initial), 0)
         self.refresh_nav()
         self.reading_scale.currentIndexChanged.connect(self.change_reading_scale)
+        self.set_desk_mode(self.desk_mode, save=False)
         self.apply_zen(parent.zen)
         self.render_result()
         self.tick()
+
+    def _default_splitter_sizes(self):
+        total = max(900, self.width() - 48)
+        if not self.right_dock.isVisible():
+            return [int(total * 0.60), int(total * 0.40), 0]
+        dock_w = 270 if self.desk_mode == "intensive" else 210
+        rest = max(540, total - dock_w)
+        return [int(rest * 0.56), int(rest * 0.44), dock_w]
+
+    def _splitter_key(self):
+        return f"{self.desk_mode}:{'open' if self.right_dock.isVisible() else 'closed'}"
+
+    def _restore_splitter(self):
+        saved = (self.app.prefs.get("practice_splitters") or {}).get(self._splitter_key())
+        if isinstance(saved, list) and len(saved) == 3 and all(isinstance(v, (int, float)) and v >= 0 for v in saved) and sum(saved) > 100:
+            self.columns.setSizes([int(v) for v in saved])
+        else:
+            self.columns.setSizes(self._default_splitter_sizes())
+
+    def _remember_splitter(self, *_):
+        if not self.isVisible() or self.zen:
+            return
+        sizes = self.columns.sizes()
+        if len(sizes) == 3 and sum(sizes) > 100:
+            self.app.prefs.setdefault("practice_splitters", {})[self._splitter_key()] = sizes
+            self.app.save_prefs()
+
+    def set_desk_mode(self, mode, save=True):
+        if mode not in ("standard", "intensive", "mock"):
+            mode = "standard"
+        self.desk_mode = mode
+        for k, btn in self.mode_buttons.items():
+            btn.setChecked(k == mode)
+        if mode == "intensive":
+            self.right_dock.setCurrentIndex(1)
+            self.nav_panel.setVisible(False)
+            self.study_panel.setVisible(not self.zen)
+            self.right_dock.setVisible(not self.zen)
+            self.sheet_toggle.setVisible(False)
+            self._refresh_study_panel()
+        elif mode == "mock":
+            self.right_dock.setCurrentIndex(0)
+            self.nav_panel.setVisible(not self.zen)
+            self.right_dock.setVisible(not self.zen)
+            self.sheet_toggle.setVisible(True)
+            self.sheet_toggle.setText("隐藏答题卡")
+        else:
+            self.right_dock.setCurrentIndex(0)
+            show_sheet = self.sheet_open and not self.zen and self.width() >= 1020
+            self.nav_panel.setVisible(show_sheet)
+            self.right_dock.setVisible(show_sheet)
+            self.sheet_toggle.setVisible(True)
+            self.sheet_toggle.setText("隐藏答题卡" if show_sheet else "答题卡")
+        self._restore_splitter()
+        if save and not self.mock_clock:
+            self.app.prefs["practice_mode"] = mode
+            self.app.save_prefs()
+
+    def toggle_answer_sheet(self):
+        if self.desk_mode == "mock":
+            vis = not self.right_dock.isVisible()
+            self.right_dock.setCurrentIndex(0)
+            self.nav_panel.setVisible(vis)
+            self.right_dock.setVisible(vis)
+            self.sheet_toggle.setText("隐藏答题卡" if vis else "答题卡")
+            self._restore_splitter()
+            return
+        self.sheet_open = not self.sheet_open
+        self.app.prefs["practice_sheet_open"] = self.sheet_open
+        self.app.save_prefs()
+        self.set_desk_mode("standard", save=False)
+
+    def _load_core_lexicon(self):
+        if self._core_lexicon is None:
+            path = ASSETS / "words.tsv"
+            data = {}
+            if path.is_file():
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    if "\t" in line:
+                        parts = line.split("\t")
+                        data[parts[0].strip().lower()] = parts[1].strip()
+            self._core_lexicon = data
+        return self._core_lexicon
+
+    def lookup_selected_word(self):
+        text, _ = selected_sentence(self.material.textCursor())
+        if not text:
+            self.dict_result.setPlainText("请先在左侧原文中划选一个英文单词或短语，再点击「查选词」。")
+            return
+        self.dict_query.setText(text)
+        self.lookup_word(text)
+
+    def lookup_word(self, raw):
+        term = (raw or "").strip()
+        if not term:
+            return
+        key = term.lower()
+        card = self.app.book.items.get(key)
+        core_hit = self._load_core_lexicon().get(key, "")
+        lines = [term]
+        if card:
+            phones = " · ".join(p for p in (f"美 /{card.get('usphone')}/" if card.get("usphone") else "",
+                                            f"英 /{card.get('ukphone')}/" if card.get("ukphone") else "") if p)
+            if phones:
+                lines.append(phones)
+            lines.append(f"【生词本】{card.get('meaning') or '待补充释义'}")
+        if core_hit and (not card or core_hit != card.get("meaning")):
+            lines.append(f"【内置词库】{core_hit}")
+        if len(lines) == 1:
+            lines.append("本地词库未查到此词，可点击「收入生词本」记录或使用「问 AI」辨析。")
+        self.dict_result.setPlainText("\n\n".join(lines))
+
+    def collect_lookup_word(self):
+        term = self.dict_query.text().strip()
+        if not term:
+            self.add_word()
+            return
+        meaning = self._load_core_lexicon().get(term.lower(), "")
+        added = self.app.book.merge([{"term": term, "meaning": meaning, "contexts": [self.block_context()]}])
+        self.status.setText("已将词条收入生词本。" if added else "已更新现有词卡例句。")
+
+    def save_study_note(self):
+        uid = self.current["uid"]
+        text = self.study_note.toPlainText()
+        try:
+            self.api.request(f"notes/{uid}", "PUT", data={"text": text})
+            self.study_note_status.setText("已保存")
+        except Exception as error:
+            self.study_note_status.setText(str(error))
+
+    def _refresh_study_panel(self):
+        if not hasattr(self, "study_note"):
+            return
+        q = self.current
+        uid = q["uid"]
+        try:
+            detail = self.api.request(f"questions/{uid}")
+        except Exception:
+            detail = {}
+        self.study_note.blockSignals(True)
+        self.study_note.setPlainText(detail.get("note") or "")
+        self.study_note.blockSignals(False)
+        self.study_note_status.clear()
+        if not self.reviewing:
+            self.study_analysis.setPlainText("交卷后在此展示参考答案、逐题解析与证据句，避免做题剧透。")
+            return
+        parts = [f"参考答案：{detail.get('answer') or q.get('answer') or '—'}"]
+        for key in ("analysis_text", "evidence", "external_evidence", "analysis"):
+            val = detail.get(key) or q.get(key)
+            if val:
+                parts.append(block_text(val))
+        self.study_analysis.setPlainText("\n\n".join(parts))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "right_dock") and not self.zen and self.desk_mode == "standard" and self.width() < 1020 and self.right_dock.isVisible():
+            self.nav_panel.setVisible(False)
+            self.right_dock.setVisible(False)
+            self.sheet_toggle.setText("答题卡")
 
     def toggle_zen(self):
         self.apply_zen(not self.zen)
@@ -836,7 +1068,12 @@ class Practice(QDialog):
 
     def apply_zen(self, enabled):
         self.zen = enabled
-        self.nav_panel.setVisible(not self.zen)
+        if self.zen:
+            self.nav_panel.setVisible(False)
+            self.study_panel.setVisible(False)
+            self.right_dock.setVisible(False)
+        else:
+            self.set_desk_mode(self.desk_mode, save=False)
         self.title.setVisible(not self.zen)
         self.zen_focus.setVisible(self.zen)
         self.zen_ambient.setVisible(self.zen)
@@ -1102,6 +1339,8 @@ class Practice(QDialog):
         self.audio_shelf.setVisible(q["section"] == "listening")
         self.dictation.setVisible(q["section"] == "listening" and not testing)
         self.dictation.setEnabled(bool(self.audio.asset and self.app.content.audio_available(self.audio.asset)))
+        if getattr(self, "desk_mode", None) == "intensive":
+            self._refresh_study_panel()
 
     def render_material(self):
         q = self.current
@@ -1798,4 +2037,10 @@ class Practice(QDialog):
         self.audio.close_media()
         if self.image_job:
             self.image_job.stop.set()
+        if isinstance(getattr(self.app, "prefs", None), dict):
+            self.app.prefs["practice_size"] = [self.width(), self.height()]
+            sizes = self.columns.sizes()
+            if len(sizes) == 3 and sum(sizes) > 100 and not self.zen:
+                self.app.prefs.setdefault("practice_splitters", {})[self._splitter_key()] = sizes
+            self.app.save_prefs()
         event.accept()

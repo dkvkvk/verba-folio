@@ -135,6 +135,7 @@
       this.restoreToken = 0;
       this.backgrounded = document.hidden;
       this.library = false;
+      this.booksTab = false;
       this.libraryQuery = "";
       this.libraryPage = 0;
       this.libraryPaper = "";
@@ -191,7 +192,9 @@
       this.audio.releaseKeySounds();
       this.notification = "";
       this.library = false;
+      this.booksTab = false;
       this.libraryIndex = null;
+      if (typeof document !== "undefined" && document.body) delete document.body.dataset.mobileFocus;
       this.root = null;
     }
 
@@ -363,9 +366,25 @@
         }
       }
       const flash = this.mode === "flash" || this.isQuick();
+      const activeTab = this.library ? "mine" : this.booksTab ? "books" : "study";
+      if (typeof document !== "undefined" && document.body) {
+        if (activeTab === "study" && (this.mode === "spelling" || this.mode === "dictation" || this.isQuick())) {
+          document.body.dataset.mobileFocus = "true";
+        } else {
+          delete document.body.dataset.mobileFocus;
+        }
+      }
+      const quickDock = `
+        <div class="vocab-quick-dock row" aria-label="词书与学习工具">
+          <button class="btn-quiet" id="vocab-directory-open" type="button">精选词库</button>
+          <button class="btn-quiet" id="exam-frequency" type="button">真题高频词</button>
+          <button class="btn-quiet" id="collocations-deck" type="button">熟词僻义与搭配</button>
+          <button class="btn-quiet" id="vocab-errorbook-open" type="button">错词集中营</button>
+          ${this.source ? "" : `<button class="btn-quiet" id="vocab-library-open" type="button">${this.library ? "返回练习" : "生词本管理"}</button>`}
+        </div>`;
       root.innerHTML = `
         <div class="vocab-workspace">
-          <div class="page-header">
+          <div class="page-header vocab-header">
             <div>
               <div class="vocab-title-row">
                 <h1 class="page-title">拾词温故</h1>
@@ -373,15 +392,13 @@
               </div>
               <p class="page-sub" id="vocab-personal-count">待复习 ${this.due().length} 词 · 生词本 ${this.snapshot.vocabulary.length} 词</p>
             </div>
-            <div class="row">
-              <button class="btn-secondary" id="collocations-deck">熟词僻义与搭配</button>
-              <button class="btn-secondary" id="exam-frequency">真题高频词</button>
-              <button class="btn-quiet" id="vocab-errorbook-open">错词集中营</button>
-              ${this.source ? "" : `<button class="btn-quiet" id="vocab-library-open">${this.library ? "返回练习" : "生词本管理"}</button>`}
-              <button class="btn-secondary" id="vocab-directory-open">精选词库</button>
+            <div class="vocab-subtabs" role="tablist" aria-label="背词栏目">
+              <button type="button" role="tab" class="wb-seg-btn${activeTab === "study" ? " active" : ""}" data-vocab-tab="study" aria-selected="${activeTab === "study"}">学习</button>
+              <button type="button" role="tab" class="wb-seg-btn${activeTab === "books" ? " active" : ""}" data-vocab-tab="books" aria-selected="${activeTab === "books"}">词书</button>
+              <button type="button" role="tab" class="wb-seg-btn${activeTab === "mine" ? " active" : ""}" data-vocab-tab="mine" aria-selected="${activeTab === "mine"}">我的词本</button>
             </div>
           </div>
-          ${this.library ? this.libraryMarkup() : `
+          ${activeTab === "mine" ? `${quickDock}${this.libraryMarkup()}` : activeTab === "books" ? `${quickDock}${this.booksCenterMarkup()}` : `
           <div class="card vocab-controls">
             ${this.practiceTag && !this.source ? `<button type="button" class="btn-quiet" id="vocab-clear-tag">取消标签 · ${this.escape(this.practiceTag)}</button>` : ""}
             <div class="row space-between">
@@ -416,16 +433,47 @@
             </div>
             ${this.source ? "" : '<div id="vocab-paper-filter" class="row vocab-paper-filter" hidden></div>'}
           </div>
-          ${this.source ? this.chapterMarkup() : flash ? this.addMarkup() : ""}
+          ${this.source ? this.chapterMarkup() : ""}
           <div id="vocab-exercise-page"></div>
-          ${!this.source && !flash ? this.addMarkup() : ""}`}
+          ${quickDock}
+          ${this.source ? "" : this.addMarkup()}`}
           <p id="vocab-notice" class="muted" role="status">${this.escape(this.notification)}</p>
           <dialog id="vocab-directory" aria-labelledby="vocab-directory-title" class="vocab-directory"></dialog>
           <dialog id="vocab-wordlist" aria-labelledby="vocab-wordlist-title" class="vocab-directory vocab-sheet"></dialog>
           <dialog id="vocab-errorbook" aria-labelledby="vocab-errorbook-title" class="vocab-directory vocab-sheet"></dialog>
         </div>`;
-      this.el("collocations-deck").onclick = event => window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget);
-      this.el("exam-frequency").onclick = () => window.ExamTools.frequency(this,this.api.exam());
+      root.querySelectorAll("[data-vocab-tab]").forEach((btn) => {
+        btn.onclick = () => {
+          const target = btn.dataset.vocabTab;
+          if (target === "mine") {
+            if (this.source) {
+              this.restoreToken += 1;
+              this.finishRound();
+              this.source = null;
+              scores.setSetting(this.study, "active_book", "");
+              this.save();
+            }
+            this.booksTab = false;
+            if (!this.library) this.toggleLibrary();
+          } else if (target === "books") {
+            if (this.library) { this.library = false; }
+            else this.parkRound();
+            this.booksTab = true;
+            this.notification = "";
+            this.render(this.root);
+          } else {
+            const wasOther = this.library || this.booksTab;
+            this.library = false;
+            this.booksTab = false;
+            this.notification = "";
+            if (wasOther) this.resume();
+            this.render(this.root);
+            this.nextAudio();
+          }
+        };
+      });
+      this.el("collocations-deck").onclick = event => { this.booksTab = false; window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget); };
+      this.el("exam-frequency").onclick = () => { this.booksTab = false; window.ExamTools.frequency(this,this.api.exam()); };
       this.el("vocab-directory-open").onclick = () => this.openDirectory();
       this.el("vocab-errorbook-open").onclick = () => this.openErrorBook();
       const clearTag = this.el("vocab-clear-tag");
@@ -434,7 +482,11 @@
         this.setMode(this.mode, this.personalPool().slice(0, core.CHAPTER_SIZE));
       };
       const library = this.el("vocab-library-open");
-      if (library) library.onclick = () => this.toggleLibrary();
+      if (library) library.onclick = () => { this.booksTab = false; this.toggleLibrary(); };
+      if (activeTab === "books") {
+        this.bindBooksCenter();
+        return;
+      }
       this.renderPaperFilter();
       if (this.library) {
         this.bindLibrary();
@@ -529,6 +581,113 @@
       if (entering) this.nextAudio();
     }
 
+    booksCenterMarkup() {
+      return `<section class="vocab-books-center" id="vocab-books-center" aria-label="词书中心">
+        ${this.source ? `<div class="card vocab-book-active-banner row space-between">
+          <div>
+            <span class="plugin-badge">正在研习</span>
+            <strong>${this.escape(this.source.book.name)}</strong>
+            <span class="muted"> · 第 ${this.chapter} / ${core.chapterCount(this.source.words)} 章</span>
+          </div>
+          <div class="row">
+            <button type="button" class="btn-primary" id="vb-resume-active">继续当前词书</button>
+            <button type="button" class="btn-quiet" id="vb-back-personal">切回生词本</button>
+          </div>
+        </div>` : ""}
+        <div class="vocab-books-featured">
+          <article class="card vocab-book-card">
+            <div class="row space-between"><span class="plugin-badge">真题考频</span><span class="muted">Top 50</span></div>
+            <h3 class="paper-lib-title">真题高频词</h3>
+            <p class="muted">按当前考试真题频次自动聚合的高频词，附原卷出处例句，适合考前冲刺。</p>
+            <div class="row"><button type="button" class="btn-secondary" id="vb-card-freq">立即研习</button></div>
+          </article>
+          <article class="card vocab-book-card">
+            <div class="row space-between"><span class="plugin-badge">高阶精研</span><span class="muted">485 条</span></div>
+            <h3 class="paper-lib-title">熟词僻义与固定搭配</h3>
+            <p class="muted">四六级与考研高频熟词僻义及短语搭配，支持闪卡与真题回溯。</p>
+            <div class="row"><button type="button" class="btn-secondary" id="vb-card-colloc">打开词组</button></div>
+          </article>
+          <article class="card vocab-book-card">
+            <div class="row space-between"><span class="plugin-badge">自定义源</span><span class="muted">JSON / 镜像</span></div>
+            <h3 class="paper-lib-title">导入本地词书与镜像</h3>
+            <p class="muted">支持自定义 HTTPS 镜像地址或导入本地 JSON 词库离线学习。</p>
+            <div class="row"><button type="button" class="btn-secondary" id="vb-card-dir">管理词库与镜像</button></div>
+          </article>
+        </div>
+        <div class="card">
+          <div class="row space-between">
+            <h2 class="card-title">官方精选词书</h2>
+            <span class="muted" id="vb-catalog-status">正在读取目录…</span>
+          </div>
+          <div id="vb-catalog-grid" class="vocab-catalog-grid"></div>
+        </div>
+      </section>`;
+    }
+
+    async bindBooksCenter() {
+      const resumeBtn = this.el("vb-resume-active");
+      if (resumeBtn) resumeBtn.onclick = () => { this.booksTab = false; this.render(this.root); this.nextAudio(); };
+      const personalBtn = this.el("vb-back-personal");
+      if (personalBtn) personalBtn.onclick = () => {
+        this.restoreToken += 1;
+        this.finishRound();
+        this.source = null;
+        this.booksTab = false;
+        scores.setSetting(this.study, "active_book", "");
+        this.save();
+        this.resetSource();
+      };
+      this.el("vb-card-freq").onclick = () => { this.booksTab = false; window.ExamTools.frequency(this, this.api.exam()); };
+      this.el("vb-card-colloc").onclick = (event) => { this.booksTab = false; window.VerbaCollocations.deck(this, this.api.exam(), event.currentTarget); };
+      this.el("vb-card-dir").onclick = () => this.openDirectory();
+      const grid = this.el("vb-catalog-grid");
+      const status = this.el("vb-catalog-status");
+      const [catalog, cachedIds] = await Promise.all([dicts.catalog().catch(() => null), dicts.cachedIds()]);
+      if (!this.root || !this.booksTab || this.el("vb-catalog-grid") !== grid) return;
+      const cached = new Set(cachedIds);
+      const local = Object.entries(this.study.book_progress).filter(([, b]) => b.local)
+        .map(([id, b]) => ({ id, ...b.local, category: "本地词书" }));
+      const allBooks = [...(catalog || []), ...local];
+      status.textContent = allBooks.length ? `共 ${allBooks.length} 本 · 每章 20 词，缓存后可离线` : "目录暂不可用，可点击上方管理词库导入本地 JSON";
+      const byId = new Map(allBooks.map((b) => [b.id, b]));
+      grid.innerHTML = allBooks.map((b) => {
+        const isCached = cached.has(b.id);
+        const isCurrent = this.source?.book?.id === b.id;
+        const progress = scores.book(this.study, b.id);
+        const learned = (progress.learned || []).length;
+        const pct = b.length ? Math.min(100, Math.round((learned * 100) / b.length)) : 0;
+        return `<article class="vocab-catalog-item${isCurrent ? " is-current" : ""}">
+          <div class="row space-between">
+            <span class="plugin-tag">${this.escape(b.category || "词书")}</span>
+            <span class="plugin-status${isCached ? " is-on" : ""}">${isCached ? "已缓存" : "按需下载"}</span>
+          </div>
+          <strong>${this.escape(b.name)}</strong>
+          <div class="muted">${b.length || 0} 词 · 已掌握 ${learned} 词 (${pct}%)</div>
+          <div class="paper-lib-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+          <button type="button" class="${isCurrent ? "btn-primary" : "btn-secondary"}" data-open-catalog-book="${this.escape(b.id)}">${isCurrent ? "继续学习" : isCached ? "打开词书" : "下载并学习"}</button>
+        </article>`;
+      }).join("");
+      grid.querySelectorAll("[data-open-catalog-book]").forEach((btn) => {
+        btn.onclick = async () => {
+          const book = byId.get(btn.dataset.openCatalogBook);
+          if (!book) return;
+          btn.disabled = true;
+          btn.textContent = "加载中…";
+          try {
+            const mirror = book.url ? readMirror(localStorage) : "";
+            const result = await dicts.openBook(book, mirror, false);
+            if (!book.url) scores.registerLocal(this.study, book);
+            this.booksTab = false;
+            this.activateBook(book, result);
+          } catch (error) {
+            this.notice("词书加载失败 · " + error.message);
+            btn.disabled = false;
+            btn.textContent = "重试打开";
+          }
+        };
+      });
+    }
+
     addMarkup() {
       return `<form class="card vocab-add" id="vocab-add">
         <input id="new-word-input" class="input-control" aria-label="英文单词或短语" required maxlength="160" placeholder="英文单词或短语" />
@@ -608,6 +767,7 @@
           this.renderLibraryRows();
           return;
         }
+        if (this.booksTab) return;
         if (this.isQuick()) {
           if (changed) this.resetQuick();
           this.renderQuick();
@@ -622,6 +782,7 @@
 
     renderFlash() {
       const stage = this.el("vocab-exercise-page");
+      if (!stage) return;
       const card = this.current();
       if (!card) {
         stage.innerHTML = this.source

@@ -13,6 +13,20 @@
       document.querySelectorAll(".nav-item").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.page === page);
       });
+      const mobileBucket = page === "studio" ? "workbench"
+        : page === "analytics" ? "mistakes"
+        : (page === "sync" || page === "plugins" || page === "assistant" || String(page).startsWith("plugin:")) ? "settings"
+        : page;
+      document.querySelectorAll(".mobile-nav-item").forEach((btn) => {
+        const on = btn.dataset.mobilePage === mobileBucket;
+        btn.classList.toggle("active", on);
+        if (on) btn.setAttribute("aria-current", "page");
+        else btn.removeAttribute("aria-current");
+      });
+      if (document.body) {
+        if (page === "studio") document.body.dataset.mobileFocus = "true";
+        else if (page !== "workbench" && page !== "vocab") delete document.body.dataset.mobileFocus;
+      }
       setSidebar(false);
       renderPage(changed);
       if (changed && typeof window !== "undefined" && window.scrollTo) {

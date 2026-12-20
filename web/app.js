@@ -639,7 +639,10 @@
       button.onclick = () => openReviewQueue({ tag: button.dataset.dueTag });
     });
     const allPapersBtn = root.querySelector("#go-papers-all");
-    if (allPapersBtn) allPapersBtn.onclick = () => navigate("workbench");
+    if (allPapersBtn) allPapersBtn.onclick = () => {
+      workbenchPage.openLibrary?.();
+      navigate("workbench");
+    };
     const draftBtn = root.querySelector("#resume-draft-btn");
     if (draftBtn) draftBtn.onclick = () => navigate("studio");
     root.querySelectorAll("[data-today-plugin]").forEach((btn) => {
@@ -988,6 +991,9 @@
 
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.onclick = () => navigate(btn.dataset.page);
+    });
+    document.querySelectorAll(".mobile-nav-item").forEach((btn) => {
+      btn.onclick = () => navigate(btn.dataset.mobilePage);
     });
     const syncPluginSidebar = () => window.VerbaPlugins.applySidebar(pluginManager, state.page, navigate);
     pluginManager.onChange(() => {

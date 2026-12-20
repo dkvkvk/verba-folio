@@ -399,7 +399,7 @@
 .workbench-grid {
   --workbench-pane-height: min(calc(100dvh - 32px), 780px);
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -2463,3 +2463,290 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 .daily-goal-compact #today-focus { margin: 0; font-size: 12.5px; }
 .sprint-list-compact { margin: 0; }
 .sprint-list-compact li { padding-block: 8px; }
+
+/* ---- v4.4 Batch 3: Paper Library, 60/40 Workbench, 3-Tab Vocab & Mobile Bottom Nav ---- */
+@media (min-width: 1120px) {
+  .page-root:has(.workbench-paired) { max-width: 1320px; }
+}
+.workbench-header { margin-bottom: 12px; }
+.workbench-header-actions { flex-wrap: wrap; gap: 8px; align-items: center; }
+.workbench-mode-switch,
+.vocab-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.wb-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.wb-seg-btn:hover { color: var(--accent); }
+.wb-seg-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.wb-seg-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wb-seg-btn.active .wb-seg-count { color: var(--accent); }
+.workbench-subbar {
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.workbench-subbar-left,
+.workbench-subbar-tools {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+.workbench-subbar-tools .btn-quiet {
+  font-size: 12.5px;
+  padding: 5px 9px;
+}
+.paper-section-meta {
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+.workbench-sheet-popover {
+  position: relative;
+}
+.workbench-sheet-popover > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.workbench-sheet-popover[open] > summary {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.workbench-sheet-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  max-width: 420px;
+}
+.sheet-q-btn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sheet-q-btn.is-picked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sheet-q-btn.is-right {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.sheet-q-btn.is-wrong {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 15%, var(--surface));
+  color: var(--bad);
+}
+
+/* Paper Library Grid */
+.workbench-library-bar {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.workbench-library-top {
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.wb-lib-search {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+.wb-lib-summary { font-size: 13px; }
+.wb-lib-pills {
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.wb-pill-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin-inline: 4px;
+}
+.paper-library-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.paper-lib-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 0;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+.paper-lib-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-1px);
+}
+.paper-lib-card.is-current {
+  border-color: var(--accent);
+}
+.paper-lib-head { gap: 8px; flex-wrap: wrap; }
+.paper-lib-badges,
+.paper-lib-sections,
+.paper-lib-actions {
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.paper-lib-title {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.paper-lib-stat { font-size: 12.5px; margin-left: auto; }
+.paper-lib-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.paper-lib-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.paper-lib-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* 3-Tab Vocab & Book Center */
+.vocab-header { margin-bottom: 14px; align-items: center; }
+.vocab-quick-dock {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.vocab-quick-dock .btn-quiet {
+  font-size: 12.5px;
+  padding: 5px 10px;
+}
+.vocab-books-center {
+  display: grid;
+  gap: 16px;
+}
+.vocab-book-active-banner {
+  margin-bottom: 0;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+.vocab-books-featured {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.vocab-book-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.vocab-book-card p { margin: 0; font-size: 13px; line-height: 1.55; flex: 1; }
+.vocab-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.vocab-catalog-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.vocab-catalog-item.is-current {
+  border-color: var(--accent);
+}
+.vocab-catalog-item strong {
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.vocab-catalog-item .muted { font-size: 12.5px; }
+.vocab-catalog-item button { margin-top: auto; }
+
+/* Mobile 5-Tab Bottom Navigation */
+.mobile-bottom-nav { display: none; }
+[data-zen] .mobile-bottom-nav,
+body[data-in-exam] .mobile-bottom-nav,
+body[data-mobile-focus="true"] .mobile-bottom-nav {
+  display: none !important;
+}
+@media (max-width: 860px) {
+  .paper-library-grid,
+  .vocab-books-featured {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb-pill-sep { display: none; }
+}

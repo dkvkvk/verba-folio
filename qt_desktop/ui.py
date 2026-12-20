@@ -831,17 +831,66 @@ def resolved_fonts(preset=None, overrides=None):
     return out
 
 
-def stylesheet(dark, preset=None, fonts=None):
+UI_DENSITIES = {
+    "compact": {
+        "label": "紧凑 · 更多信息",
+        "base_font": 13,
+        "title_font": 24,
+        "heading_font": 16,
+        "btn_pad_v": 5,
+        "btn_pad_h": 12,
+        "nav_pad_v": 6,
+        "input_pad_v": 5,
+        "radius": 13,
+        "sidebar_width": 210,
+    },
+    "standard": {
+        "label": "标准 · 推荐平衡",
+        "base_font": 14,
+        "title_font": 28,
+        "heading_font": 17,
+        "btn_pad_v": 7,
+        "btn_pad_h": 15,
+        "nav_pad_v": 8,
+        "input_pad_v": 7,
+        "radius": 16,
+        "sidebar_width": 226,
+    },
+    "relaxed": {
+        "label": "宽松 · 舒适阅读",
+        "base_font": 15,
+        "title_font": 30,
+        "heading_font": 18,
+        "btn_pad_v": 9,
+        "btn_pad_h": 18,
+        "nav_pad_v": 10,
+        "input_pad_v": 9,
+        "radius": 18,
+        "sidebar_width": 242,
+    },
+}
+
+
+def stylesheet(dark, preset=None, fonts=None, density=None):
     font_map = resolved_fonts(preset, fonts)
+    if density not in UI_DENSITIES:
+        app = QApplication.instance()
+        stored = app.property("cetUiDensity") if app is not None else None
+        density = stored if stored in UI_DENSITIES else "standard"
+    spec = UI_DENSITIES[density]
     return """
-    QWidget {{ background:{bg}; color:{ink}; font-family:{font_ui}; font-size:14px; }}
+    QWidget {{ background:{bg}; color:{ink}; font-family:{font_ui}; font-size:{base_font}px; }}
     QMainWindow, QDialog, QScrollArea {{ background:{bg}; }}
+    QMenuBar {{ background:{nav}; color:{ink_soft}; border-bottom:1px solid {border}; padding:2px 8px; spacing:4px; }}
+    QMenuBar::item {{ background:transparent; padding:5px 10px; border-radius:8px; }}
+    QMenuBar::item:selected {{ background:{hover}; color:{ink}; }}
+    QMenuBar::item:pressed {{ background:{selected}; color:{accent}; }}
     QFrame#Sidebar {{ background:{nav}; border:0; border-right:1px solid {border}; }}
     QStatusBar {{ background:{nav}; border-top:1px solid {border}; padding:2px 10px; }}
     QStatusBar::item {{ border:0; }}
     QFrame#Flat {{ background:transparent; border:0; }}
     QFrame#Card, QFrame#Panel, QFrame#SidePanel, QFrame#FocusPanel {{
-        background:{sheet}; border:1px solid {border}; border-radius:16px;
+        background:{sheet}; border:1px solid {border}; border-radius:{radius}px;
     }}
     QFrame#Flashcard {{
         background:{sheet}; border:1.5px solid {selected_border}; border-radius:20px;
@@ -865,9 +914,9 @@ def stylesheet(dark, preset=None, fonts=None):
     QLabel {{ background:transparent; }}
     QLabel#Brand {{ font-family:{font_display}; font-size:20px; font-weight:700; color:{ink}; }}
     QLabel#BrandSub {{ font-family:{font_mono}; font-size:11.5px; color:{mute}; }}
-    QLabel#Title {{ font-family:{font_display}; font-size:28px; font-weight:700; color:{ink}; }}
+    QLabel#Title {{ font-family:{font_display}; font-size:{title_font}px; font-weight:700; color:{ink}; }}
     QLabel#FocusTitle {{ font-family:{font_display}; font-size:21px; font-weight:700; color:{ink}; }}
-    QLabel#Heading {{ font-family:{font_display}; font-size:17px; font-weight:700; color:{ink}; }}
+    QLabel#Heading {{ font-family:{font_display}; font-size:{heading_font}px; font-weight:700; color:{ink}; }}
     QLabel#RowTitle {{ font-size:15px; font-weight:700; color:{ink}; }}
     QLabel#Display {{ font-family:{font_display}; font-size:36px; font-weight:700; color:{ink}; }}
     QLabel#VocabularyWord {{ font-family:{font_display}; font-size:48px; font-weight:700; color:{ink}; }}
@@ -908,7 +957,7 @@ def stylesheet(dark, preset=None, fonts=None):
 
     QPushButton {{
         border:1px solid {border_strong}; background:{sheet}; color:{ink};
-        border-radius:11px; padding:7px 15px; min-height:20px; font-weight:400;
+        border-radius:11px; padding:{btn_pad_v}px {btn_pad_h}px; min-height:20px; font-weight:400;
     }}
     QPushButton:hover {{ background:{hover_card}; border-color:{border_strong}; }}
     QPushButton:focus {{ border-color:{focus}; }}
@@ -957,7 +1006,7 @@ def stylesheet(dark, preset=None, fonts=None):
 
     QPushButton#Nav {{
         text-align:left; border:1px solid transparent; border-radius:11px;
-        padding:8px 12px; min-height:18px; background:transparent; color:{ink_soft}; font-weight:400;
+        padding:{nav_pad_v}px 12px; min-height:18px; background:transparent; color:{ink_soft}; font-weight:400;
     }}
     QPushButton#Nav:hover {{ background:{hover}; color:{ink}; }}
     QPushButton#Nav:focus {{ border-color:{focus}; }}
@@ -978,7 +1027,7 @@ def stylesheet(dark, preset=None, fonts=None):
     QMenu::separator {{ height:1px; background:{border}; margin:4px 8px; }}
 
     QLineEdit, QTextEdit, QPlainTextEdit, QListWidget, QTableWidget, QSpinBox {{
-        background:{sheet}; border:1px solid {border_strong}; border-radius:12px; padding:7px 11px;
+        background:{sheet}; border:1px solid {border_strong}; border-radius:12px; padding:{input_pad_v}px 11px;
         color:{ink}; selection-background-color:{selected}; selection-color:{ink};
     }}
     QTextEdit#ChatTranscript {{
@@ -1079,6 +1128,7 @@ def stylesheet(dark, preset=None, fonts=None):
     QSplitter::handle {{ background:{bg}; width:8px; }}
     """.format(
         **theme_colors(dark, preset),
+        **spec,
         font_ui=font_map["ui"],
         font_display=font_map["display"],
         font_reading=font_map["reading"],

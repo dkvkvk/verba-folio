@@ -27,7 +27,7 @@ from command_palette import Command, CommandPalette
 from focus_timer import FocusDialog
 from assistant import AssistantMiniPopup, AssistantPanel, ChatStore, protect
 from runtime import ASSETS, Content, EXAMS, StudyAPI, exam_of, paper_title, profile_path, read_json, section_title, write_json
-from ui import (AppStyle, ChoiceBox, reading_scale_choice, FONT_OPTIONS, Job, THEME_PRESETS, box, button, choose, divider, highlight_column,
+from ui import (AppStyle, ChoiceBox, reading_scale_choice, FONT_OPTIONS, Job, THEME_PRESETS, UI_DENSITIES, box, button, choose, divider, highlight_column,
                 label, menu_button, metric_strip, navigation_icon, opened_file, reader, resolved_fonts, scroll_body,
                 set_rows, stylesheet, table, theme_colors, toolbar)
 from tools_dialogs import CloudSyncDialog, LanDialog, UpdateDialog
@@ -823,6 +823,10 @@ class Preferences(QWidget):
         self.reading_scale = reading_scale_choice(window.book.study.setting("reading_scale"))
         self.reading_scale.activated.connect(
             lambda _: window.study_action(lambda: window.book.study.set_setting("reading_scale", self.reading_scale.currentData())))
+        self.density_choice = ChoiceBox()
+        self.density_choice.setAccessibleName("界面密度")
+        for d_key, d_spec in UI_DENSITIES.items():
+            self.density_choice.addItem(d_spec["label"], d_key)
         self.exam_choice = ChoiceBox()
         self.exam_choice.setAccessibleName("考试范围")
         for key, name in EXAMS.items():
@@ -833,6 +837,7 @@ class Preferences(QWidget):
         general_rows = (
             ("视觉预设", self.preset_choice),
             ("明暗模式", self.theme_choice),
+            ("界面密度", self.density_choice),
             ("阅读字号", self.reading_scale),
             ("考试范围", self.exam_choice),
             ("原卷 PDF 目录", pdf_button),
@@ -975,6 +980,8 @@ class Preferences(QWidget):
         p_idx = self.preset_choice.findData(preset)
         self.preset_choice.setCurrentIndex(p_idx if p_idx >= 0 else 0)
         self.theme_choice.setCurrentIndex(self.theme_choice.findData(self.window.book.study.setting("theme_mode")))
+        d_idx = self.density_choice.findData(self.window.prefs.get("density", "standard"))
+        self.density_choice.setCurrentIndex(d_idx if d_idx >= 0 else 1)
         self.reading_scale.setCurrentIndex(self.reading_scale.findData(self.window.book.study.setting("reading_scale")))
         self.exam_choice.setCurrentIndex(self.exam_choice.findData(self.window.exam))
         stored_fonts = self.window.prefs.get("fonts") or {}
@@ -1005,11 +1012,12 @@ class Preferences(QWidget):
         mode = self.theme_choice.currentData()
         dark = self.window.dark_for_mode(mode)
         preset = self.preset_choice.currentData() or "oxford"
+        density = self.density_choice.currentData() or "standard"
         fonts = {role: val for role, val in self._selected_fonts().items() if val}
         exam = self.exam_choice.currentData()
-        self.window.prefs.update(dark=mode == "dark", preset=preset, fonts=fonts, pdf_folder=self.pdf_folder)
+        self.window.prefs.update(dark=mode == "dark", preset=preset, density=density, fonts=fonts, pdf_folder=self.pdf_folder)
         self.window.book.study.set_setting("theme_mode", mode)
-        self.window.apply_appearance(dark=dark, preset=preset, fonts=fonts, save=False)
+        self.window.apply_appearance(dark=dark, preset=preset, fonts=fonts, density=density, save=False)
         if exam != self.window.exam:
             self.window.selector.setCurrentIndex(self.window.selector.findData(exam))
         else:
@@ -1145,7 +1153,15 @@ class Window(QMainWindow):
         self.current = "today"
         self.setWindowTitle(f"素笺研习 · Verba Folio {VERSION}")
         self.setMinimumSize(720, 480)
-        self.resize(1290, 820)
+        saved_geom = self.prefs.get("window_geometry")
+        init_w, init_h = (int(saved_geom[0]), int(saved_geom[1])) if (isinstance(saved_geom, list) and len(saved_geom) >= 2) else (1290, 820)
+        screen = self.screen().availableGeometry() if self.screen() is not None else None
+        if screen is not None and QApplication.platformName() != "offscreen":
+            init_w = min(max(720, init_w), max(720, screen.width() - 24))
+            init_h = min(max(480, init_h), max(480, screen.height() - 40))
+        self.resize(init_w, init_h)
+        if isinstance(saved_geom, list) and len(saved_geom) >= 3 and saved_geom[2] and QApplication.platformName() != "offscreen":
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
         main = QWidget()
         shell = QHBoxLayout(main)
         shell.setContentsMargins(0, 0, 0, 0)
@@ -1156,6 +1172,7 @@ class Window(QMainWindow):
         self.sidebar.setWidgetResizable(True)
         self.sidebar.setFixedWidth(226)
         self.sidebar.setWidget(sidebar)
+        self.sidebar_collapsed = bool(self.prefs.get("sidebar_collapsed", False))
         self.zen = bool(self.prefs.get("zen"))
         self.practice_dialog = None
         sidebar.setMinimumWidth(180)
@@ -1174,9 +1191,18 @@ class Window(QMainWindow):
         brand_text = QVBoxLayout()
         brand_text.setContentsMargins(0, 0, 0, 0)
         brand_text.setSpacing(1)
-        brand_text.addWidget(label("素笺研习", "Brand"))
-        brand_text.addWidget(label(f"Verba Folio · v{VERSION}", "BrandSub"))
+        brand_title = label("素笺研习", "Brand")
+        brand_title.setWordWrap(False)
+        brand_sub = label(f"v{VERSION}", "BrandSub")
+        brand_sub.setWordWrap(False)
+        brand_text.addWidget(brand_title)
+        brand_text.addWidget(brand_sub)
         brand_row.addLayout(brand_text, 1)
+        self.sidebar_collapse_btn = button("⟨", lambda: self.set_sidebar_collapsed(True), "Quiet")
+        self.sidebar_collapse_btn.setToolTip("收起侧栏 (Ctrl+B)")
+        self.sidebar_collapse_btn.setFixedSize(28, 28)
+        self.sidebar_collapse_btn.setStyleSheet("padding: 0px;")
+        brand_row.addWidget(self.sidebar_collapse_btn, 0, Qt.AlignmentFlag.AlignTop)
         brand_layout.addLayout(brand_row)
         sidebar_body.addWidget(brand_box)
         sidebar_body.addSpacing(10)
@@ -1239,6 +1265,10 @@ class Window(QMainWindow):
         self.cloud_quick = button("立即同步", lambda: self.show_cloud_sync(quick=True), "Quiet")
         status_bar = self.statusBar()
         status_bar.setSizeGripEnabled(False)
+        self.sidebar_expand_btn = button("☰ 侧栏", lambda: self.set_sidebar_collapsed(False), "Quiet")
+        self.sidebar_expand_btn.setToolTip("展开左侧导航栏 (Ctrl+B)")
+        self.sidebar_expand_btn.setVisible(self.sidebar_collapsed)
+        status_bar.addWidget(self.sidebar_expand_btn)
         status_bar.addWidget(self.status)
         status_bar.addWidget(self.cloud_badge)
         status_bar.addWidget(self.cloud_quick)
@@ -1285,7 +1315,8 @@ class Window(QMainWindow):
         self.viewport.setWidget(self.stack)
         shell.addWidget(self.viewport, 1)
         self.setCentralWidget(main)
-        for sequence, action in (("Ctrl+K", self.open_commands), ("Ctrl+Shift+Z", self.toggle_zen), ("?", self.show_shortcuts)):
+        self._build_menubar()
+        for sequence, action in (("Ctrl+K", self.open_commands), ("Ctrl+B", self.toggle_sidebar), ("Ctrl+Shift+Z", self.toggle_zen), ("?", self.show_shortcuts)):
             shortcut = QShortcut(QKeySequence(sequence), self)
             shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
             shortcut.setAutoRepeat(False)
@@ -1301,6 +1332,7 @@ class Window(QMainWindow):
         self.apply_appearance(
             preset=self.prefs.get("preset", "oxford"),
             fonts=self.prefs.get("fonts"),
+            density=self.prefs.get("density", "standard"),
             save=False,
         )
         self.apply_module_visibility()
@@ -1544,9 +1576,73 @@ class Window(QMainWindow):
                 self.auto_sync_requested = True
                 self.auto_sync_after = time.monotonic() + .75
 
+    def _build_menubar(self):
+        bar = self.menuBar()
+        file_menu = bar.addMenu("文件(&F)")
+        file_menu.addAction("导入 ESQ 题库…", self.choose_esq)
+        file_menu.addAction("导入试卷 JSON / TXT…", self.choose_json_paper)
+        file_menu.addAction("快速导入英文短文…", self.choose_article)
+        file_menu.addSeparator()
+        file_menu.addAction("导出本地备份 JSON…", self.preferences.export_backup)
+        file_menu.addAction("加密导出备份 JSON…", self.preferences.export_encrypted_backup)
+        file_menu.addAction("预览并导入备份…", self.preferences.import_backup)
+        file_menu.addSeparator()
+        file_menu.addAction("退出", self.close)
+
+        study_menu = bar.addMenu("学习(&S)")
+        for key, caption in (("today", "今日日课"), ("words", "拾词温故"), ("papers", "真题文库"),
+                             ("listening", "听音辨微"), ("studio", "写译专项"), ("review", "错题拾遗"), ("study", "学情析微")):
+            study_menu.addAction(caption, lambda name=key: self.go(name))
+
+        view_menu = bar.addMenu("视图(&V)")
+        view_menu.addAction("展开 / 收起侧栏\tCtrl+B", self.toggle_sidebar)
+        view_menu.addAction("切换沉浸书斋\tCtrl+Shift+Z", self.toggle_zen)
+        view_menu.addAction("切换明暗主题", self.cycle_theme)
+        density_menu = view_menu.addMenu("界面密度")
+        for d_key, d_spec in UI_DENSITIES.items():
+            density_menu.addAction(d_spec["label"], lambda k=d_key: self.set_density(k))
+
+        tools_menu = bar.addMenu("工具(&T)")
+        tools_menu.addAction("全局命令面板\tCtrl+K", self.open_commands)
+        tools_menu.addAction("AI 研习助教", lambda: self.go("assistant"))
+        tools_menu.addAction("插件中心", lambda: self.go("plugins"))
+        tools_menu.addSeparator()
+        tools_menu.addAction("番茄专注钟", self.open_focus)
+        tools_menu.addAction("专注白噪音", self.open_ambient)
+        tools_menu.addSeparator()
+        tools_menu.addAction("云端同步", self.show_cloud_sync)
+        tools_menu.addAction("局域网同步", self.show_lan)
+
+        help_menu = bar.addMenu("帮助(&H)")
+        help_menu.addAction("使用指引", self.show_guide)
+        help_menu.addAction("数据互传帮助", lambda: self.show_sync_help("overview"))
+        help_menu.addAction("快捷键速查\t?", self.show_shortcuts)
+        help_menu.addSeparator()
+        help_menu.addAction("检查更新", self.show_updates)
+
+    def set_sidebar_collapsed(self, collapsed, save=True):
+        self.sidebar_collapsed = bool(collapsed)
+        if save:
+            self.prefs["sidebar_collapsed"] = self.sidebar_collapsed
+            self.save_prefs()
+        self.apply_zen()
+
+    def toggle_sidebar(self):
+        self.set_sidebar_collapsed(not self.sidebar_collapsed)
+
+    def set_density(self, density):
+        if density not in UI_DENSITIES:
+            return
+        self.apply_appearance(density=density, save=True)
+        if self.current == "settings":
+            self.preferences.refresh()
+        self.status.setText(f"界面密度已切换为：{UI_DENSITIES[density]['label']}")
+
     def apply_zen(self):
         active = self.zen and self.current == "words"
-        self.sidebar.setVisible(not active)
+        show_sidebar = not active and not self.sidebar_collapsed
+        self.sidebar.setVisible(show_sidebar)
+        self.sidebar_expand_btn.setVisible(not active and self.sidebar_collapsed)
         self.statusBar().setVisible(not active)
         self.words.set_zen(active)
 
@@ -1642,17 +1738,23 @@ class Window(QMainWindow):
             if player is not None:
                 player.close_media()
 
-    def apply_appearance(self, dark=None, preset=None, fonts=None, save=True):
+    def apply_appearance(self, dark=None, preset=None, fonts=None, density=None, save=True):
         application = QApplication.instance()
         dark_val = self.dark_for_mode(self.book.study.setting("theme_mode")) if dark is None else bool(dark)
         preset_val = preset or self.prefs.get("preset", "oxford")
         if preset_val not in THEME_PRESETS:
             preset_val = "oxford"
+        density_val = density or self.prefs.get("density", "standard")
+        if density_val not in UI_DENSITIES:
+            density_val = "standard"
         font_cfg = dict(self.prefs.get("fonts") or {}) if fonts is None else dict(fonts or {})
         application.setProperty("cetDarkTheme", dark_val)
         application.setProperty("cetThemePreset", preset_val)
         application.setProperty("cetFontConfig", font_cfg)
-        application.setStyleSheet(stylesheet(dark_val, preset_val, font_cfg))
+        application.setProperty("cetUiDensity", density_val)
+        application.setStyleSheet(stylesheet(dark_val, preset_val, font_cfg, density_val))
+        if hasattr(self, "sidebar"):
+            self.sidebar.setFixedWidth(UI_DENSITIES[density_val]["sidebar_width"])
         for key, control in self.navigation.items():
             control.setIcon(navigation_icon(key, key == self.current, dark_val))
         if self.assistant is not None:
@@ -1666,6 +1768,7 @@ class Window(QMainWindow):
         if save:
             self.prefs["dark"] = dark_val
             self.prefs["preset"] = preset_val
+            self.prefs["density"] = density_val
             self.prefs["fonts"] = {k: v for k, v in font_cfg.items() if v}
             self.save_prefs()
 
@@ -1827,6 +1930,10 @@ class Window(QMainWindow):
         actions = [
             Command("番茄专注钟", "动作", self.open_focus, "focus pomodoro 计时"),
             Command("切换沉浸书斋", "动作", self.toggle_zen, "zen 沉浸 专注"),
+            Command("展开 / 收起侧栏", "动作", self.toggle_sidebar, "sidebar 侧栏 导航"),
+            Command("界面密度：紧凑", "动作", lambda: self.set_density("compact"), "density 紧凑"),
+            Command("界面密度：标准", "动作", lambda: self.set_density("standard"), "density 标准"),
+            Command("界面密度：宽松", "动作", lambda: self.set_density("relaxed"), "density 宽松"),
             Command("切换主题", "动作", self.cycle_theme, "theme 暗色 浅色"),
             Command("开始错题重练", "动作", self.redo_command, "redo"),
             Command("开关专注白噪音", "动作", self.toggle_ambient, "ambient white noise"),
@@ -2180,6 +2287,14 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.cloud_closing = True
+        try:
+            maximized = bool(self.isMaximized())
+            geom = self.normalGeometry() if maximized else self.geometry()
+            self.prefs["window_geometry"] = [max(720, geom.width()), max(480, geom.height()), maximized]
+            self.prefs["sidebar_collapsed"] = self.sidebar_collapsed
+            self.save_prefs()
+        except OSError:
+            pass
         for timer in self.findChildren(QTimer):
             timer.stop()
         if self.studio is not None:
