@@ -1,5 +1,5 @@
 /* Pages stamps SHELL_REVISION with a digest of the deployed assets. */
-const SHELL_REVISION = "web-assets-tour-palette-dev";
+const SHELL_REVISION = "web-assets-v44-controls-dev";
 importScripts("./cache-lru.js");
 const scope = self.registration.scope;
 const cachePrefix = "verba-folio-shell:" + scope + ":";

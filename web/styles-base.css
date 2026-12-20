@@ -210,17 +210,273 @@ html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
   cursor: default;
 }
 
-.select-control,
-.input-control,
-.textarea-control {
+:where(select, .select-control, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="date"], [type="hidden"]), .input-control, textarea, .textarea-control) {
   font-family: var(--font-ui);
   font-size: 13.5px;
+  line-height: 1.35;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--control-border);
-  border-radius: 11px;
-  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  min-height: 36px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
+
+:where(select, .select-control, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="date"], [type="hidden"]), .input-control, textarea, .textarea-control):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+}
+
+:where(select, .select-control, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="date"], [type="hidden"]), .input-control, textarea, .textarea-control):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Unified styled <select> trigger + custom rounded popover menu in Chromium 135+ */
+select,
+.select-control {
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+}
+
+select option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+@supports not (appearance: base-select) {
+  select,
+  .select-control {
+    appearance: none;
+    padding-inline-end: 30px;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 15px) 50%,
+      calc(100% - 10px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+  }
+}
+
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    min-height: 36px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  select:open {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  select::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-inline-start: auto;
+    margin-top: -2px;
+    flex-shrink: 0;
+    border-right: 1.75px solid var(--muted);
+    border-bottom: 1.75px solid var(--muted);
+    transform: rotate(45deg);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
+  }
+
+  select:open::picker-icon {
+    margin-top: 2px;
+    border-color: var(--accent);
+    transform: rotate(-135deg);
+  }
+
+  select::picker(select) {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 5px;
+    margin-block: 5px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+    min-width: anchor-size(width);
+    max-height: min(320px, 55dvh);
+    overflow-y: auto;
+    transition: opacity 0.14s ease, transform 0.14s ease, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
+  }
+
+  html[data-theme="dark"] select::picker(select) {
+    border-color: color-mix(in srgb, var(--muted) 36%, var(--border));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32);
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  select option:hover,
+  select option:focus {
+    background: var(--surface-alt);
+  }
+
+  select option:checked {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--accent);
+    font-size: 12.5px;
+  }
+}
+
+/* Unified checkboxes & radio buttons across all pages and dialogs */
+:where(input[type="checkbox"], input[type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  vertical-align: middle;
+  background: var(--surface);
+  border: 1.5px solid var(--control-border);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+input[type="checkbox"] {
+  border-radius: 5px;
+}
+
+input[type="radio"] {
+  border-radius: 999px;
+}
+
+:where(input[type="checkbox"], input[type="radio"]):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+
+:where(input[type="checkbox"], input[type="radio"]):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 4.5px;
+  height: 8.5px;
+  margin-top: -1.5px;
+  border-right: 2px solid var(--on-accent);
+  border-bottom: 2px solid var(--on-accent);
+  transform: rotate(42deg);
+}
+
+input[type="radio"]:checked::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--on-accent);
+}
+
+/* Unified range sliders */
+input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  transition: transform 0.12s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+}
+
+/* Unified file input button */
+input[type="file"]::file-selector-button {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 12px;
+  margin-inline-end: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+/* Unified progress bars */
+progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--accent-soft);
+}
+progress::-webkit-progress-bar { background: var(--accent-soft); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 
 .input-control,
 .textarea-control {

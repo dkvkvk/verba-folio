@@ -1440,14 +1440,14 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 /* Dialogs, guides, synchronization and paper builder */
 .shortcut-dialog {
   width: min(420px, calc(100% - 32px));
-  padding: 18px;
+  padding: 18px 20px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-hover);
 }
-.shortcut-dialog::backdrop { background: rgba(16, 20, 25, 0.44); }
+.shortcut-dialog::backdrop { background: rgba(15, 23, 42, 0.44); backdrop-filter: blur(3px); }
 .shortcut-dialog .card-title { margin: 0; }
 .shortcut-dialog dl { display: grid; gap: 12px; margin: 16px 0 0; }
 .shortcut-dialog dl > div { display: grid; grid-template-columns: 7ch 1fr; align-items: center; gap: 14px; }
@@ -1920,11 +1920,11 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 
 .quick-dialog {
   position: fixed; inset: 0; margin: auto; width: min(540px, calc(100% - 20px));
-  max-height: calc(100dvh - 24px); border: 1px solid var(--border); border-radius: 18px;
-  background: var(--surface); color: var(--text); padding: 14px; overflow-y: auto;
-  box-shadow: var(--shadow);
+  max-height: calc(100dvh - 24px); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); padding: 16px 18px; overflow-y: auto;
+  box-shadow: var(--shadow-hover);
 }
-.quick-dialog::backdrop { background: rgb(10 14 20 / 55%); }
+.quick-dialog::backdrop { background: rgb(15 23 42 / 48%); backdrop-filter: blur(3px); }
 .quick-dialog[open] { display: grid; gap: 8px; }
 #command-results { min-width: 0; max-height: min(440px, 56dvh); overflow-y: auto; }
 #command-results li {
@@ -1964,9 +1964,9 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .paper-builder-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 10px; }
 .paper-builder label, .paper-builder fieldset { display: grid; gap: 5px; min-width: 0; }
 .paper-builder fieldset { border: 1px solid var(--border); border-radius: 16px; margin: 0; padding: 12px; }
-.paper-builder input, .paper-builder textarea, .paper-builder select {
-  box-sizing: border-box; width: 100%; min-width: 0; padding: 8px;
-  border: 1px solid var(--border); border-radius: 11px; background: var(--surface-alt); color: var(--text); font: inherit;
+.paper-builder input:not([type="checkbox"], [type="radio"]), .paper-builder textarea, .paper-builder select {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 12px;
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit;
 }
 .paper-builder textarea { resize: vertical; }
 .paper-builder details { background: var(--surface-alt); border-radius: 12px; padding: 10px; }
