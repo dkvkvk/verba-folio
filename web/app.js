@@ -502,7 +502,10 @@
     const activeDraft = [...(state.webRecords.compositions || [])]
       .filter((row) => !row.completed_at && String(row.draft || "").trim())
       .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
-    const featuredPaper = papers.find((p) => p.paper_key === state.activePaperKey) || papers[0];
+    const isDefaultSample = String(state.activePaperKey || "").endsWith("-sample") && papers[0] && !String(papers[0].paper_key || "").endsWith("-sample");
+    const featuredPaper = isDefaultSample
+      ? papers[0]
+      : (papers.find((p) => p.paper_key === state.activePaperKey) || papers[0]);
     const enabledPlugins = pluginManager.enabledPlugins();
     const monthDay = `${today.getMonth() + 1} 月 ${today.getDate()} 日`;
     root.innerHTML = `
