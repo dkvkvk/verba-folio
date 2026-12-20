@@ -228,20 +228,24 @@ internal fun PluginsCenterPage(model: FolioModel) {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(PageSpace).testTag("plugins-center-list"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { model.pluginCenterOpen.value = false }) { Text("← 返回") }
-                Text("插件中心", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(
-                    onClick = { model.refreshPlugins() },
-                    enabled = !refreshing,
-                ) { Text(if (refreshing) "刷新中…" else "刷新目录") }
-            }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = { model.pluginCenterOpen.value = false }) { Text("← 返回") }
+            Text("插件中心", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            OutlinedButton(
+                onClick = { model.refreshPlugins() },
+                enabled = !refreshing,
+            ) { Text(if (refreshing) "刷新中…" else "刷新目录") }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(PageSpace).testTag("plugins-center-list"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         item {
             Text(
                 "核心安装包保持轻量，${plugins.size} 款官方英语扩展均按需从 GitHub 下载并校验 SHA-256，可随时启用、停用或卸载。",
@@ -380,6 +384,7 @@ internal fun PluginsCenterPage(model: FolioModel) {
                     }
                 }
             }
+        }
         }
     }
 }
