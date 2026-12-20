@@ -553,6 +553,7 @@
 .listening-panel .row > * { min-width: 0; }
 .listening-panel .listening-controls { gap: 6px 8px; margin-top: 6px; }
 .listening-panel .listening-controls :is(button, select) { padding: 5px 10px; font-size: 12.5px; }
+.listening-panel .listening-controls select { padding-inline-end: 30px; }
 .listening-panel > small.muted { display: block; margin-top: 6px; font-size: 11.5px; line-height: 1.5; }
 .listening-panel > details { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .listening-panel > details > summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--accent); padding-block: 2px; }
@@ -1966,8 +1967,9 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .paper-builder fieldset { border: 1px solid var(--border); border-radius: 16px; margin: 0; padding: 12px; }
 .paper-builder input:not([type="checkbox"], [type="radio"]), .paper-builder textarea, .paper-builder select {
   box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 12px;
-  border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit;
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm); background-color: var(--surface); color: var(--text); font: inherit;
 }
+.paper-builder select { padding-inline-end: 34px; }
 .paper-builder textarea { resize: vertical; }
 .paper-builder details { background: var(--surface-alt); border-radius: 12px; padding: 10px; }
 .paper-builder details[open] > * + * { margin-top: 8px; }
@@ -1978,7 +1980,7 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 /* Writing studio */
 .ws { max-width: 1320px; margin: auto; line-height: 1.65; overflow-wrap: anywhere; }
 .ws :is(input, textarea, button, select) {
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1986,8 +1988,9 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
   max-width: 100%;
   min-width: 0;
   font: inherit;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
+.ws select { padding-inline-end: 34px; }
 .ws :is(input, textarea, select):focus-visible { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
 .ws :is(button, summary) { cursor: pointer; }
 .ws button:hover:not(:disabled), .ws summary:hover { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 34%, var(--border)); }

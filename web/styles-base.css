@@ -203,7 +203,11 @@ html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+:where(input, select, textarea):focus-visible {
+  outline-offset: 1px;
 }
 
 :where(button, input, select, textarea):disabled {
@@ -214,7 +218,7 @@ html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
   font-family: var(--font-ui);
   font-size: 13.5px;
   line-height: 1.35;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
@@ -232,12 +236,39 @@ html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-/* Unified styled <select> trigger + custom rounded popover menu in Chromium 135+ */
+/* Unified custom-enhanced <select> trigger + floating rounded popover menu (all browsers) */
 select,
 .select-control {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   cursor: pointer;
   max-width: 100%;
   min-width: 0;
+  padding-inline-end: 34px;
+  text-overflow: ellipsis;
+  background-image: var(--select-chevron);
+  background-position: right 10px center;
+  background-size: 15px 15px;
+  background-repeat: no-repeat;
+}
+
+select::picker-icon {
+  display: none !important;
+  content: none !important;
+}
+
+select::-ms-expand {
+  display: none;
+}
+
+select[data-select-open="true"],
+.select-control[data-select-open="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+  background-image: var(--select-chevron-open);
 }
 
 select option {
@@ -245,116 +276,89 @@ select option {
   color: var(--text);
 }
 
-@supports not (appearance: base-select) {
-  select,
-  .select-control {
-    appearance: none;
-    padding-inline-end: 30px;
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-    background-position:
-      calc(100% - 15px) 50%,
-      calc(100% - 10px) 50%;
-    background-size: 5px 5px, 5px 5px;
-    background-repeat: no-repeat;
-  }
+@keyframes vf-select-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@supports (appearance: base-select) {
-  select,
-  select::picker(select) {
-    appearance: base-select;
-  }
+.vf-select-menu {
+  position: fixed;
+  z-index: 2147483000;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: vf-select-pop 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
 
-  select {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 12px;
-    min-height: 36px;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--control-border);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+html[data-theme="dark"] .vf-select-menu {
+  border-color: color-mix(in srgb, var(--muted) 36%, var(--border));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);
+}
 
-  select:open {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
-  }
+.vf-select-group {
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
 
-  select::picker-icon {
-    content: "";
-    width: 6px;
-    height: 6px;
-    margin-inline-start: auto;
-    margin-top: -2px;
-    flex-shrink: 0;
-    border-right: 1.75px solid var(--muted);
-    border-bottom: 1.75px solid var(--muted);
-    transform: rotate(45deg);
-    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
-  }
+.vf-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
 
-  select:open::picker-icon {
-    margin-top: 2px;
-    border-color: var(--accent);
-    transform: rotate(-135deg);
-  }
+.vf-select-option:hover:not(:disabled),
+.vf-select-option.is-active:not(:disabled) {
+  background: var(--surface-alt);
+}
 
-  select::picker(select) {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 5px;
-    margin-block: 5px;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
-    min-width: anchor-size(width);
-    max-height: min(320px, 55dvh);
-    overflow-y: auto;
-    transition: opacity 0.14s ease, transform 0.14s ease, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
-  }
+.vf-select-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
 
-  html[data-theme="dark"] select::picker(select) {
-    border-color: color-mix(in srgb, var(--muted) 36%, var(--border));
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32);
-  }
+.vf-select-option.is-selected.is-active {
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--accent) 15%);
+}
 
-  select option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 11px;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text);
-    font-size: 13.5px;
-    line-height: 1.4;
-    cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
-  }
+.vf-select-option:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
 
-  select option:hover,
-  select option:focus {
-    background: var(--surface-alt);
-  }
+.vf-select-option-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-  select option:checked {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  select option::checkmark {
-    order: 1;
-    margin-inline-start: auto;
-    color: var(--accent);
-    font-size: 12.5px;
-  }
+.vf-select-option-check {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* Unified checkboxes & radio buttons across all pages and dialogs */
@@ -477,6 +481,35 @@ progress {
 progress::-webkit-progress-bar { background: var(--accent-soft); border-radius: 999px; }
 progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+
+/* Unified <details>/<summary> disclosure chevron (replaces raw OS triangle) */
+:where(details > summary) {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+:where(details > summary)::-webkit-details-marker,
+:where(details > summary)::marker {
+  display: none;
+  content: "";
+}
+:where(details > summary)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  opacity: 0.65;
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+:where(details[open] > summary)::before {
+  transform: rotate(45deg);
+  opacity: 0.9;
+}
 
 .input-control,
 .textarea-control {

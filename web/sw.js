@@ -1,5 +1,5 @@
 /* Pages stamps SHELL_REVISION with a digest of the deployed assets. */
-const SHELL_REVISION = "web-assets-v44-controls-dev";
+const SHELL_REVISION = "web-assets-v44-ui-select2-dev";
 importScripts("./cache-lru.js");
 const scope = self.registration.scope;
 const cachePrefix = "verba-folio-shell:" + scope + ":";
@@ -13,7 +13,7 @@ const shellFiles = [
   "video-guides.js", "video-panel.js", "mistake-tags.js", "collocations.js", "sync-envelope.js", "sync-merge.js", "sync-providers.js", "sync.js", "sync-page.js", "state-storage.js",
   "highlights.js", "word-collector.js", "vocab-library.js", "vocab-quick.js", "workbench-reading.js", "workbench-writing.js", "workbench-page.js",
   "vocab-sheets.js", "vocab-books.js", "vocab-typing.js", "vocab-page.js", "guide.js",
-  "smart-round.js", "smart-round.css", "plugins.js", "plugins-registry.json",
+  "smart-round.js", "smart-round.css", "ui-select.js", "plugins.js", "plugins-registry.json",
   "app-appearance.js", "app-router.js", "app-review.js", "app-analytics.js", "app-assistant.js", "app.js",
 ];
 const urlFor = (path) => new URL(path, scope).href;
