@@ -1988,7 +1988,7 @@ async function checkDirectAssets(browser, base) {
       await open.first().click();
     } else {
       await page.locator(".mobile-bar [data-commands]").click();
-      await page.locator("#command-query").fill(reading.paper_key);
+      await page.locator("#command-query").fill(reading.title);
       await page.locator('#command-results [role="option"]').first().click();
     }
     await page.locator('[data-paper-section="listening"]').click();
