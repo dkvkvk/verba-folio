@@ -178,6 +178,8 @@
   });
 
 
+  let pendingStudioTask = null;
+
   const { navigate, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
     window.VerbaAppRouter.create({
       state, saveState: saveInMemoryOnFailure, allPapersForExam, applyZen,
@@ -185,7 +187,11 @@
       leaveVocab: () => vocabularyPage.leave(), leaveWorkbench: () => workbenchPage.leave(),
       renderers: {
         today: renderToday, vocab: (root) => vocabularyPage.render(root),
-        studio: (root) => window.Writing.render(root, { state, saveState: saveInMemoryOnFailure, scheduleSave, mergeSavedProgress, openAssistant, escapeHtml, showToast }),
+        studio: (root) => {
+          const handoff = pendingStudioTask;
+          pendingStudioTask = null;
+          return window.Writing.render(root, { state, saveState: saveInMemoryOnFailure, scheduleSave, mergeSavedProgress, openAssistant, escapeHtml, showToast, initialTask: handoff });
+        },
         workbench: renderWorkbench, mistakes: renderMistakes, analytics: root => {
           renderAnalytics(root);
           window.ExamRoom.chart(root,{state,reopen: row=>fullExam(null,row)});
@@ -680,6 +686,37 @@
         }]);
         saveInMemoryOnFailure();
         showToast(added ? `已将「${cleanTerm}」收入个人词本` : `「${cleanTerm}」已在个人词本中，已更新释义`);
+      },
+      collectWords: (entries, sourceTag) => {
+        const cleanRows = (entries || []).slice(0, 40).map((item) => {
+          const cleanTerm = String(item.collectTerm || item.term || "").split(/[\/·(]/)[0].trim();
+          if (!cleanTerm) return null;
+          return {
+            term: cleanTerm,
+            meaning: String(item.meaning || item.detail || "插件收藏词条").slice(0, 180),
+            tags: [sourceTag || "插件收藏"],
+            contexts: item.example ? [{ title: sourceTag || "扩展插件", sentence: item.example }] : [],
+          };
+        }).filter(Boolean);
+        if (!cleanRows.length) return 0;
+        const added = window.VerbaVocabPage.addWords(state.snapshot.vocabulary, cleanRows);
+        saveInMemoryOnFailure();
+        showToast(added ? `已批量收入 ${added} 个新词条到个人词本` : `本组 ${cleanRows.length} 个词条均已在个人词本中`);
+        return added;
+      },
+      sendToStudio: (title, prompt, starterDraft, type = "writing") => {
+        if (!pluginManager.isModuleEnabled("studio")) {
+          pluginManager.setModuleEnabled("studio", true);
+        }
+        pendingStudioTask = {
+          title: String(title || "插件练习").slice(0, 80),
+          prompt: String(prompt || "").slice(0, 2000),
+          draft: String(starterDraft || "").slice(0, 4000),
+          type: type === "translation" ? "translation" : "writing",
+          exam: state.exam,
+        };
+        navigate("studio");
+        showToast(`已将「${pendingStudioTask.title}」发送到写译工坊`);
       },
     };
   }

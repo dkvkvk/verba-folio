@@ -1,0 +1,30 @@
+{
+  "id": "uk-us-accent-lab",
+  "name": "英美音高频差异与听辨实验室",
+  "version": "1.0.0",
+  "category": "听力口语",
+  "author": "Verba Folio Official",
+  "tabTitle": "英美音辨析",
+  "tabDesc": "28 组四六级听力最易听懵的英美音差异：元音卷舌、重音移位、t 音浊化与英美用词对照。",
+  "description": "四六级与雅思听力常交替出现英音、美音播音员。本插件整理 28 组高频英美读音差异、重音移位词与同义用词对照，支持即点听发音、收入词本与快速听辨自测。",
+  "view": "lexicon",
+  "tags": [
+    "英音美音",
+    "听力听辨",
+    "发音差异",
+    "重音"
+  ],
+  "guide": [
+    "按「元音与卷舌 / 重音偏移 / 辅音与连读 / 英美用词对照」四组逐类听辨。",
+    "点击「听发音」对照音标默读，特别注意 schedule / garage / leisure / privacy 等听力杀手词。",
+    "点击「快速自测」抽查英美用词与发音规律，消除听力卡壳。"
+  ],
+  "platforms": [
+    "web",
+    "desktop",
+    "android"
+  ],
+  "entry": {
+    "data": "data.json"
+  }
+}

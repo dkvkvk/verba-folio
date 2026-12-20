@@ -6,6 +6,9 @@
   const STORAGE_KEY = "verba_folio_plugins_v1";
   const MODULES_KEY = "verba_folio_modules_v1";
   const PLANNER_KEY = "verba_folio_planner_checks_v1";
+  const MIRROR_KEY = "verba_folio_plugin_mirror_v1";
+  const BUNDLE_FORMAT = "verba-folio-plugin-bundle-1";
+  const VALID_VIEWS = new Set(["lexicon", "guide", "grammar", "planner", "calculator"]);
   const REPO_SLUG = "dkvkvk/verba-folio";
   const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -101,6 +104,28 @@
 
   function safePluginId(id) {
     return typeof id === "string" && /^[a-z0-9][a-z0-9-]{1,48}$/.test(id);
+  }
+
+  function validateMirrorBase(raw) {
+    const clean = String(raw || "").trim();
+    if (!clean) return "";
+    let parsed;
+    try {
+      parsed = new URL(clean);
+    } catch {
+      throw new Error("镜像地址格式无效，请输入完整的 https:// 地址");
+    }
+    if (parsed.username || parsed.password) {
+      throw new Error("镜像地址不允许包含账号凭证");
+    }
+    const isLocal = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocal)) {
+      throw new Error("插件镜像仅支持 HTTPS（本机测试允许 localhost / 127.0.0.1）");
+    }
+    if (parsed.pathname.includes("..") || parsed.search || parsed.hash) {
+      throw new Error("镜像基地址不能包含 ..、查询参数或锚点");
+    }
+    return parsed.href.replace(/\/+$/, "");
   }
 
   function compareSemver(a, b) {
@@ -214,6 +239,7 @@
     let catalog = { schemaVersion: 1, repository: REPO_SLUG, plugins: [] };
     let installed = {};
     let modules = {};
+    let mirrorBase = "";
     let busy = new Set();
     let listeners = new Set();
     let initialized = false;
@@ -241,6 +267,35 @@
           if (parsed && typeof parsed === "object") modules = parsed;
         }
       } catch { /* ignore */ }
+      try {
+        const rawMirror = storage.getItem(MIRROR_KEY);
+        if (rawMirror) mirrorBase = validateMirrorBase(rawMirror);
+      } catch { mirrorBase = ""; }
+    }
+
+    function effectiveRegistryUrls() {
+      return mirrorBase ? [`${mirrorBase}/registry.json`, ...registryUrls] : registryUrls;
+    }
+
+    function effectiveFileBases() {
+      return mirrorBase ? [`${mirrorBase}/`, ...fileBases] : fileBases;
+    }
+
+    function getMirrorBase() {
+      return mirrorBase;
+    }
+
+    function setMirrorBase(rawUrl) {
+      const next = validateMirrorBase(rawUrl);
+      mirrorBase = next;
+      if (storage) {
+        try {
+          if (next) storage.setItem(MIRROR_KEY, next);
+          else storage.removeItem(MIRROR_KEY);
+        } catch { /* ignore */ }
+      }
+      emit();
+      return mirrorBase;
     }
 
     function persist() {
@@ -300,7 +355,7 @@
     async function refreshCatalog() {
       if (!fetcher) throw new Error("当前环境不支持网络请求");
       let lastError = null;
-      for (const url of registryUrls) {
+      for (const url of effectiveRegistryUrls()) {
         try {
           const sep = url.includes("?") ? "&" : "?";
           const res = await fetcher(`${url}${sep}t=${Date.now()}`, { cache: "no-store" });
@@ -326,7 +381,7 @@
         throw new Error(`插件文件超出大小限制：${fileSpec.path}`);
       }
       let lastError = null;
-      for (const base of fileBases) {
+      for (const base of effectiveFileBases()) {
         const url = `${base.replace(/\/+$/, "")}/${pluginId}/${fileSpec.path}`;
         try {
           const res = await fetcher(url, { cache: "no-cache" });
@@ -390,6 +445,91 @@
         busy.delete(id);
         emit();
       }
+    }
+
+    async function exportBundle(id) {
+      const rec = installed[id];
+      if (!rec) throw new Error("该插件尚未安装，无法导出离线包");
+      const dataText = JSON.stringify(rec.data || {});
+      const digest = await sha256Hex(new TextEncoder().encode(dataText));
+      return {
+        format: BUNDLE_FORMAT,
+        exportedAt: new Date().toISOString(),
+        manifest: {
+          id: rec.id,
+          name: rec.manifest?.name || rec.id,
+          version: rec.version || "1.0.0",
+          category: rec.manifest?.category || "备考工具",
+          author: rec.manifest?.author || "Verba Folio",
+          tabTitle: rec.manifest?.tabTitle || rec.manifest?.name || rec.id,
+          tabDesc: rec.manifest?.tabDesc || "",
+          description: rec.manifest?.description || "",
+          view: rec.manifest?.view || "guide",
+          tags: Array.isArray(rec.manifest?.tags) ? rec.manifest.tags : [],
+          guide: Array.isArray(rec.manifest?.guide) ? rec.manifest.guide : [],
+          totalBytes: new TextEncoder().encode(dataText).byteLength,
+          entry: { data: "data.json" },
+        },
+        data: rec.data || {},
+        sha256: digest,
+      };
+    }
+
+    async function importBundle(raw) {
+      const rawText = typeof raw === "string" ? raw : JSON.stringify(raw);
+      if (!rawText || new TextEncoder().encode(rawText).byteLength > MAX_FILE_BYTES) {
+        throw new Error("离线插件包体积超出 5 MiB 安全限制");
+      }
+      const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== "object") throw new Error("离线插件包格式无效");
+      const manifest = parsed.manifest;
+      const data = parsed.data;
+      if (!manifest || typeof manifest !== "object" || !data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("离线包缺少有效的 manifest 或 data 字段");
+      }
+      if (!safePluginId(manifest.id) || typeof manifest.name !== "string" || !manifest.name.trim()) {
+        throw new Error("插件清单 ID 或名称非法");
+      }
+      const view = String(manifest.view || "guide");
+      if (!VALID_VIEWS.has(view)) {
+        throw new Error(`不支持的插件声明式视图类型：${view}`);
+      }
+      if (parsed.sha256) {
+        const expected = String(parsed.sha256).toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error("离线包 SHA-256 摘要格式无效");
+        const actual = await sha256Hex(new TextEncoder().encode(JSON.stringify(data)));
+        if (actual !== expected) throw new Error("离线包 SHA-256 校验失败，文件可能已损坏或被篡改");
+      }
+      const id = manifest.id;
+      const bytes = new TextEncoder().encode(JSON.stringify(data)).byteLength;
+      const prev = installed[id];
+      installed[id] = {
+        id,
+        version: String(manifest.version || "1.0.0"),
+        enabled: prev ? prev.enabled !== false : true,
+        installedAt: Date.now(),
+        localImport: true,
+        manifest: {
+          id,
+          name: manifest.name.trim(),
+          version: String(manifest.version || "1.0.0"),
+          category: String(manifest.category || "备考工具"),
+          author: String(manifest.author || "本地导入"),
+          tabTitle: String(manifest.tabTitle || manifest.name).trim(),
+          tabDesc: String(manifest.tabDesc || manifest.description || ""),
+          description: String(manifest.description || ""),
+          view,
+          tags: Array.isArray(manifest.tags) ? manifest.tags.map(String) : [],
+          guide: Array.isArray(manifest.guide) ? manifest.guide.map(String) : [],
+          totalBytes: Number(manifest.totalBytes) || bytes,
+          entry: { data: "data.json" },
+          files: [],
+        },
+        data,
+      };
+      persist();
+      emit();
+      return installed[id];
     }
 
     function uninstall(id) {
@@ -495,9 +635,13 @@
       loadBundledCatalog,
       refreshCatalog,
       install,
+      exportBundle,
+      importBundle,
       uninstall,
       setEnabled,
       upgradeAll,
+      getMirrorBase,
+      setMirrorBase,
       list,
       enabledPlugins,
       getInstalled,
@@ -536,7 +680,7 @@
     area.remove();
   }
 
-  function openGuideDialog(item) {
+  function openGuideDialog(item, manager, host) {
     let dialog = document.getElementById("plugin-guide-dialog");
     if (!dialog) {
       dialog = document.createElement("dialog");
@@ -548,19 +692,35 @@
     const files = (item.files || []).map((f) =>
       `<li><code>${escapeHtml(f.path)}</code> · ${formatBytes(f.bytes)} · <span class="mono">${escapeHtml(f.sha256.slice(0, 12))}…</span></li>`
     ).join("");
+    const canExport = Boolean(manager && host && manager.getInstalled(item.id));
     dialog.innerHTML = `
       <div class="row space-between">
         <div>
           <span class="plugin-badge">${escapeHtml(item.category)}</span>
           <h2 class="card-title" style="margin-top:6px">${escapeHtml(item.name)}</h2>
         </div>
-        <form method="dialog"><button class="btn-quiet" type="submit" autofocus>关闭</button></form>
+        <div class="row">
+          ${canExport ? `<button class="btn-secondary" type="button" id="plugin-dialog-export">导出离线包</button>` : ""}
+          <form method="dialog"><button class="btn-quiet" type="submit" autofocus>关闭</button></form>
+        </div>
       </div>
       <p class="muted" style="margin:8px 0 12px">${escapeHtml(item.description)}</p>
       <h3 class="plugin-guide-sub">使用指南</h3>
       <ol class="plugin-guide-steps">${steps || "<li>安装并启用后，即可在左侧「扩展插件」栏直接打开使用。</li>"}</ol>
       ${files ? `<details class="plugin-manifest-details"><summary>包体积与 SHA-256 校验清单（共 ${formatBytes(item.totalBytes)}）</summary><ul>${files}</ul></details>` : ""}
     `;
+    const expBtn = dialog.querySelector("#plugin-dialog-export");
+    if (expBtn) {
+      expBtn.onclick = async () => {
+        try {
+          const bundle = await manager.exportBundle(item.id);
+          host.download(JSON.stringify(bundle, null, 2), `${item.id}-v${item.installedVersion || item.version}.vfplugin.json`, "application/json;charset=utf-8");
+          host.toast(`已导出「${item.name}」离线插件包`);
+        } catch (err) {
+          host.toast(`导出失败：${err.message}`);
+        }
+      };
+    }
     if (typeof dialog.showModal === "function") dialog.showModal();
   }
 
@@ -583,11 +743,18 @@
 
     const minimal = manager.isMinimalMode();
 
+    const catCount = (cat) => {
+      if (cat === "全部") return rows.length;
+      if (cat === "已安装") return installedCount;
+      return rows.filter((r) => r.category === cat).length;
+    };
+    const mirrorBase = manager.getMirrorBase();
+
     root.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">插件中心</h1>
-          <p class="page-sub">核心应用保持轻量，${rows.length} 款官方英语扩展均按需从 GitHub 下载并经 SHA-256 校验，可随时启用、停用或卸载。</p>
+          <p class="page-sub">核心应用保持轻量，${rows.length} 款官方英语扩展均按需下载并经 SHA-256 校验，也支持自定义镜像源与离线包导入。</p>
         </div>
         <div class="row">
           ${updatesCount ? `<button class="btn-primary" type="button" id="plugins-upgrade-all">全部升级 (${updatesCount})</button>` : ""}
@@ -608,7 +775,7 @@
           <span class="muted plugin-count-hint">显示 ${filtered.length} / ${rows.length} 款扩展</span>
         </div>
         <div class="row plugin-cat-row" role="tablist" aria-label="插件分类">
-          ${categories.map((cat) => `<button type="button" class="plugin-pill ${ui.category === cat ? "active" : ""}" data-plugin-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join("")}
+          ${categories.map((cat) => `<button type="button" class="plugin-pill ${ui.category === cat ? "active" : ""}" data-plugin-cat="${escapeHtml(cat)}">${escapeHtml(cat)} <span class="mono">(${catCount(cat)})</span></button>`).join("")}
         </div>
       </section>
 
@@ -650,6 +817,25 @@
             </article>`;
         }).join("") : `<section class="card" style="grid-column:1/-1"><p class="muted">没有找到符合条件的插件，试试清空搜索或切换分类。</p></section>`}
       </div>
+
+      <details class="card plugin-source-card" ${mirrorBase ? "open" : ""}>
+        <summary><strong>自定义插件镜像源与离线包导入</strong><span class="muted" style="margin-left:auto">${mirrorBase ? "已配置自定义源" : "默认：同源 → GitHub → jsDelivr"}</span></summary>
+        <div class="plugin-source-body">
+          <div class="plugin-source-block">
+            <label for="plugins-mirror-input"><strong>优先镜像基地址</strong>（可选，留空走官方多源回退）</label>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <input id="plugins-mirror-input" class="input-control" style="flex:1 1 280px" type="url" value="${escapeHtml(mirrorBase)}" placeholder="https://your-r2-or-mirror.example.com/plugins" />
+              <button type="button" class="btn-secondary" id="plugins-mirror-save">保存镜像</button>
+              ${mirrorBase ? `<button type="button" class="btn-quiet" id="plugins-mirror-clear">恢复默认</button>` : ""}
+            </div>
+          </div>
+          <div class="plugin-source-block">
+            <strong>离线安装本地插件包（.vfplugin.json）</strong>
+            <p class="muted" style="margin:2px 0 6px">无网环境可直接导入从另一台设备「指南 → 导出离线包」生成的声明式插件包，同样执行 SHA-256 与格式校验。</p>
+            <input id="plugins-import-file" type="file" accept=".json,.vfplugin.json,application/json" aria-label="选择离线插件包" />
+          </div>
+        </div>
+      </details>
 
       <section class="card plugin-modules-card">
         <div class="row space-between plugin-modules-head">
@@ -722,9 +908,48 @@
     root.querySelectorAll("[data-plugin-guide]").forEach((btn) => {
       btn.onclick = () => {
         const item = rows.find((r) => r.id === btn.dataset.pluginGuide);
-        if (item) openGuideDialog(item);
+        if (item) openGuideDialog(item, manager, host);
       };
     });
+
+    const mirrorSave = root.querySelector("#plugins-mirror-save");
+    if (mirrorSave) {
+      mirrorSave.onclick = () => {
+        const inp = root.querySelector("#plugins-mirror-input");
+        try {
+          const saved = manager.setMirrorBase(inp?.value || "");
+          host.toast(saved ? `已设置优先镜像源：${saved}` : "已恢复官方默认多源下载");
+          rerender();
+        } catch (err) {
+          host.toast(err.message || "镜像地址无效");
+        }
+      };
+    }
+    const mirrorClear = root.querySelector("#plugins-mirror-clear");
+    if (mirrorClear) {
+      mirrorClear.onclick = () => {
+        manager.setMirrorBase("");
+        host.toast("已恢复官方默认多源下载");
+        rerender();
+      };
+    }
+    const importInput = root.querySelector("#plugins-import-file");
+    if (importInput) {
+      importInput.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const rec = await manager.importBundle(text);
+          host.toast(`已离线导入并启用「${rec.manifest.tabTitle || rec.manifest.name}」`);
+          rerender();
+        } catch (err) {
+          host.toast(`离线导入失败：${err.message}`);
+        } finally {
+          importInput.value = "";
+        }
+      };
+    }
 
     root.querySelectorAll("[data-plugin-install]").forEach((btn) => {
       btn.onclick = async () => {
@@ -818,16 +1043,16 @@
       <div id="plugin-body"></div>
     `;
 
-    root.querySelector("#plugin-open-guide").onclick = () => openGuideDialog(m);
+    root.querySelector("#plugin-open-guide").onclick = () => openGuideDialog({ ...m, installed: true, installedVersion: rec.version }, manager, host);
     root.querySelector("#plugin-go-center").onclick = () => host.navigate("plugins");
 
     const body = root.querySelector("#plugin-body");
     if (view === "lexicon") renderLexiconView(body, id, m, data, host);
-    else if (view === "guide") renderGuideView(body, data, host);
+    else if (view === "guide") renderGuideView(body, id, m, data, host);
     else if (view === "grammar") renderGrammarView(body, data, host);
-    else if (view === "planner") renderPlannerView(body, data, host);
+    else if (view === "planner") renderPlannerView(body, id, data, host);
     else if (view === "calculator") renderCalculatorView(body, data, host);
-    else renderGuideView(body, data, host);
+    else renderGuideView(body, id, m, data, host);
   }
 
   function renderLexiconView(body, id, manifest, data, host) {
@@ -935,6 +1160,7 @@
             <input id="pl-search" class="input-control plugin-search" type="search" value="${escapeHtml(state.query)}" placeholder="搜索词条、释义、派生词或例句…" />
             <div class="row">
               <span class="muted">共 ${filtered.length} 条</span>
+              ${host.collectWords ? `<button type="button" class="btn-secondary" id="pl-collect-batch" ${!filtered.length ? "disabled" : ""}>一键收入本组</button>` : ""}
               <button type="button" class="btn-primary" id="pl-quiz-btn" ${items.length < 4 ? "disabled" : ""}>快速自测</button>
             </div>
           </div>
@@ -975,6 +1201,13 @@
         if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
       };
       body.querySelector("#pl-quiz-btn").onclick = startQuiz;
+      const batchBtn = body.querySelector("#pl-collect-batch");
+      if (batchBtn && host.collectWords) {
+        batchBtn.onclick = () => {
+          host.collectWords(filtered, manifest.tabTitle || id);
+          draw();
+        };
+      }
       body.querySelectorAll("[data-pl-group]").forEach((btn) => {
         btn.onclick = () => { state.group = btn.dataset.plGroup; draw(); };
       });
@@ -998,10 +1231,11 @@
     draw();
   }
 
-  function renderGuideView(body, data, host) {
+  function renderGuideView(body, id, manifest, data, host) {
     const sections = Array.isArray(data.sections) ? data.sections : [];
     const groups = ["全部", ...new Set(sections.map((s) => s.group).filter(Boolean))];
     const state = { group: "全部", query: "" };
+    const isTranslation = /translat|翻译/i.test(`${id} ${manifest?.name || ""}`);
 
     function draw() {
       const q = state.query.trim().toLowerCase();
@@ -1029,7 +1263,10 @@
                   <span class="plugin-badge">${escapeHtml(s.group || "")}</span>
                   ${s.badge ? `<span class="plugin-tag">${escapeHtml(s.badge)}</span>` : ""}
                 </div>
-                <button type="button" class="btn-secondary" data-pg-copy="${idx}">复制内容</button>
+                <div class="row">
+                  ${host.sendToStudio ? `<button type="button" class="btn-primary" data-pg-handoff="${idx}">发送到写译工坊</button>` : ""}
+                  <button type="button" class="btn-secondary" data-pg-copy="${idx}">复制内容</button>
+                </div>
               </div>
               <h2 class="plugin-card-title" style="margin-top:8px">${escapeHtml(s.title)}</h2>
               <p class="plugin-entry-detail">${escapeHtml(s.summary || "")}</p>
@@ -1057,6 +1294,15 @@
           if (!s) return;
           const text = `${s.title}\n${s.summary || ""}\n\n${(s.points || []).join("\n")}`;
           copyText(text, host.toast);
+        };
+      });
+      body.querySelectorAll("[data-pg-handoff]").forEach((btn) => {
+        btn.onclick = () => {
+          const s = filtered[Number(btn.dataset.pgHandoff)];
+          if (!s || !host.sendToStudio) return;
+          const prompt = `${s.title}\n${s.summary || ""}\n\n参考要点：\n${(s.points || []).map((pt, i) => `${i + 1}. ${pt}`).join("\n")}`;
+          const starter = (s.points || []).join("\n\n");
+          host.sendToStudio(s.title, prompt, starter, isTranslation ? "translation" : "writing");
         };
       });
     }
@@ -1107,6 +1353,8 @@
             <span id="grammar-meta" class="muted"></span>
             <div class="row">
               <button type="button" class="btn-quiet" id="grammar-clear">清空</button>
+              <button type="button" class="btn-secondary" id="grammar-copy">复制拆解笔记</button>
+              ${host.sendToStudio ? `<button type="button" class="btn-secondary" id="grammar-handoff">去写译工坊仿写</button>` : ""}
               <button type="button" class="btn-primary" id="grammar-run">立即拆解</button>
             </div>
           </div>
@@ -1144,6 +1392,19 @@
         body.querySelector("#grammar-input").value = "";
         drawOutput();
       };
+      body.querySelector("#grammar-copy").onclick = () => {
+        const res = analyzeSentence(state.text);
+        if (!state.text.trim()) { host.toast("请先输入英文句子"); return; }
+        copyText(`原句：${state.text.trim()}\n统计：词数 ${res.stats.words} · 逻辑词 ${res.stats.logic} · 从句引导 ${res.stats.clauses} · 插入语 ${res.stats.inserts}\n建议：\n- ${res.advice.join("\n- ")}`, host.toast);
+      };
+      const ghBtn = body.querySelector("#grammar-handoff");
+      if (ghBtn && host.sendToStudio) {
+        ghBtn.onclick = () => {
+          if (!state.text.trim()) { host.toast("请先输入或载入一个长难句"); return; }
+          const res = analyzeSentence(state.text);
+          host.sendToStudio("长难句仿写练习", `参考原句：\n${state.text.trim()}\n\n拆解提示：\n${res.advice.join("\n")}`, "", "writing");
+        };
+      }
       body.querySelectorAll("[data-gr-group]").forEach((btn) => {
         btn.onclick = () => { state.group = btn.dataset.grGroup; draw(); };
       });
@@ -1163,15 +1424,17 @@
     draw();
   }
 
-  function renderPlannerView(body, data, host) {
+  function renderPlannerView(body, id, data, host) {
     const exams = data.exams || {};
     const phases = Array.isArray(data.phases) ? data.phases : [];
     let checks = {};
     try { checks = JSON.parse(localStorage.getItem(PLANNER_KEY) || "{}") || {}; } catch { checks = {}; }
     const saveChecks = () => { try { localStorage.setItem(PLANNER_KEY, JSON.stringify(checks)); } catch {} };
+    const checkKey = (examKey, phId, idx) => (id === "exam-planner" ? `${examKey}:${phId}:${idx}` : `${id}:${examKey}:${phId}:${idx}`);
 
     const defaultExam = exams[host.exam()] ? host.exam() : Object.keys(exams)[0] || "cet6";
-    const state = { exam: defaultExam, days: Math.max(7, Math.min(365, host.daysLeft() || 60)), dailyMinutes: 90 };
+    const defaultDays = id === "sprint-7day-kit" ? 7 : Math.max(7, Math.min(365, host.daysLeft() || 60));
+    const state = { exam: defaultExam, days: defaultDays, dailyMinutes: id === "sprint-7day-kit" ? 120 : 90 };
 
     function computeSchedule() {
       let cursor = 1;
@@ -1202,7 +1465,7 @@
         lines.push(`## ${ph.name}（第 ${ph.start}–${ph.end} 天 · 共 ${ph.actualDays} 天 / ${ph.totalHours} 小时）`);
         lines.push(`> 目标：${ph.goal}`);
         for (const [i, t] of (ph.tasks || []).entries()) {
-          const mark = checks[`${state.exam}:${ph.id}:${i}`] ? "x" : " ";
+          const mark = checks[checkKey(state.exam, ph.id, i)] ? "x" : " ";
           lines.push(`- [${mark}] ${t}`);
         }
         lines.push("");
@@ -1248,7 +1511,7 @@
               <p class="muted" style="margin:6px 0 10px">${escapeHtml(ph.goal)}</p>
               <div class="plugin-checklist">
                 ${(ph.tasks || []).map((t, i) => {
-                  const key = `${state.exam}:${ph.id}:${i}`;
+                  const key = checkKey(state.exam, ph.id, i);
                   return `<label class="plugin-check-row"><input type="checkbox" data-pp-check="${escapeHtml(key)}" ${checks[key] ? "checked" : ""} /><span>${escapeHtml(t)}</span></label>`;
                 }).join("")}
               </div>
@@ -1403,10 +1666,12 @@
   root.VerbaPlugins = {
     STORAGE_KEY,
     MODULES_KEY,
+    MIRROR_KEY,
     OPTIONAL_MODULES,
     sha256Hex,
     safeRelPath,
     safePluginId,
+    validateMirrorBase,
     compareSemver,
     validateRegistry,
     analyzeSentence,

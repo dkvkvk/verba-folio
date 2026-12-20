@@ -36,6 +36,7 @@ internal fun Catalog(model: FolioModel) {
     val jobs by library.transfers.collectAsStateWithLifecycle()
     val available by library.available.collectAsStateWithLifecycle()
     val archive by model.archive.collectAsStateWithLifecycle()
+    val hiddenModules by model.plugins.hiddenModules.collectAsStateWithLifecycle()
     val progress by model.paperProgress.collectAsStateWithLifecycle()
     val opening by model.opening.collectAsStateWithLifecycle()
     val failed by model.failedPaper.collectAsStateWithLifecycle()
@@ -62,12 +63,12 @@ internal fun Catalog(model: FolioModel) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
             Text("真题文库", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            TextButton({ studio = true }) { Text("写译专项") }
+            if ("writing" !in hiddenModules) TextButton({ studio = true }) { Text("写译专项") }
             TextButton({ model.offline.value = true }) {
                 Text(if (job?.active == true) job.message else "离线管理")
             }
         }
-        TextButton({ reading = true }) { Text("快速导入英文短文") }
+        if ("personal_reading" !in hiddenModules) TextButton({ reading = true }) { Text("快速导入英文短文") }
         ExamPicker(exam, model::selectExam)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf("全部", "进行中", "未开始", "已完成", "已离线")) { value ->

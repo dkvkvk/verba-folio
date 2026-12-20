@@ -3,6 +3,135 @@
   "repository": "dkvkvk/verba-folio",
   "plugins": [
     {
+      "id": "academic-vocabulary-pack",
+      "name": "学术阅读态度词与论证动词库",
+      "version": "1.0.0",
+      "category": "阅读精解",
+      "author": "Verba Folio Official",
+      "tabTitle": "态度词库",
+      "tabDesc": "30 个考研与六级阅读作者态度题高频核心词：正向赞同、负向质疑、客观中立与干扰项排雷。",
+      "description": "专攻四六级与考研阅读「作者态度题」「语气题」高频词汇，明确标出常考正确答案词、常作干扰项的极端词，并附语境例句、听发音与速测。",
+      "view": "lexicon",
+      "tags": [
+        "作者态度",
+        "阅读精解",
+        "考研阅读",
+        "学术词汇"
+      ],
+      "guide": [
+        "做态度题先看四组分类：正向支持、负向批判、客观审慎、常见干扰项。",
+        "考研英语里 indifferent / biased / puzzled / subjective 等词绝大多数情况下是干扰项。",
+        "结合「快速自测」3 分钟刷完态度词辨析，遇到态度题不再靠蒙。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 12845,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 11739,
+          "sha256": "f4ef5b2f7bc5273695608b4aa4da8270cd19e3d8549ec86900f4c167cd740749"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1106,
+          "sha256": "7e32f17b3d1af4d17b3484fabcc745e2c81345906e098a311754fe5e13f860f6"
+        }
+      ]
+    },
+    {
+      "id": "chart-cartoon-writing",
+      "name": "图表漫画与书信应用文语料库",
+      "version": "1.0.0",
+      "category": "写作翻译",
+      "author": "Verba Folio Official",
+      "tabTitle": "图表应用文",
+      "tabDesc": "12 套高频图表数据描写、漫画破题及书信告示语料，支持一键发送到写译工坊直接起稿。",
+      "description": "精准覆盖考研英语二动态/静态图表描写、考研英语一漫画破题，以及四六级/考研高频书信（建议信、邀请信、道歉信、推荐信、告示通知），一键发送到写译工坊练笔。",
+      "view": "guide",
+      "tags": [
+        "图表作文",
+        "漫画作文",
+        "应用文",
+        "写作语料"
+      ],
+      "guide": [
+        "按题型筛选：数据图表趋势 / 双图对比 / 漫画寓意 / 书信与告示。",
+        "点击「发送到写译工坊」可直接带着参考骨架进入写译工坊自定义草稿练笔。",
+        "重点替换括号内的占位词，把模板打磨成自然流畅的考场成稿。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 10363,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 9244,
+          "sha256": "d6ff9fa7d3dcbb1a5e9d6cf94aa8673f49bbc51ccda38ede0378ea6c3416abb5"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1119,
+          "sha256": "71f17e44abe1bb6398d154f52d1650017544db95a433bb39056474cf030e879e"
+        }
+      ]
+    },
+    {
+      "id": "cloze-logic-guide",
+      "name": "完形与选词填空逻辑战术手册",
+      "version": "1.0.0",
+      "category": "阅读精解",
+      "author": "Verba Folio Official",
+      "tabTitle": "完形选词",
+      "tabDesc": "10 套四六级选词填空与考研完形实战方法：词性预判、逻辑信号、复现指代与时间分配。",
+      "description": "把四六级 15 选 10 选词填空与考研完形填空拆解成可复制的步骤：先标词性缩小候选池、再抓逻辑关系与固定搭配、最后排除近义陷阱。",
+      "view": "guide",
+      "tags": [
+        "完形填空",
+        "选词填空",
+        "逻辑关系",
+        "词性判断"
+      ],
+      "guide": [
+        "按「词性锚定 / 逻辑信号 / 语篇复现 / 考场配速」分类查阅方法。",
+        "做四六级选词填空前，先用 90 秒给 15 个候选词标好 n./v./adj./adv.，命中率立竿见影。",
+        "点击「复制内容」或「发送到写译工坊」可做个人复盘笔记。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 8589,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 7513,
+          "sha256": "f4df6ca15bdee437d8496f4f44a0b681f4db644f79d8bc7f1954f874e9103b11"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1076,
+          "sha256": "d9e9217ba01eb2d67908ddea85b161bf695abf945209b31204c48ab59b49aafb"
+        }
+      ]
+    },
+    {
       "id": "confusable-words",
       "name": "易混形近词辨析库",
       "version": "1.0.0",
@@ -218,6 +347,49 @@
       ]
     },
     {
+      "id": "paraphrase-radar",
+      "name": "阅读同义替换雷达",
+      "version": "1.0.0",
+      "category": "词汇突破",
+      "author": "Verba Folio Official",
+      "tabTitle": "同义替换",
+      "tabDesc": "30 组四六级与考研阅读高频题干 ↔ 原文同义改写对照，抓准正确答案定位锚点。",
+      "description": "提炼历年四六级、考研阅读高频同义替换对（态度评价、因果变化、限制程度、学术动词、问题对策），附语境例句、批量收入词本与 4 选 1 速测。",
+      "view": "lexicon",
+      "tags": [
+        "阅读理解",
+        "同义替换",
+        "改写",
+        "定位"
+      ],
+      "guide": [
+        "阅读正确选项往往不是原文原词，而是同义替换或上下义改写。",
+        "按考场高频场景筛选替换对，重点熟记「题干抽象词 ↔ 原文具体表达」的映射。",
+        "点「快速自测」抽查替换敏感度，或点「一键收入本组」加入间隔复习。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 14256,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 13192,
+          "sha256": "83be011a2f39e4b3b6467e4a3f78a0fd89a61957a2226803a8a7d4ab3c36d966"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1064,
+          "sha256": "03f07695f08b69a00163891eaef3253b10ebc55e28da0d6c2e5d85961c630478"
+        }
+      ]
+    },
+    {
       "id": "phonetics-coach",
       "name": "国际音标与连读弱读教练",
       "version": "1.0.0",
@@ -257,6 +429,49 @@
           "path": "plugin.json",
           "bytes": 1003,
           "sha256": "9c99e0f3c0611248460fc138a6854f5588aa18495afedec8ad82985a2a616ec9"
+        }
+      ]
+    },
+    {
+      "id": "phrasal-verbs-bank",
+      "name": "高频短语动词与介词搭配库",
+      "version": "1.0.0",
+      "category": "词汇突破",
+      "author": "Verba Folio Official",
+      "tabTitle": "短语动词",
+      "tabDesc": "30 组四六级与考研完形阅读高频短语动词辨析，覆盖核心动词家族与一词多义。",
+      "description": "按核心动词分组整理 account for / bring about / come up with / give way to / put forward / turn out 等 30 组高频短语动词，配易混辨析、真题风例句与速测。",
+      "view": "lexicon",
+      "tags": [
+        "短语动词",
+        "固定搭配",
+        "完形填空",
+        "介词"
+      ],
+      "guide": [
+        "完形和阅读中，短语动词往往不能按字面直译，需结合介词方向感整体记忆。",
+        "按动词家族横向对比近形短语（如 put off / put forward / put up with），避免考场混淆。",
+        "支持点击发音、批量收入生词本，以及 4 选 1 速测巩固。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 12503,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 11434,
+          "sha256": "9c2f75059ecabd3a1276faae20936ffc59c2de84f355f3c4cb141971e995410d"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1069,
+          "sha256": "941901d5210cf23ef7c1233e856c5a9dd285cfafb7e4c3658c3c2d293d298744"
         }
       ]
     },
@@ -390,6 +605,92 @@
       ]
     },
     {
+      "id": "sprint-7day-kit",
+      "name": "考前 7 天考场急救包",
+      "version": "1.0.0",
+      "category": "备考工具",
+      "author": "Verba Folio Official",
+      "tabTitle": "考前急救",
+      "tabDesc": "专为考前最后 7 天打造的止损急救清单：时间卡点、听力磨耳、写作自检与考场证件核对。",
+      "description": "考前最后一周不再盲目刷偏题。按四级、六级、考研英语生成 4 阶段急救清单，聚焦最高提分 ROI 事项（高频错题清零、作文骨架默写、全真卡点、考场物品清单），可逐项勾选并导出 Markdown。",
+      "view": "planner",
+      "tags": [
+        "考前冲刺",
+        "急救包",
+        "考场清单",
+        "时间卡点"
+      ],
+      "guide": [
+        "选择对应考试（四级 / 六级 / 考研），将天数设为 7 天（或你剩余的最后几天）。",
+        "逐项完成并勾选，进度自动保存在本地。",
+        "点击「导出计划单」生成考前打印清单，带进考场前再逐条核对一次。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 5098,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 3983,
+          "sha256": "512e3e977d56ad26252cb381d63ac1b235a20a30f1593650c2a1a0356ac0b949"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1115,
+          "sha256": "c4db8a34106b4e160698f5f5313f6214c70d5f11570165577bf360d6dec50b57"
+        }
+      ]
+    },
+    {
+      "id": "translation-techniques",
+      "name": "汉译英六大拆句与高分转换技法",
+      "version": "1.0.0",
+      "category": "写作翻译",
+      "author": "Verba Folio Official",
+      "tabTitle": "翻译技法",
+      "tabDesc": "10 套四六级段落汉译英核心转换技巧：无主句、流水句拆分、动词化简与中国特色词表达。",
+      "description": "针对四六级汉译英最容易写出的「中式逐字直译」痛点，拆解补主语、主从分立、名词化、被动语态、四字格提炼与专有文化词译法，附双语对照与一键发送到写译工坊。",
+      "view": "guide",
+      "tags": [
+        "汉译英",
+        "翻译技法",
+        "拆句",
+        "四六级翻译"
+      ],
+      "guide": [
+        "汉译英最高原则：先定英语主干（主+谓+宾），再把汉语里的次要动作降格为介词短语、分词或定语从句。",
+        "每条技法均附「中式直译 vs 高分译法」对照，点「发送到写译工坊」可仿写造句。",
+        "考场遇到不会翻的生僻专有名词，用「拼音/核心词 + 简短解释」稳拿内容分。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 8671,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 7471,
+          "sha256": "0a6fed458b6911e478bb4df910d494c16354a8bb9a7c6360f00372f60cfa30bf"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1200,
+          "sha256": "2d1e835028b66a779d4bd937d0d0fad981d904f6764c13f934f7fa88e3e5a978"
+        }
+      ]
+    },
+    {
       "id": "translation-topics",
       "name": "中国文化与热点翻译词库",
       "version": "1.0.0",
@@ -429,6 +730,49 @@
           "path": "plugin.json",
           "bytes": 990,
           "sha256": "ed04644da1650446338dc45eeb9b0169eb5574e4b0136ccff74a70a650f4f5ae"
+        }
+      ]
+    },
+    {
+      "id": "uk-us-accent-lab",
+      "name": "英美音高频差异与听辨实验室",
+      "version": "1.0.0",
+      "category": "听力口语",
+      "author": "Verba Folio Official",
+      "tabTitle": "英美音辨析",
+      "tabDesc": "28 组四六级听力最易听懵的英美音差异：元音卷舌、重音移位、t 音浊化与英美用词对照。",
+      "description": "四六级与雅思听力常交替出现英音、美音播音员。本插件整理 28 组高频英美读音差异、重音移位词与同义用词对照，支持即点听发音、收入词本与快速听辨自测。",
+      "view": "lexicon",
+      "tags": [
+        "英音美音",
+        "听力听辨",
+        "发音差异",
+        "重音"
+      ],
+      "guide": [
+        "按「元音与卷舌 / 重音偏移 / 辅音与连读 / 英美用词对照」四组逐类听辨。",
+        "点击「听发音」对照音标默读，特别注意 schedule / garage / leisure / privacy 等听力杀手词。",
+        "点击「快速自测」抽查英美用词与发音规律，消除听力卡壳。"
+      ],
+      "platforms": [
+        "web",
+        "desktop",
+        "android"
+      ],
+      "totalBytes": 13194,
+      "entry": {
+        "data": "data.json"
+      },
+      "files": [
+        {
+          "path": "data.json",
+          "bytes": 12068,
+          "sha256": "399021ee533eff5c8a6d3b0b1657577dbc214088361a7bd6dfbae76929cd2b3f"
+        },
+        {
+          "path": "plugin.json",
+          "bytes": 1126,
+          "sha256": "ad4b585bf3f3592da6dd583bc88e0ebd7cab10bfc8ff559c0c6b159f6c3d6c1c"
         }
       ]
     }

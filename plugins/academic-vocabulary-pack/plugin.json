@@ -1,0 +1,30 @@
+{
+  "id": "academic-vocabulary-pack",
+  "name": "学术阅读态度词与论证动词库",
+  "version": "1.0.0",
+  "category": "阅读精解",
+  "author": "Verba Folio Official",
+  "tabTitle": "态度词库",
+  "tabDesc": "30 个考研与六级阅读作者态度题高频核心词：正向赞同、负向质疑、客观中立与干扰项排雷。",
+  "description": "专攻四六级与考研阅读「作者态度题」「语气题」高频词汇，明确标出常考正确答案词、常作干扰项的极端词，并附语境例句、听发音与速测。",
+  "view": "lexicon",
+  "tags": [
+    "作者态度",
+    "阅读精解",
+    "考研阅读",
+    "学术词汇"
+  ],
+  "guide": [
+    "做态度题先看四组分类：正向支持、负向批判、客观审慎、常见干扰项。",
+    "考研英语里 indifferent / biased / puzzled / subjective 等词绝大多数情况下是干扰项。",
+    "结合「快速自测」3 分钟刷完态度词辨析，遇到态度题不再靠蒙。"
+  ],
+  "platforms": [
+    "web",
+    "desktop",
+    "android"
+  ],
+  "entry": {
+    "data": "data.json"
+  }
+}

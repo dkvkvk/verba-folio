@@ -151,19 +151,26 @@ fun FolioApp(model: FolioModel) {
     val offline by model.offline.collectAsStateWithLifecycle()
     val pluginCenterOpen by model.pluginCenterOpen.collectAsStateWithLifecycle()
     val openPluginId by model.openPluginId.collectAsStateWithLifecycle()
+    val pendingStudioTask by model.pendingStudioTask.collectAsStateWithLifecycle()
+    val hiddenModules by model.plugins.hiddenModules.collectAsStateWithLifecycle()
+    val visibleDestinations = remember(hiddenModules) {
+        Destination.entries.filter { !(it == Destination.Review && "review" in hiddenModules) }
+    }
     val drill by model.drill.collectAsStateWithLifecycle()
     val hall by model.hall.view.collectAsStateWithLifecycle()
     val round by model.rounds.active.collectAsStateWithLifecycle()
     val tourOpen by model.tourOpen.collectAsStateWithLifecycle()
     val tourAnchors = remember { mutableStateMapOf<String, Rect>() }
-    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || pluginCenterOpen || openPluginId != null || page == Destination.Workbench && paper != null
+    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || pluginCenterOpen || openPluginId != null || pendingStudioTask != null || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)
     val body: @Composable () -> Unit = {
         val session = hall
         val activePlugin = openPluginId
-        if (activePlugin != null) PluginWorkspacePage(model, activePlugin)
+        val activeStudio = pendingStudioTask
+        if (activeStudio != null) WritingStudio(model, activeStudio) { model.pendingStudioTask.value = null }
+        else if (activePlugin != null) PluginWorkspacePage(model, activePlugin)
         else if (pluginCenterOpen) PluginsCenterPage(model)
         else if (offline && session?.paper == null && session?.report == null) OfflinePage(model)
         else if (session != null) ExamRoom(model,session)
@@ -190,7 +197,8 @@ fun FolioApp(model: FolioModel) {
                         if (compact && !immersive) Column {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                                Destination.entries.forEachIndexed { index, item ->
+                                visibleDestinations.forEach { item ->
+                                    val index = Destination.entries.indexOf(item)
                                     NavigationBarItem(page == item, { model.page.value = item },
                                         modifier = Modifier.tourTarget(tourAnchors, "nav_${item.name}"),
                                         icon = { Icon(icons[index], null) }, label = { Text(item.label) })
@@ -201,7 +209,8 @@ fun FolioApp(model: FolioModel) {
                     Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         if (!compact && !immersive) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                             Spacer(Modifier.height(12.dp))
-                            Destination.entries.forEachIndexed { index, item ->
+                            visibleDestinations.forEach { item ->
+                                val index = Destination.entries.indexOf(item)
                                 NavigationRailItem(page == item, { model.page.value = item },
                                     modifier = Modifier.tourTarget(tourAnchors, "nav_${item.name}"),
                                     icon = { Icon(icons[index], null) }, label = { Text(item.label) })

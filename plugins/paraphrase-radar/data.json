@@ -1,0 +1,246 @@
+{
+  "subtitle": "30 组四六级 / 考研阅读高频题干 ↔ 原文同义改写映射",
+  "collectHint": "可将核心高频替换词收入个人词本持续强化",
+  "items": [
+    {
+      "group": "因果与变化",
+      "term": "trigger / give rise to / spark",
+      "meaning": "引发、导致（替换 cause / lead to）",
+      "detail": "原文常写 spark fierce debate / trigger a wave of / give rise to concern，正确选项常抽象概括为 cause / result in / prompt。",
+      "example": "The rapid rise of remote work has triggered a reassessment of urban office space.",
+      "collectTerm": "trigger"
+    },
+    {
+      "group": "因果与变化",
+      "term": "curb / rein in / stem",
+      "meaning": "遏制、控制（替换 limit / control）",
+      "detail": "高频出现在环保、通胀、屏幕时间题材：curb emissions / rein in spending / stem the decline，选项常替换为 restrict / restrain。",
+      "example": "City planners introduced congestion pricing to curb peak-hour traffic.",
+      "collectTerm": "curb"
+    },
+    {
+      "group": "因果与变化",
+      "term": "surge / soar / skyrocket",
+      "meaning": "急剧上升（替换 increase sharply）",
+      "detail": "图表作文与科技/经济阅读高频：a surge in demand / costs soared，选项常改写为 rise dramatically / grow rapidly。",
+      "example": "Enrollment in interdisciplinary courses has surged over the past five years.",
+      "collectTerm": "surge"
+    },
+    {
+      "group": "因果与变化",
+      "term": "dwindle / shrink / plummet",
+      "meaning": "锐减、萎缩（替换 decrease / drop）",
+      "detail": "注意程度差异：dwindle 偏逐渐减少，plummet 偏断崖式暴跌，选项常对应 decline markedly / fall sharply。",
+      "example": "Traditional print circulation continued to dwindle as readers shifted to mobile feeds.",
+      "collectTerm": "dwindle"
+    },
+    {
+      "group": "因果与变化",
+      "term": "exacerbate / aggravate / compound",
+      "meaning": "加剧、恶化（替换 worsen / intensify）",
+      "detail": "考研六级高频替换王：原文用 compound the crisis / exacerbate inequality，选项常写 make ... worse / intensify。",
+      "example": "Prolonged drought could exacerbate existing food supply bottlenecks.",
+      "collectTerm": "exacerbate"
+    },
+    {
+      "group": "因果与变化",
+      "term": "alleviate / ease / mitigate",
+      "meaning": "缓解、减轻（替换 relieve / reduce）",
+      "detail": "与 exacerbate 互为反义：mitigate climate risks / alleviate pressure，选项常替换为 lessen / reduce the impact of。",
+      "example": "Flexible scheduling can help alleviate commuter fatigue.",
+      "collectTerm": "mitigate"
+    },
+    {
+      "group": "态度与评价",
+      "term": "endorse / champion / advocate",
+      "meaning": "公开支持、提倡（替换 support / favor）",
+      "detail": "人物态度题高频：原文出现 champion the initiative / endorse the reform，对应选项往往是 approve of / be in favor of。",
+      "example": "Several public health bodies endorsed the updated nutrition guidelines.",
+      "collectTerm": "endorse"
+    },
+    {
+      "group": "态度与评价",
+      "term": "question / cast doubt on / challenge",
+      "meaning": "质疑、提出异议（替换 doubt / criticize）",
+      "detail": "态度题核心信号：原文未必直接写 disagree，而是写 cast doubt on / call into question / challenge the assumption。",
+      "example": "Recent clinical trials have cast doubt on earlier claims about the supplement.",
+      "collectTerm": "challenge"
+    },
+    {
+      "group": "态度与评价",
+      "term": "undermine / erode / weaken",
+      "meaning": "削弱、动摇（替换 damage / harm）",
+      "detail": "社会评论与科技伦理常考：erode public trust / undermine credibility，对应选项常写 impair / weaken / threaten。",
+      "example": "Misleading headlines can gradually erode public confidence in science reporting.",
+      "collectTerm": "undermine"
+    },
+    {
+      "group": "态度与评价",
+      "term": "overlook / neglect / turn a blind eye to",
+      "meaning": "忽视、漏看（替换 ignore / fail to notice）",
+      "detail": "原文常批评某研究 overlooked key variables，正确选项往往改写为 failed to take ... into account。",
+      "example": "Early urban models often overlooked the commuting patterns of part-time workers.",
+      "collectTerm": "overlook"
+    },
+    {
+      "group": "态度与评价",
+      "term": "merit / warrant / justify",
+      "meaning": "值得、需要（替换 deserve / require）",
+      "detail": "熟词僻义兼高频替换：warrant further investigation / merit serious consideration，选项常写 deserve attention / call for。",
+      "example": "These preliminary findings clearly warrant a larger longitudinal study.",
+      "collectTerm": "warrant"
+    },
+    {
+      "group": "态度与评价",
+      "term": "flawed / defective / fall short of",
+      "meaning": "有缺陷的、未达到（替换 inadequate / imperfect）",
+      "detail": "原文写 deeply flawed methodology / fell short of expectations，正确选项常写 have shortcomings / be unsatisfactory。",
+      "example": "Critics argued that the ranking system was based on a flawed metric.",
+      "collectTerm": "flawed"
+    },
+    {
+      "group": "学术动词",
+      "term": "contend / assert / maintain",
+      "meaning": "主张、声称（替换 argue / claim）",
+      "detail": "引出专家观点的高频动词：注意 maintain 在阅读中常译为「坚持认为」，不是「维修」。",
+      "example": "Economists maintain that productivity gains depend on workforce training.",
+      "collectTerm": "contend"
+    },
+    {
+      "group": "学术动词",
+      "term": "corroborate / verify / substantiate",
+      "meaning": "证实、佐证（替换 confirm / prove）",
+      "detail": "科研类文章常考：new data corroborate earlier observations，选项常写 confirm / back up / lend support to。",
+      "example": "Satellite records corroborate the temperature trend measured on the ground.",
+      "collectTerm": "corroborate"
+    },
+    {
+      "group": "学术动词",
+      "term": "refute / debunk / contradict",
+      "meaning": "反驳、证伪（替换 disprove / deny）",
+      "detail": "新旧观点对比核心词：debunk the myth / refute the hypothesis，选项常改写为 prove ... wrong / challenge。",
+      "example": "The experiment effectively debunked the assumption that multitasking boosts output.",
+      "collectTerm": "refute"
+    },
+    {
+      "group": "学术动词",
+      "term": "attribute ... to / ascribe ... to",
+      "meaning": "把……归因于（替换 explain by / blame on）",
+      "detail": "因果定位词：researchers attribute the gap to uneven funding，选项常改写为 is caused by / stems from。",
+      "example": "Analysts attribute the rebound to steady improvements in consumer confidence.",
+      "collectTerm": "attribute"
+    },
+    {
+      "group": "学术动词",
+      "term": "yield / generate / produce",
+      "meaning": "产出、带来结果（替换 bring / result in）",
+      "detail": "科研句型 yield surprising insights / yield higher returns，选项常写 produce / provide / lead to。",
+      "example": "Cross-disciplinary collaboration often yields unexpected breakthroughs.",
+      "collectTerm": "yield"
+    },
+    {
+      "group": "学术动词",
+      "term": "discern / detect / pinpoint",
+      "meaning": "识别、精准找出（替换 identify / find）",
+      "detail": "实验结论段高频：pinpoint the root cause / discern subtle patterns，选项常对应 identify / spot。",
+      "example": "High-resolution sensors allow engineers to pinpoint structural stress early.",
+      "collectTerm": "pinpoint"
+    },
+    {
+      "group": "程度与频率",
+      "term": "ubiquitous / pervasive / prevalent",
+      "meaning": "普遍存在的、无处不在的（替换 common / widespread）",
+      "detail": "科技/文化题材首段常用来引出背景，选项常写 widespread / commonplace / seen everywhere。",
+      "example": "Algorithmic recommendations have become ubiquitous across digital platforms.",
+      "collectTerm": "ubiquitous"
+    },
+    {
+      "group": "程度与频率",
+      "term": "scarce / scant / meager",
+      "meaning": "稀缺的、微薄的（替换 limited / insufficient）",
+      "detail": "与 ubiquitous 相反：scant evidence / scarce resources，对应选项常写 lacking / in short supply。",
+      "example": "There is still scant evidence that the policy improved long-term retention.",
+      "collectTerm": "scant"
+    },
+    {
+      "group": "程度与频率",
+      "term": "substantial / considerable / marked",
+      "meaning": "显著的、可观的（替换 large / significant）",
+      "detail": "注意 marked 作形容词表示「明显的」，如 a marked contrast = a sharp/significant difference。",
+      "example": "Participants showed a substantial gain in reading fluency after eight weeks.",
+      "collectTerm": "substantial"
+    },
+    {
+      "group": "程度与频率",
+      "term": "marginal / negligible / trivial",
+      "meaning": "微小的、可忽略的（替换 slight / minor）",
+      "detail": "实验效果有限时高频出现：only a marginal improvement / negligible effect，选项常写 limited / minimal。",
+      "example": "Extending opening hours produced only a marginal increase in weekday visits.",
+      "collectTerm": "marginal"
+    },
+    {
+      "group": "程度与频率",
+      "term": "persistent / chronic / enduring",
+      "meaning": "长期的、持续难消的（替换 lasting / ongoing）",
+      "detail": "chronic 常搭配问题（chronic shortage / chronic fatigue），不一定指疾病，对应选项 long-standing / lasting。",
+      "example": "Rural clinics continue to face a chronic shortage of specialized staff.",
+      "collectTerm": "chronic"
+    },
+    {
+      "group": "程度与频率",
+      "term": "transient / fleeting / ephemeral",
+      "meaning": "短暂的、转瞬即逝的（替换 brief / temporary）",
+      "detail": "对比长短期效果时常考：a transient boost vs lasting gains，选项常改写为 short-lived / temporary。",
+      "example": "Novelty effects in educational apps are often transient without teacher feedback.",
+      "collectTerm": "transient"
+    },
+    {
+      "group": "问题与对策",
+      "term": "obstacle / hurdle / bottleneck",
+      "meaning": "障碍、瓶颈（替换 barrier / difficulty）",
+      "detail": "商业/科技类文章常见：overcome regulatory hurdles / clear a bottleneck，选项常写 difficulty / barrier。",
+      "example": "High battery costs remain a major hurdle for long-haul electric freight.",
+      "collectTerm": "hurdle"
+    },
+    {
+      "group": "问题与对策",
+      "term": "address / tackle / grapple with",
+      "meaning": "着手解决、应对（替换 solve / deal with）",
+      "detail": "结尾段对策题核心动词：address systemic gaps / grapple with privacy concerns，选项常写 deal with / resolve。",
+      "example": "Universities are grappling with how to evaluate AI-assisted coursework fairly.",
+      "collectTerm": "grapple"
+    },
+    {
+      "group": "问题与对策",
+      "term": "foster / cultivate / nurture",
+      "meaning": "培养、促进（替换 promote / encourage）",
+      "detail": "教育与职场文章高频：foster critical thinking / cultivate resilience，选项常对应 encourage / develop。",
+      "example": "Open seminar discussions help foster independent analytical habits.",
+      "collectTerm": "foster"
+    },
+    {
+      "group": "问题与对策",
+      "term": "overhaul / revamp / reform",
+      "meaning": "彻底改革、翻新（替换 transform / redesign）",
+      "detail": "制度改革类文章常考：overhaul the curriculum / revamp legacy procedures，选项常改写为 thoroughly reform。",
+      "example": "Several districts plan to overhaul their vocational training programs next year.",
+      "collectTerm": "overhaul"
+    },
+    {
+      "group": "问题与对策",
+      "term": "incentive / catalyst / impetus",
+      "meaning": "激励因素、催化剂（替换 motivation / stimulus）",
+      "detail": "政策经济阅读常见：financial incentives / act as a catalyst for change，选项常对应 motivate / drive。",
+      "example": "Tax rebates served as a catalyst for rooftop solar adoption.",
+      "collectTerm": "catalyst"
+    },
+    {
+      "group": "问题与对策",
+      "term": "feasible / viable / pragmatic",
+      "meaning": "可行的、务实的（替换 practical / workable）",
+      "detail": "方案评估题核心词：a commercially viable alternative / a pragmatic approach，选项常对应 practical / realistic。",
+      "example": "Hybrid heat pumps offer a viable transition path for older apartment buildings.",
+      "collectTerm": "viable"
+    }
+  ]
+}

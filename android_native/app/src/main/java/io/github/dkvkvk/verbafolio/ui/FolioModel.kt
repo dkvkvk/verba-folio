@@ -81,6 +81,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val plugins = PluginStore(app, prefs, assets)
     val pluginCenterOpen = MutableStateFlow(false)
     val openPluginId = MutableStateFlow<String?>(null)
+    val pendingStudioTask = MutableStateFlow<String?>(null)
     val library = LibraryState(viewModelScope, app, assets, repository) { messages.tryEmit(it) }
     val opening = MutableStateFlow<PaperHeader?>(null)
     val failedPaper = MutableStateFlow<PaperHeader?>(null)
@@ -734,5 +735,48 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         if (openPluginId.value == id) openPluginId.value = null
         plugins.uninstall(id)
         messages.tryEmit("已卸载插件并清理本地缓存。")
+    }
+    fun setPluginMirror(url: String) {
+        plugins.setMirrorBase(url)
+            .onSuccess { saved -> messages.tryEmit(if (saved.isBlank()) "已恢复官方默认插件源。" else "已设置优先插件镜像：$saved") }
+            .onFailure { err -> messages.tryEmit(err.message ?: "镜像地址无效。") }
+    }
+    fun importPluginBundle(rawJson: String) {
+        viewModelScope.launch {
+            plugins.importBundle(rawJson)
+                .onSuccess { entry -> messages.tryEmit("已离线导入并启用「${entry.tabTitle}」。") }
+                .onFailure { err -> messages.tryEmit("离线导入失败：${err.message ?: "请检查文件格式"}") }
+        }
+    }
+    fun toggleBuiltinModule(id: String, enabled: Boolean) {
+        plugins.setModuleEnabled(id, enabled)
+        if (!enabled && id == "review" && page.value == Destination.Review) {
+            page.value = Destination.Today
+        }
+    }
+    fun setMinimalMode(minimal: Boolean) {
+        plugins.setMinimalMode(minimal)
+        if (minimal && page.value == Destination.Review) {
+            page.value = Destination.Today
+        }
+        messages.tryEmit(if (minimal) "已切换精简基础版。" else "已开启全部内置模块。")
+    }
+    fun handoffToWritingStudio(title: String, prompt: String, starterDraft: String = "", type: String = "writing") {
+        val kind = if (type == "translation") "translation" else "writing"
+        val taskJson = buildJsonObject {
+            put("paper_key", "custom")
+            put("uid", "plugin-" + java.util.UUID.randomUUID())
+            put("title", title.take(80))
+            put("exam", exam.value.ifBlank { "cet6" })
+            put("type", kind)
+            put("taskType", kind)
+            put("prompt", prompt.take(2000))
+            put("customPrompt", prompt.take(2000))
+            put("initialDraft", starterDraft.take(4000))
+        }.toString()
+        openPluginId.value = null
+        pluginCenterOpen.value = false
+        pendingStudioTask.value = taskJson
+        messages.tryEmit("已将「${title.take(24)}」发送到写译工坊。")
     }
 }

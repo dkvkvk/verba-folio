@@ -8,7 +8,7 @@ import re
 import shutil
 import ssl
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 import urllib.request
 from uuid import uuid4
 
@@ -28,6 +28,8 @@ from ui import (
 
 REPO_SLUG = "dkvkvk/verba-folio"
 MAX_FILE_BYTES = 5 * 1024 * 1024
+BUNDLE_FORMAT = "verba-folio-plugin-bundle-1"
+VALID_VIEWS = frozenset({"lexicon", "guide", "grammar", "planner", "calculator"})
 USER_AGENT = "VerbaFolioDesktop/4.3 (+https://github.com/dkvkvk/verba-folio)"
 
 DEFAULT_REGISTRY_URLS = (
@@ -82,6 +84,24 @@ def safe_rel_path(rel: str) -> bool:
     if rel.startswith(("/", "\\")) or ".." in rel or "\\" in rel:
         return False
     return bool(_REL_RE.match(rel))
+
+
+def validate_mirror_base(raw: str) -> str:
+    clean = str(raw or "").strip()
+    if not clean:
+        return ""
+    parsed = urlparse(clean)
+    if not parsed.scheme or not parsed.netloc:
+        raise ValueError("镜像地址格式无效，请输入完整的 https:// 地址")
+    if parsed.username or parsed.password:
+        raise ValueError("镜像地址不允许包含账号凭证")
+    host = (parsed.hostname or "").lower()
+    is_local = host in ("127.0.0.1", "localhost")
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and is_local):
+        raise ValueError("插件镜像仅支持 HTTPS（本机测试允许 localhost / 127.0.0.1）")
+    if ".." in parsed.path or parsed.query or parsed.fragment:
+        raise ValueError("镜像基地址不能包含 ..、查询参数或锚点")
+    return clean.rstrip("/")
 
 
 def compare_semver(a: str, b: str) -> int:
@@ -267,11 +287,34 @@ class PluginManager:
         planner = raw.get("planner_checks")
         if not isinstance(planner, dict):
             planner = {}
+        mirror = ""
+        try:
+            mirror = validate_mirror_base(raw.get("mirror_base") or "")
+        except ValueError:
+            mirror = ""
         return {
             "installed": installed,
             "hidden_modules": [str(m) for m in hidden],
             "planner_checks": planner,
+            "mirror_base": mirror,
         }
+
+    def mirror_base(self) -> str:
+        return str(self._state.get("mirror_base") or "")
+
+    def set_mirror_base(self, raw: str) -> str:
+        clean = validate_mirror_base(raw)
+        self._state["mirror_base"] = clean
+        self._save_state()
+        return clean
+
+    def _effective_registry_urls(self) -> tuple[str, ...]:
+        mirror = self.mirror_base()
+        return (f"{mirror}/registry.json", *self.registry_urls) if mirror else self.registry_urls
+
+    def _effective_file_bases(self) -> tuple[str, ...]:
+        mirror = self.mirror_base()
+        return (f"{mirror}/", *self.file_bases) if mirror else self.file_bases
 
     def _save_state(self):
         write_json(self.state_path, self._state)
@@ -301,7 +344,7 @@ class PluginManager:
 
     def refresh_catalog(self, stop=None) -> dict:
         last_err = None
-        for url in self.registry_urls:
+        for url in self._effective_registry_urls():
             try:
                 sep = "&" if "?" in url else "?"
                 raw = self._fetcher(f"{url}{sep}t={int(time.time())}", stop=stop)
@@ -333,7 +376,7 @@ class PluginManager:
             return raw
 
         last_err = None
-        for base in self.file_bases:
+        for base in self._effective_file_bases():
             url = f"{base.rstrip('/')}/{quote(plugin_id)}/{quote(rel, safe='/')}"
             try:
                 raw = self._fetcher(url, stop=stop)
@@ -396,6 +439,137 @@ class PluginManager:
                 "manifest": {**entry, **manifest},
             }
             self._state["installed"][plugin_id] = record
+            self._save_state()
+            return record
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+
+    def export_bundle(self, plugin_id: str) -> dict:
+        loaded = self.load_plugin(plugin_id)
+        if loaded is None:
+            local = self._state["installed"].get(plugin_id)
+            pdir = self.root / plugin_id
+            if not local or not (pdir / "plugin.json").is_file():
+                raise ValueError("该插件尚未安装，无法导出离线包")
+            manifest = {**(local.get("manifest") or {}), **read_json(pdir / "plugin.json", {})}
+            data_rel = manifest.get("entry", {}).get("data", "data.json")
+            data = read_json(pdir / data_rel, {}) if safe_rel_path(data_rel) else {}
+        else:
+            manifest, data = loaded
+        canonical = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        digest = hashlib.sha256(canonical).hexdigest().lower()
+        return {
+            "format": BUNDLE_FORMAT,
+            "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "manifest": {
+                "id": plugin_id,
+                "name": manifest.get("name", plugin_id),
+                "version": manifest.get("version", "1.0.0"),
+                "category": manifest.get("category", "备考工具"),
+                "author": manifest.get("author", "Verba Folio"),
+                "tabTitle": manifest.get("tabTitle", manifest.get("name", plugin_id)),
+                "tabDesc": manifest.get("tabDesc", ""),
+                "description": manifest.get("description", ""),
+                "view": manifest.get("view", "guide"),
+                "tags": list(manifest.get("tags") or []),
+                "guide": list(manifest.get("guide") or []),
+                "totalBytes": len(canonical),
+                "entry": {"data": "data.json"},
+            },
+            "data": data,
+            "sha256": digest,
+        }
+
+    def import_bundle(self, raw) -> dict:
+        if isinstance(raw, (bytes, bytearray)):
+            if len(raw) > MAX_FILE_BYTES:
+                raise ValueError("离线插件包体积超出 5 MiB 安全限制")
+            parsed = json.loads(raw.decode("utf-8"))
+        elif isinstance(raw, str):
+            if len(raw.encode("utf-8")) > MAX_FILE_BYTES:
+                raise ValueError("离线插件包体积超出 5 MiB 安全限制")
+            parsed = json.loads(raw)
+        elif isinstance(raw, dict):
+            parsed = raw
+        else:
+            raise ValueError("离线插件包格式无效")
+        if not isinstance(parsed, dict):
+            raise ValueError("离线插件包格式无效")
+        manifest = parsed.get("manifest")
+        data = parsed.get("data")
+        if not isinstance(manifest, dict) or not isinstance(data, dict):
+            raise ValueError("离线包缺少有效的 manifest 或 data 字段")
+        pid = str(manifest.get("id") or "")
+        name = str(manifest.get("name") or "").strip()
+        if not safe_plugin_id(pid) or not name:
+            raise ValueError("插件清单 ID 或名称非法")
+        view = str(manifest.get("view") or "guide")
+        if view not in VALID_VIEWS:
+            raise ValueError(f"不支持的插件声明式视图类型：{view}")
+        expected_sha = str(parsed.get("sha256") or "").strip().lower()
+        if expected_sha:
+            if not _SHA_RE.match(expected_sha):
+                raise ValueError("离线包 SHA-256 摘要格式无效")
+            # Match either compact JSON (JS JSON.stringify / Python compact) or standard JSON
+            compact = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            spaced = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            digests = {
+                hashlib.sha256(compact).hexdigest().lower(),
+                hashlib.sha256(spaced).hexdigest().lower(),
+            }
+            if expected_sha not in digests:
+                raise ValueError("离线包 SHA-256 校验失败，文件可能已损坏或被篡改")
+
+        data_bytes = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(data_bytes) > MAX_FILE_BYTES:
+            raise ValueError("插件数据超出 5 MiB 限制")
+        clean_manifest = {
+            "id": pid,
+            "name": name,
+            "version": str(manifest.get("version") or "1.0.0"),
+            "category": str(manifest.get("category") or "备考工具"),
+            "author": str(manifest.get("author") or "本地导入"),
+            "tabTitle": str(manifest.get("tabTitle") or name).strip(),
+            "tabDesc": str(manifest.get("tabDesc") or manifest.get("description") or ""),
+            "description": str(manifest.get("description") or ""),
+            "view": view,
+            "tags": [str(t) for t in (manifest.get("tags") or [])],
+            "guide": [str(g) for g in (manifest.get("guide") or [])],
+            "totalBytes": len(data_bytes),
+            "entry": {"data": "data.json"},
+            "files": [],
+        }
+
+        staging = self.root / f".staging-{pid}-{uuid4().hex}"
+        target = self.root / pid
+        staging.mkdir(parents=True, exist_ok=True)
+        try:
+            write_json(staging / "plugin.json", clean_manifest)
+            (staging / "data.json").write_bytes(data_bytes)
+            backup = None
+            if target.exists():
+                backup = self.root / f".backup-{pid}-{uuid4().hex}"
+                target.replace(backup)
+            try:
+                staging.replace(target)
+            except Exception:
+                if backup and backup.exists():
+                    backup.replace(target)
+                raise
+            finally:
+                if backup and backup.exists():
+                    shutil.rmtree(backup, ignore_errors=True)
+            prev = self._state["installed"].get(pid) or {}
+            record = {
+                "id": pid,
+                "version": clean_manifest["version"],
+                "enabled": bool(prev.get("enabled", True)),
+                "installedAt": int(time.time()),
+                "localImport": True,
+                "manifest": clean_manifest,
+            }
+            self._state["installed"][pid] = record
             self._save_state()
             return record
         finally:
@@ -515,7 +689,7 @@ class PluginManager:
         self._save_state()
 
 
-def show_plugin_guide(parent, item: dict):
+def show_plugin_guide(parent, item: dict, manager: PluginManager | None = None):
     dialog = QDialog(parent)
     dialog.setWindowTitle(f"插件指南 · {item.get('name', '')}")
     dialog.setMinimumWidth(460)
@@ -536,7 +710,23 @@ def show_plugin_guide(parent, item: dict):
         layout.addWidget(label("SHA-256 校验文件清单", "Muted"))
         for f in files:
             layout.addWidget(label(f"• {f['path']} ({format_bytes(f['bytes'])}) · {str(f['sha256'])[:12]}…", "Muted"))
-    layout.addLayout(toolbar(None, button("关闭", dialog.accept, "Primary")))
+    actions = [None]
+    pid = item.get("id", "")
+    if manager is not None and pid and (manager.root / pid / "plugin.json").is_file():
+        def do_export():
+            ver = item.get("installedVersion") or item.get("version") or "1.0.0"
+            path, _ = QFileDialog.getSaveFileName(dialog, "导出离线插件包", f"{pid}-v{ver}.vfplugin.json", "Verba Plugin (*.vfplugin.json *.json)")
+            if not path:
+                return
+            try:
+                bundle = manager.export_bundle(pid)
+                Path(path).write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+                QMessageBox.information(dialog, "导出成功", f"已将「{item.get('name', pid)}」导出为离线插件包。")
+            except Exception as err:
+                QMessageBox.warning(dialog, "导出失败", str(err))
+        actions.insert(0, button("导出离线包", do_export, "Secondary"))
+    actions.append(button("关闭", dialog.accept, "Primary"))
+    layout.addLayout(toolbar(*actions))
     dialog.exec()
     dialog.deleteLater()
 
@@ -588,6 +778,26 @@ class PluginsPage(QWidget):
         self.cards_host.setSpacing(12)
         self.body.addLayout(self.cards_host)
 
+        # Custom mirror & offline bundle import card
+        src_card, src_layout = box("Card", 18, 10)
+        src_layout.addLayout(toolbar(
+            label("插件镜像源与离线导入", "Heading"),
+            None,
+            button("导入离线插件包", self._import_bundle, "Secondary"),
+        ))
+        src_layout.addWidget(label("默认走 GitHub Raw → jsDelivr 自动回退；可按需配置自定义 HTTPS 镜像，或导入 .vfplugin.json 离线包。", "Muted"))
+        self.mirror_input = QLineEdit(placeholderText="https://your-mirror.example.com/plugins（留空恢复默认源）")
+        self.mirror_input.setAccessibleName("插件镜像地址")
+        self.mirror_input.setText(self.manager.mirror_base())
+        mirror_row = toolbar(
+            self.mirror_input,
+            button("保存镜像", self._save_mirror, "Secondary"),
+            button("恢复默认", self._clear_mirror, "Quiet"),
+        )
+        mirror_row.setStretch(0, 1)
+        src_layout.addLayout(mirror_row)
+        self.body.addWidget(src_card)
+
         # Built-in minimalist module switch card
         mod_card, mod_layout = box("Card", 18, 10)
         self.minimal_btn = button("切换精简基础版", lambda: self._set_minimal(True), "Secondary")
@@ -633,6 +843,7 @@ class PluginsPage(QWidget):
             cb.setChecked(self.manager.is_module_enabled(mod_id))
             cb.blockSignals(False)
 
+        self.mirror_input.setText(self.manager.mirror_base())
         self._rebuild_cards(rows)
 
     def _rebuild_cards(self, rows=None):
@@ -676,7 +887,7 @@ class PluginsPage(QWidget):
             if item.get("tags"):
                 layout.addWidget(label("  ".join(f"#{t}" for t in item["tags"][:4]), "Muted"))
 
-            actions = [button("指南", lambda row=item: show_plugin_guide(self, row), "Quiet")]
+            actions = [button("指南", lambda row=item: show_plugin_guide(self, row, self.manager), "Quiet")]
             if not item["installed"]:
                 inst_btn = button("安装中…" if busy else "下载安装", lambda p=pid: self._install(p), "Primary")
                 inst_btn.setEnabled(not busy)
@@ -783,6 +994,32 @@ class PluginsPage(QWidget):
         self.window.status.setText(f"已卸载插件「{name}」")
         self.refresh()
 
+    def _save_mirror(self):
+        try:
+            saved = self.manager.set_mirror_base(self.mirror_input.text())
+            self.window.status.setText(f"已设置插件镜像：{saved}" if saved else "已恢复官方默认插件源")
+            self.refresh()
+        except ValueError as err:
+            QMessageBox.warning(self, "插件镜像地址", str(err))
+
+    def _clear_mirror(self):
+        self.manager.set_mirror_base("")
+        self.mirror_input.setText("")
+        self.window.status.setText("已恢复官方默认插件源")
+
+    def _import_bundle(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择离线插件包", "", "Verba Plugin (*.vfplugin.json *.json)")
+        if not path:
+            return
+        try:
+            rec = self.manager.import_bundle(Path(path).read_bytes())
+            self.window.rebuild_plugin_navigation()
+            title = rec.get("manifest", {}).get("tabTitle") or rec["id"]
+            self.window.status.setText(f"已离线导入并启用插件「{title}」")
+            self.refresh()
+        except Exception as err:
+            QMessageBox.warning(self, "离线导入失败", str(err))
+
     def _toggle_module(self, module_id: str, enabled: bool):
         self.manager.set_module_enabled(module_id, enabled)
         self.window.apply_module_visibility()
@@ -815,7 +1052,7 @@ class PluginWorkspace(QWidget):
         self.body.addLayout(toolbar(
             label(manifest.get("name", plugin_id), "Title"),
             None,
-            button("使用指南", lambda: show_plugin_guide(self, manifest), "Quiet"),
+            button("使用指南", lambda: show_plugin_guide(self, manifest, self.manager), "Quiet"),
             button("← 插件中心", lambda: self.window.go("plugins"), "Secondary"),
         ))
         sub = data.get("subtitle") or manifest.get("tabDesc") or ""
@@ -845,7 +1082,7 @@ class PluginWorkspace(QWidget):
                 self._clear_layout(item.layout())
 
     def _collect_word(self, term: str, meaning: str):
-        clean = str(term or "").split("/")[0].split("·")[0].strip()
+        clean = str(term or "").split("/")[0].split("·")[0].split("(")[0].strip()
         if not clean:
             return
         added = self.window.commit_agent_words([{
@@ -854,6 +1091,47 @@ class PluginWorkspace(QWidget):
             "tags": [self.manifest.get("tabTitle") or self.plugin_id],
         }])
         self.window.status.setText(f"已收入词本：{clean}" if added else f"已在词本中：{clean}")
+
+    def _collect_batch(self, items: list[dict]):
+        entries = []
+        tag = self.manifest.get("tabTitle") or self.plugin_id
+        for item in items[:40]:
+            clean = str(item.get("collectTerm") or item.get("term") or "").split("/")[0].split("·")[0].split("(")[0].strip()
+            if not clean:
+                continue
+            entries.append({
+                "term": clean,
+                "meaning": str(item.get("meaning") or item.get("detail") or "插件收藏词条")[:180],
+                "tags": [tag],
+            })
+        if not entries:
+            return
+        added = self.window.commit_agent_words(entries)
+        self.window.status.setText(f"已批量收入 {added} 个新词条到词本" if added else f"本组 {len(entries)} 个词条均已在词本中")
+        self._draw_lexicon()
+
+    def _handoff_to_studio(self, title: str, prompt: str, starter_draft: str = "", kind: str = "writing"):
+        if hasattr(self.window, "handoff_to_studio"):
+            self.window.handoff_to_studio(title, prompt, starter_draft, kind)
+        else:
+            if not self.manager.is_module_enabled("studio"):
+                self.manager.set_module_enabled("studio", True)
+                self.window.apply_module_visibility()
+            self.window.go("studio")
+            studio = getattr(self.window, "studio", None)
+            if studio is not None and hasattr(studio, "start"):
+                studio.start({
+                    "title": title[:80],
+                    "prompt": prompt[:2000],
+                    "customPrompt": prompt[:2000],
+                    "initialDraft": starter_draft[:4000],
+                    "uid": f"plugin-{uuid4()}",
+                    "paper_key": "custom",
+                    "type": "translation" if kind == "translation" else "writing",
+                    "taskType": "translation" if kind == "translation" else "writing",
+                    "exam": getattr(self.window, "exam", "cet6") or "cet6",
+                })
+            self.window.status.setText(f"已将「{title}」发送到写译工坊")
 
     # ---- View 1: Lexicon (browse + 1-click collect + 4-choice quiz) ----
     def _build_lexicon(self):
@@ -866,11 +1144,12 @@ class PluginWorkspace(QWidget):
         self._lex_group = ChoiceBox()
         for g in groups:
             self._lex_group.addItem(g, g)
+        self._lex_batch_btn = button("一键收入本组", lambda: self._collect_batch(self._lex_filtered), "Secondary")
         self._lex_quiz_btn = button("快速自测", self._start_lex_quiz, "Primary")
         self._lex_quiz_btn.setEnabled(len(items) >= 4)
         self._lex_count = label("", "Muted")
         self._lex_count.setWordWrap(False)
-        row = toolbar(self._lex_search, self._lex_group, self._lex_count, self._lex_quiz_btn)
+        row = toolbar(self._lex_search, self._lex_group, self._lex_count, self._lex_batch_btn, self._lex_quiz_btn)
         row.setStretch(0, 1)
         bar.addLayout(row)
         self.body.addWidget(bar_card)
@@ -879,6 +1158,7 @@ class PluginWorkspace(QWidget):
         self._lex_host.setSpacing(10)
         self.body.addLayout(self._lex_host)
         self._lex_items = items
+        self._lex_filtered = items
 
         self._lex_search.textChanged.connect(lambda _: self._draw_lexicon())
         self._lex_group.currentIndexChanged.connect(lambda _: self._draw_lexicon())
@@ -957,6 +1237,8 @@ class PluginWorkspace(QWidget):
             if q and q not in f"{item.get('term', '')} {item.get('meaning', '')} {item.get('detail', '')} {item.get('example', '')}".casefold():
                 continue
             filtered.append(item)
+        self._lex_filtered = filtered
+        self._lex_batch_btn.setEnabled(bool(filtered))
         self._lex_count.setText(f"共 {len(filtered)} 条")
         if not filtered:
             card, lay = box("Card", 16, 6)
@@ -1029,11 +1311,20 @@ class PluginWorkspace(QWidget):
                 continue
             filtered.append(s)
         self._gd_count.setText(f"共 {len(filtered)} 篇")
+        is_trans = "translat" in self.plugin_id.lower() or "翻译" in str(self.manifest.get("name", ""))
         for s in filtered:
             card, lay = box("Card", 16, 8)
             badge = f"{s.get('group', '')} · {s.get('badge', '')}".strip(" ·")
-            copy_text = f"{s.get('title', '')}\n{s.get('summary', '')}\n\n" + "\n".join(s.get("points") or [])
-            lay.addLayout(toolbar(label(badge, "Muted"), None, button("复制内容", lambda t=copy_text: self._copy(t), "Secondary")))
+            pts = s.get("points") or []
+            copy_text = f"{s.get('title', '')}\n{s.get('summary', '')}\n\n" + "\n".join(pts)
+            prompt_text = f"{s.get('title', '')}\n{s.get('summary', '')}\n\n参考要点：\n" + "\n".join(f"{i+1}. {p}" for i, p in enumerate(pts))
+            starter = "\n\n".join(pts)
+            lay.addLayout(toolbar(
+                label(badge, "Muted"),
+                None,
+                button("发送到写译工坊", lambda ti=s.get("title", ""), pr=prompt_text, st=starter, k=("translation" if is_trans else "writing"): self._handoff_to_studio(ti, pr, st, k), "Primary"),
+                button("复制内容", lambda t=copy_text: self._copy(t), "Secondary"),
+            ))
             lay.addWidget(label(s.get("title", ""), "Subhead"))
             if s.get("summary"):
                 lay.addWidget(label(s["summary"], "Muted"))
@@ -1058,6 +1349,8 @@ class PluginWorkspace(QWidget):
             self._gr_meta,
             None,
             button("清空", lambda: self._gr_input.setPlainText(""), "Quiet"),
+            button("复制拆解笔记", self._copy_grammar_notes, "Secondary"),
+            button("去写译工坊仿写", self._handoff_grammar, "Secondary"),
             button("立即拆解", self._run_grammar, "Primary"),
         ))
         self._gr_output = QTextEdit()
@@ -1117,6 +1410,23 @@ class PluginWorkspace(QWidget):
             cursor.insertText(text, fmt_map.get(kind, plain_fmt))
         self._gr_advice.setText("\n".join(f"• {a}" for a in advice))
 
+    def _copy_grammar_notes(self):
+        text = self._gr_input.toPlainText().strip()
+        if not text:
+            self.window.status.setText("请先输入英文句子")
+            return
+        _, stats, advice = analyze_sentence(text)
+        note = f"原句：{text}\n统计：词数 {stats['words']} · 逻辑词 {stats['logic']} · 从句引导 {stats['clauses']} · 插入语 {stats['inserts']}\n建议：\n" + "\n".join(f"- {a}" for a in advice)
+        self._copy(note)
+
+    def _handoff_grammar(self):
+        text = self._gr_input.toPlainText().strip()
+        if not text:
+            self.window.status.setText("请先输入或载入一个长难句")
+            return
+        _, _, advice = analyze_sentence(text)
+        self._handoff_to_studio("长难句仿写练习", f"参考原句：\n{text}\n\n拆解提示：\n" + "\n".join(advice), "", "writing")
+
     # ---- View 4: Exam Planner ----
     def _build_planner(self):
         exams = self.data.get("exams") or {}
@@ -1133,13 +1443,13 @@ class PluginWorkspace(QWidget):
 
         self._pl_days = QSpinBox()
         self._pl_days.setRange(7, 365)
-        self._pl_days.setValue(60)
+        self._pl_days.setValue(7 if self.plugin_id == "sprint-7day-kit" else 60)
         self._pl_days.setSuffix(" 天")
 
         self._pl_mins = QSpinBox()
         self._pl_mins.setRange(20, 360)
         self._pl_mins.setSingleStep(10)
-        self._pl_mins.setValue(90)
+        self._pl_mins.setValue(120 if self.plugin_id == "sprint-7day-kit" else 90)
         self._pl_mins.setSuffix(" 分钟/天")
 
         lay.addLayout(toolbar(
@@ -1180,6 +1490,9 @@ class PluginWorkspace(QWidget):
             out.append({**ph, "start": start, "end": end, "actualDays": actual, "hours": hours})
         return out
 
+    def _planner_key(self, exam_id: str, ph_id: str, idx: int) -> str:
+        return f"{exam_id}:{ph_id}:{idx}" if self.plugin_id == "exam-planner" else f"{self.plugin_id}:{exam_id}:{ph_id}:{idx}"
+
     def _plan_markdown(self) -> str:
         exam_id = self._pl_exam.currentData() or "cet6"
         info = self._pl_exams.get(exam_id) or {"name": exam_id, "focus": []}
@@ -1195,7 +1508,7 @@ class PluginWorkspace(QWidget):
             lines.append(f"## {ph['name']}（第 {ph['start']}–{ph['end']} 天 · 共 {ph['actualDays']} 天 / {ph['hours']} 小时）")
             lines.append(f"> {ph.get('goal', '')}")
             for i, task in enumerate(ph.get("tasks") or []):
-                mark = "x" if self.manager.planner_check(f"{exam_id}:{ph['id']}:{i}") else " "
+                mark = "x" if self.manager.planner_check(self._planner_key(exam_id, ph["id"], i)) else " "
                 lines.append(f"- [{mark}] {task}")
             lines.append("")
         return "\n".join(lines)
@@ -1221,7 +1534,7 @@ class PluginWorkspace(QWidget):
             lay.addLayout(toolbar(label(ph["name"], "Subhead"), None, label(f"第 {ph['start']}–{ph['end']} 天 · {ph['hours']} 小时", "Accent")))
             lay.addWidget(label(ph.get("goal", ""), "Muted"))
             for i, task in enumerate(ph.get("tasks") or []):
-                key = f"{exam_id}:{ph['id']}:{i}"
+                key = self._planner_key(exam_id, ph["id"], i)
                 cb = QCheckBox(task)
                 cb.setChecked(self.manager.planner_check(key))
                 cb.toggled.connect(lambda checked, k=key: self.manager.set_planner_check(k, checked))

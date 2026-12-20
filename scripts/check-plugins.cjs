@@ -19,13 +19,13 @@ function memoryStorage() {
   };
 }
 
-test("official plugin catalog has 10 verified packages and exact SHA-256 digests", async () => {
+test("official plugin catalog has 18 verified packages and exact SHA-256 digests", async () => {
   const regText = fs.readFileSync(path.join(PLUGINS_DIR, "registry.json"), "utf8");
   const webRegText = fs.readFileSync(path.join(ROOT, "web", "plugins-registry.json"), "utf8");
   assert.equal(regText, webRegText, "web/plugins-registry.json must stay in sync with plugins/registry.json");
 
   const registry = VerbaPlugins.validateRegistry(JSON.parse(regText));
-  assert.equal(registry.plugins.length, 10);
+  assert.equal(registry.plugins.length, 18);
 
   const views = new Set();
   const categories = new Set();
@@ -71,7 +71,7 @@ test("on-demand installer verifies SHA-256, rejects tampered payloads, and persi
   });
 
   await mgr.loadBundledCatalog();
-  assert.equal(mgr.list().length, 10);
+  assert.equal(mgr.list().length, 18);
   assert.equal(mgr.enabledPlugins().length, 0);
 
   // Tampered download must be rejected before installation
@@ -100,6 +100,27 @@ test("on-demand installer verifies SHA-256, rejects tampered payloads, and persi
   assert.equal(mgr.isModuleEnabled("studio"), false);
   mgr.setModuleEnabled("studio", true);
   assert.equal(mgr.isMinimalMode(), false);
+
+  // Offline bundle export & import round-trip + tamper rejection
+  const bundle = await mgr.exportBundle("root-affix-lab");
+  assert.equal(bundle.format, "verba-folio-plugin-bundle-1");
+  assert.equal(bundle.manifest.id, "root-affix-lab");
+  const badBundle = { ...bundle, sha256: "0".repeat(64) };
+  await assert.rejects(() => mgr.importBundle(badBundle), /SHA-256/);
+
+  const offlineMgr = VerbaPlugins.createManager({ storage: memoryStorage(), fetch: mockFetch });
+  const imported = await offlineMgr.importBundle(JSON.stringify(bundle));
+  assert.equal(imported.id, "root-affix-lab");
+  assert.equal(imported.localImport, true);
+  assert.equal(offlineMgr.enabledPlugins().length, 1);
+
+  // Custom mirror validation & persistence
+  assert.throws(() => mgr.setMirrorBase("http://evil.example.com/plugins"), /HTTPS/);
+  assert.throws(() => mgr.setMirrorBase("https://user:pass@cdn.example.com/plugins"), /凭证/);
+  assert.equal(mgr.setMirrorBase("https://mirror.example.com/plugins/"), "https://mirror.example.com/plugins");
+  assert.equal(mgr.getMirrorBase(), "https://mirror.example.com/plugins");
+  mgr.setMirrorBase("");
+  assert.equal(mgr.getMirrorBase(), "");
 
   // Reloading from same storage restores installed plugin and module state
   const restored = VerbaPlugins.createManager({ storage, fetch: mockFetch });

@@ -1,0 +1,120 @@
+{
+  "subtitle": "10 套四六级汉译英核心拆句与地道转换法则",
+  "sections": [
+    {
+      "group": "句子主干重构",
+      "title": "技法一：无主句与泛指主语的 4 种补法",
+      "badge": "必考痛点",
+      "summary": "汉语常省略主语（如「近年来，建成了许多湿地公园」），译成英语必须补出合法主语。",
+      "points": [
+        "转被动语态：近年来建成了许多湿地公园 → Numerous wetland parks have been built in recent years.",
+        "用 there be 存在句：这里有丰富的非遗技艺 → There is a rich array of intangible cultural heritage crafts here.",
+        "用 it 形式主语：保护古建筑十分必要 → It is vital to preserve historic architecture.",
+        "补泛指人称（people / visitors / China）：来到这里就能感受到宁静 → Visitors can sense a deep tranquility upon arrival."
+      ]
+    },
+    {
+      "group": "句子主干重构",
+      "title": "技法二：汉语流水句拆分成「一主干 + 多修饰」",
+      "badge": "高分关键",
+      "summary": "汉语一句话常有 3–4 个逗号和动词；英语一句话只能有一个核心谓语，其余动词降格处理。",
+      "points": [
+        "中式雷区：The river is very long, it flows through six provinces, it feeds millions of people.（逗号粘连错误！）",
+        "分词降格：Stretching across six provinces, the river sustains millions of residents.",
+        "定语从句降格：The river, which runs through six provinces, provides vital water for millions.",
+        "口诀：找最重要的一件事做主句谓语，背景/伴随用 -ing/-ed，补充说明用 which/where 从句。"
+      ]
+    },
+    {
+      "group": "句子主干重构",
+      "title": "技法三：长定语后置与同位语展开",
+      "badge": "语序转换",
+      "summary": "汉语「……的」前置定语可以很长，译成英语时 3 词以上的复杂修饰语一律移到名词后面。",
+      "points": [
+        "原句：中国拥有世界上规模最大的高速铁路网。",
+        "高分译法：China boasts the world's largest high-speed rail network, spanning tens of thousands of kilometers.",
+        "同位语结构：都江堰是一座拥有两千多年历史的古代水利工程 → Dujiangyan, an ancient irrigation system with over 2,000 years of history, still functions today."
+      ]
+    },
+    {
+      "group": "动词与词性转化",
+      "title": "技法四：多动词句巧用介词与名词化",
+      "badge": "地道升级",
+      "summary": "英语偏静态（善用介词和抽象名词），把汉语里的次要动词转成 with / through / featuring / aiming to 更自然。",
+      "points": [
+        "「有着/带有」→ with / featuring：这座城市有着悠久的历史 → With a long history, the city blends tradition and vitality.",
+        "「通过/依靠」→ through / via / by means of：通过线上直播推广农产品 → promoting farm produce through livestreaming.",
+        "「旨在/为了」→ aimed at / designed to：该项目旨在改善乡村医疗 → The initiative, aimed at upgrading rural healthcare, has benefited thousands."
+      ]
+    },
+    {
+      "group": "动词与词性转化",
+      "title": "技法五：巧用无灵主语（物作主语）",
+      "badge": "加分利器",
+      "summary": "用时间、地点、变化作主语搭配 witness / see / bring / enable，立刻摆脱满篇 China / People。",
+      "points": [
+        "时间作主语：过去十年见证了移动支付的普及 → The past decade has witnessed the rapid spread of mobile payments.",
+        "地点作主语：这座博物馆收藏了数万件珍贵文物 → The museum houses tens of thousands of priceless artifacts.",
+        "事件作主语：这项新技术使偏远地区也能共享名师课程 → This technology enables remote areas to share top-tier courses."
+      ]
+    },
+    {
+      "group": "动词与词性转化",
+      "title": "技法六：时态与语态的考场自检",
+      "badge": "零失误线",
+      "summary": "翻译段内时态不统一是常见扣分点，按时间锚点快速锁定三种主时态。",
+      "points": [
+        "客观介绍/现状/地理特征 → 一般现在时（is / lies / attracts）。",
+        "历史起源/朝代/具体过去年份 → 一般过去时（originated in / was built in）。",
+        "「近年来 / 截至目前 / 几十年来」→ 现在完成时（has grown / has been recognized as）。"
+      ]
+    },
+    {
+      "group": "修饰语与四字格",
+      "title": "技法七：汉语四字格「剥壳取核」译法",
+      "badge": "化繁为简",
+      "summary": "遇到对仗四字格不要逐字直译，先还原真实意思，用 1–2 个精准英文词即可。",
+      "points": [
+        "源远流长 → boast a long and unbroken history / date back centuries。",
+        "举世闻名 / 享誉中外 → enjoy worldwide acclaim / be renowned both at home and abroad。",
+        "因地制宜 → adapt measures to local conditions。",
+        "焕发新生 → take on a new lease of life / be revitalized。"
+      ]
+    },
+    {
+      "group": "修饰语与四字格",
+      "title": "技法八：「越来越」「不仅……而且」「随着」高频句型",
+      "badge": "高频句模",
+      "summary": "四六级翻译几乎每套都会考到的衔接骨架，熟练切换避免重复。",
+      "points": [
+        "随着……的发展：With the rapid development of ... / As ... continues to advance。",
+        "越来越受欢迎：grow increasingly popular among ... / gain growing traction with ...。",
+        "不仅……而且……：not only ... but also ... / serve not merely as ..., but also as ...。",
+        "被誉为 / 被称为：be hailed as / be celebrated as / be known as。"
+      ]
+    },
+    {
+      "group": "文化与专有词",
+      "title": "技法九：中国特色专有词「音译 + 简释」策略",
+      "badge": "绝不留空",
+      "summary": "遇到传统节日、戏曲、非遗、饮食等词汇，先写标准译名，拿不准就用拼音加同位语解释。",
+      "points": [
+        "标准高频词：非物质文化遗产 intangible cultural heritage；剪纸 paper-cutting；太极拳 Tai Chi；榫卯 mortise-and-tenon joints。",
+        "应急释义法：遇到生僻地方戏或小吃，写「Pinyin, a traditional Chinese folk art / local delicacy」，阅卷老师一眼看懂照样给分。",
+        "数字单位换算：1 万 = 10 thousand；100 万 = 1 million；1 亿 = 100 million；10 亿 = 1 billion（考前务必默写一遍防错位！）。"
+      ]
+    },
+    {
+      "group": "文化与专有词",
+      "title": "技法十：交卷前 90 秒五项排错清单",
+      "badge": "保分底线",
+      "summary": "写完最后一句花 90 秒快速扫一遍，能直接挽回 2–3 分低级语法扣分。",
+      "points": [
+        "检查主谓一致与三单 -s（尤其主语带长定语时，如 The number of ... is）。",
+        "检查可数名词单复数与冠词 a/an/the（单数可数名词不能裸奔）。",
+        "检查一个简单句里有没有误写两个谓语动词（最常见的中式错误）。",
+        "检查大小写、拼写与专有名词（Chinese / Dynasty / Yangtze River / Spring Festival）。"
+      ]
+    }
+  ]
+}

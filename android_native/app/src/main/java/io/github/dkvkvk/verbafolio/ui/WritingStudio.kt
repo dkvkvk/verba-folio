@@ -45,7 +45,7 @@ private fun Tools(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
+internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit: () -> Unit) {
     val state by model.archive.collectAsStateWithLifecycle()
     val records = state.obj("web_records")
     val rows = remember(records) { records.rows("compositions").associateBy { it.id() } }
@@ -53,7 +53,7 @@ internal fun WritingStudio(model: FolioModel, exit: () -> Unit) {
     val tasks by produceState<List<JsonObject>>(emptyList()) {
         value = withContext(Dispatchers.Default) { Json.parseToJsonElement(model.assets.asset("writing-tasks.json")).jsonArray.map { it.jsonObject } }
     }
-    var active by rememberSaveable { mutableStateOf("") }
+    var active by rememberSaveable(initialTaskJson) { mutableStateOf(initialTaskJson) }
     var custom by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
     var exam by rememberSaveable { mutableStateOf("全部考试") }
@@ -160,7 +160,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     val reference = task.str("reference")
     var record by remember { mutableStateOf(previous ?: buildJsonObject {
         listOf("uid","paper_key","exam","type","taskType","customPrompt").forEach { k -> task[k]?.let { put(k,it) } }
-        put("draft",""); put("ai_feedback",""); put("rubric_checks", JsonArray(emptyList()))
+        put("draft", task.str("initialDraft")); put("ai_feedback",""); put("rubric_checks", JsonArray(emptyList()))
     }) }
     fun save(change: JsonObjectBuilder.() -> Unit) {
         record = buildJsonObject {

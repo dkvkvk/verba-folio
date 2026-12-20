@@ -1,0 +1,116 @@
+{
+  "subtitle": "10 套四六级 15 选 10 选词填空与考研完形实战解法",
+  "sections": [
+    {
+      "group": "四六级选词填空",
+      "title": "第一步：90 秒给 15 个词划词性阵营",
+      "badge": "提速核心",
+      "summary": "选词填空考的不是逐词翻译，而是「先靠语法把 15 选 1 缩成 3 选 1，再靠语义秒杀」。",
+      "points": [
+        "先把 15 个备选词按后缀分成 4 栏：名词（-tion/-ment/-ity/-ance）、动词原形/三单/过去式/-ing、形容词（-ive/-ous/-al/-able/-ed）、副词（-ly）。",
+        "一词多性（如 -ed / -ing 既可能是动词也可能是形容词）标双标签，优先解决唯一词性空（如副词往往只有 2 个词，基本白送分）。",
+        "每确定一个答案立刻划掉该选项，越往后候选池越小，最后 3 个空往往可以靠排除法直接锁定。"
+      ]
+    },
+    {
+      "group": "四六级选词填空",
+      "title": "第二步：六大高频空格语法位置速判",
+      "badge": "必背公式",
+      "summary": "看空格前后 3 个词的句法结构，3 秒确定需要什么词性。",
+      "points": [
+        "冠词/物主代词/介词 + ___ + 介词/标点 → 必填名词；若空后已有单复数名词，则大概率填形容词或名词修饰语。",
+        "副词黄金位置：句首逗号前（___, S+V）、助动词与实义动词之间（has ___ changed）、形容词或分词之前（___ effective）。",
+        "不定式 to + ___ → 填动词原形（注意区分介词 to 如 lead to / contribute to 后接名词或动名词）。",
+        "be + ___ + by / to / in → 多为过去分词（被动或形容词化）；主语 + 情态动词 + ___ → 动词原形。"
+      ]
+    },
+    {
+      "group": "考研完形逻辑",
+      "title": "转折与让步逻辑（最高频考点）",
+      "badge": "年年必考",
+      "summary": "前后语义色彩一正一负、或预期与现实相反时，锁定转折/让步关系词。",
+      "points": [
+        "高频标志词：however / yet / nevertheless / nonetheless / whereas / while / although / despite / instead / rather than。",
+        "特别区分：while 和 whereas 常表「前后对比（而、然而）」；instead 是副词不能直接连两句，instead of 后接名词/动名词。",
+        "反推实词：一旦看到空格所在句含 however / yet / rather than，空格填入的实词通常与前句核心词构成「反义」或「对立」。"
+      ]
+    },
+    {
+      "group": "考研完形逻辑",
+      "title": "因果与条件逻辑",
+      "badge": "逻辑锚点",
+      "summary": "先分清「前因后果」还是「前果后因」，避免把 because of 与 therefore 选反。",
+      "points": [
+        "表结果：therefore / thus / hence / consequently / accordingly / so that（接从句）。",
+        "表原因：because / since / as / for / given that / owing to / due to / in that（因为，考研高频）。",
+        "表条件与假设：unless（除非=if not）、provided / providing that（只要）、as long as、in case（以防）、even if（即使）。"
+      ]
+    },
+    {
+      "group": "考研完形逻辑",
+      "title": "并列、递进与举例逻辑",
+      "badge": "语义同向",
+      "summary": "看到 and / or / as well as / similarly / moreover，前后必须保持感情色彩一致、词性平行。",
+      "points": [
+        "递进信号：moreover / furthermore / besides / in addition / what is more / indeed（确实、甚至）。",
+        "举例与解释：for instance / such as / namely / in other words / that is to say（换言之，提示前后同义复现）。",
+        "平行结构秒杀法：A and ___ 中，如果 A 是褒义抽象名词，空格也必选褒义同类名词。"
+      ]
+    },
+    {
+      "group": "语篇复现与指代",
+      "title": "同词复现、同义复现与上下义线索",
+      "badge": "红花绿叶",
+      "summary": "完形文章高度连贯，很多空格的答案其实就藏在上下两句的同源词或同义改写里。",
+      "points": [
+        "首句不设空原则：完形第一句永远完整，它给出了全文核心主题、时间背景与基调，务必精读两遍。",
+        "代词回指：空格附近出现 this / such / these + 名词时，直接去前一句找对应的核心概念词。",
+        "实词不孤立：如果四个选项语法都通，一定跳出本句往后多读半句，答案线索常放在后文的解释或例子中。"
+      ]
+    },
+    {
+      "group": "语篇复现与指代",
+      "title": "高频固定搭配与介词方向感",
+      "badge": "精准拿分",
+      "summary": "动词 + 介词、名词 + 介词搭配约占完形 25%–30% 分值，优先按固定搭配锁定。",
+      "points": [
+        "高频介词组合：be subject to（易受……影响）、be immune to（对……免疫）、in contrast to、at the expense of（以……为代价）、by no means（绝不）。",
+        "高频动词搭配：cope with / comply with / conform to / adhere to / resort to / deprive ... of / stem from / result in。",
+        "介词画面感：against 表「逆向/倚靠/防备」，beyond 表「超出范围」，through 表「贯穿/凭借」，under 表「在……条件下」。"
+      ]
+    },
+    {
+      "group": "语篇复现与指代",
+      "title": "近义动词与熟词僻义辨析",
+      "badge": "拉开差距",
+      "summary": "四选项中文翻译差不多时，看「主语是人还是物」「宾语搭配」「正式程度与感情色彩」。",
+      "points": [
+        "主语搭配法：adopt / assume / adapt 区分——adopt 采纳/收养，adapt 适应/改编，assume 假定/承担（责任）。",
+        "熟词僻义提醒：address（解决）、observe（遵守/注意到）、subject（使服从）、harbor（心怀）、register（显露/记录）。",
+        "介词筛选法：空格后紧跟 of / to / with / for / from 时，用固定介词直接淘汰 2–3 个看似近义的动词。"
+      ]
+    },
+    {
+      "group": "考场配速策略",
+      "title": "四六级选词填空 7 分钟保底策略",
+      "badge": "时间管理",
+      "summary": "选词填空单题分值最低（0.5%），绝对不要在这里耗掉 15 分钟耽误仔细阅读！",
+      "points": [
+        "推荐做题顺序：仔细阅读（40% 分值）→ 长篇匹配（20%）→ 选词填空（5%），最后留 7–8 分钟给选词填空。",
+        "只做 2 遍：第一遍标词性并先填确定度 90% 以上的 6–7 个空；第二遍从剩下 8 个词里按句意排除补全。",
+        "卡壳超过 30 秒直接跳过，填完其他空后剩下词越少越容易反推。"
+      ]
+    },
+    {
+      "group": "考场配速策略",
+      "title": "考研完形 15 分钟三遍法",
+      "badge": "高性价比",
+      "summary": "近几年考研完形难度显著下降，15 分钟稳拿 7–8.5 分性价比极高。",
+      "points": [
+        "第 1 遍（2 分钟）：只读首句和每段首尾句，抓主旨方向（积极/消极/对比），不动笔瞎猜。",
+        "第 2 遍（10 分钟）：顺读做题，优先秒杀逻辑词、固定搭配与明显复现题，拿不准的先做标记跳过。",
+        "第 3 遍（3 分钟）：带着完整上下文回填疑难题，检查选项分布是否极端失衡（如连续 5 个同一字母需复核）。"
+      ]
+    }
+  ]
+}

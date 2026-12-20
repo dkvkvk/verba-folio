@@ -28,7 +28,7 @@ class PluginStoreTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundled = context.assets.open("plugins-registry.json").bufferedReader().use { it.readText() }
         val entries = PluginSpecs.parseRegistry(bundled)
-        assertEquals(10, entries.size)
+        assertEquals(18, entries.size)
 
         val pluginJson = """{"id":"demo-pack","name":"示例插件","version":"1.0.0","category":"备考工具","view":"guide"}"""
         val dataJson = """{"subtitle":"测试","sections":[{"group":"总览","title":"步骤","summary":"说明","points":["要点一"]}]}"""
@@ -95,6 +95,38 @@ class PluginStoreTest {
             assertTrue(ok.isSuccess)
             assertEquals(1, store.enabledPlugins().size)
             assertNotNull(store.loadPluginData("demo-pack"))
+
+            // Offline bundle export/import + tamper rejection + mirror validation + built-in module toggles
+            val bundleJson = store.exportBundle("demo-pack").getOrThrow()
+            assertTrue(bundleJson.contains(PluginSpecs.BUNDLE_FORMAT))
+            val badBundle = bundleJson.replace(Regex("\"sha256\":\"[a-f0-9]{64}\""), "\"sha256\":\"${"0".repeat(64)}\"")
+            assertTrue(store.importBundle(badBundle).isFailure)
+
+            val offlineDir = Files.createTempDirectory("verba-plugins-offline-test").toFile()
+            val offlineStore = PluginStore(
+                rootDir = offlineDir,
+                prefs = context.getSharedPreferences("plugin-offline-${System.nanoTime()}", Context.MODE_PRIVATE),
+                bundledRegistryProvider = { null },
+            )
+            val imported = offlineStore.importBundle(bundleJson)
+            assertTrue(imported.isSuccess)
+            assertEquals(1, offlineStore.enabledPlugins().size)
+            assertNotNull(offlineStore.loadPluginData("demo-pack"))
+            offlineDir.deleteRecursively()
+
+            assertTrue(store.setMirrorBase("http://evil.example.com/plugins").isFailure)
+            assertTrue(store.setMirrorBase("https://user:pass@cdn.example.com/plugins").isFailure)
+            assertEquals("https://mirror.example.com/plugins", store.setMirrorBase("https://mirror.example.com/plugins/").getOrThrow())
+            assertEquals("https://mirror.example.com/plugins", store.mirrorBase.value)
+            store.setMirrorBase("")
+            assertEquals("", store.mirrorBase.value)
+
+            assertFalse(store.isMinimalMode())
+            store.setMinimalMode(true)
+            assertTrue(store.isMinimalMode())
+            assertFalse(store.isModuleEnabled("writing"))
+            store.setModuleEnabled("writing", true)
+            assertFalse(store.isMinimalMode())
 
             // Disable / Enable / Uninstall
             store.setEnabled("demo-pack", false)

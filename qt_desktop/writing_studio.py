@@ -238,6 +238,8 @@ class Studio(QWidget):
         self.record = dict(draft="", ai_feedback="", rubric_checks=[])
         self.record.update({k: task[k] for k in ("uid","paper_key","type","taskType","customPrompt","exam") if k in task})
         self.record.update(self.saved.get((task["paper_key"], task["uid"]), {}))
+        if not self.record["draft"] and task.get("initialDraft"):
+            self.record["draft"] = str(task["initialDraft"])
         if "customPrompt" in task:
             self.save()
         page = QWidget()

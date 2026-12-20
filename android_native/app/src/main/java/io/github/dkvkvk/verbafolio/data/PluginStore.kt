@@ -13,19 +13,31 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.net.URI
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+data class BuiltinModuleSpec(
+    val id: String,
+    val title: String,
+    val desc: String,
+)
 
 data class PluginFileSpec(
     val path: String,
@@ -72,6 +84,13 @@ data class GrammarAnalysis(
 object PluginSpecs {
     const val REPOSITORY = "dkvkvk/verba-folio"
     const val MAX_FILE_BYTES = 5L * 1024 * 1024
+    const val BUNDLE_FORMAT = "verba-folio-plugin-bundle-1"
+    val VALID_VIEWS = setOf("lexicon", "guide", "grammar", "planner", "calculator")
+    val OPTIONAL_MODULES = listOf(
+        BuiltinModuleSpec("writing", "写译专项", "真题页的作文/翻译限时工坊入口"),
+        BuiltinModuleSpec("personal_reading", "个人短文精读", "真题页的快速导入个人英文短文入口"),
+        BuiltinModuleSpec("review", "复习与学情", "底部导航栏的错题复习、摘抄与学情分析"),
+    )
     val CATEGORY_ORDER = listOf("词汇突破", "阅读精解", "写作翻译", "听力口语", "备考工具")
     val DEFAULT_REGISTRY_URLS = listOf(
         "https://raw.githubusercontent.com/$REPOSITORY/main/plugins/registry.json",
@@ -104,6 +123,29 @@ object PluginSpecs {
         if (rel.isEmpty() || rel.length > 200) return false
         if (rel.startsWith("/") || rel.startsWith("\\") || rel.contains("..") || rel.contains("\\")) return false
         return REL_RE.matches(rel)
+    }
+
+    fun validateMirrorBase(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return ""
+        val uri = try {
+            URI(clean)
+        } catch (_: Throwable) {
+            throw IllegalArgumentException("镜像地址格式无效，请输入完整的 https:// 地址")
+        }
+        val scheme = (uri.scheme ?: "").lowercase(Locale.ROOT)
+        val host = (uri.host ?: "").lowercase(Locale.ROOT)
+        if (host.isEmpty()) throw IllegalArgumentException("镜像地址缺少主机名")
+        if (!uri.userInfo.isNullOrEmpty()) throw IllegalArgumentException("镜像地址不允许包含账号凭证")
+        val isLocal = host == "127.0.0.1" || host == "localhost"
+        if (scheme != "https" && !(scheme == "http" && isLocal)) {
+            throw IllegalArgumentException("插件镜像仅支持 HTTPS（本机测试允许 localhost / 127.0.0.1）")
+        }
+        val path = uri.rawPath ?: ""
+        if (path.contains("..") || uri.rawQuery != null || uri.rawFragment != null) {
+            throw IllegalArgumentException("镜像基地址不能包含 ..、查询参数或锚点")
+        }
+        return clean.trimEnd('/')
     }
 
     fun compareSemver(a: String, b: String): Int {
@@ -261,10 +303,70 @@ class PluginStore(
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
+    private val _mirrorBase = MutableStateFlow("")
+    val mirrorBase: StateFlow<String> = _mirrorBase.asStateFlow()
+
+    private val _hiddenModules = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenModules: StateFlow<Set<String>> = _hiddenModules.asStateFlow()
+
     init {
+        loadMirrorBase()
+        loadHiddenModules()
         loadInstalledMeta()
         loadInitialCatalog()
         emitStates()
+    }
+
+    private fun loadMirrorBase() {
+        val raw = prefs.getString(PREF_MIRROR, "").orEmpty()
+        _mirrorBase.value = runCatching { PluginSpecs.validateMirrorBase(raw) }.getOrDefault("")
+    }
+
+    fun setMirrorBase(raw: String): Result<String> = runCatching {
+        val clean = PluginSpecs.validateMirrorBase(raw)
+        _mirrorBase.value = clean
+        prefs.edit {
+            if (clean.isEmpty()) remove(PREF_MIRROR) else putString(PREF_MIRROR, clean)
+        }
+        clean
+    }
+
+    private fun effectiveRegistryUrls(): List<String> {
+        val m = _mirrorBase.value
+        return if (m.isNotEmpty()) listOf("$m/registry.json") + registryUrls else registryUrls
+    }
+
+    private fun effectiveFileBases(): List<String> {
+        val m = _mirrorBase.value
+        return if (m.isNotEmpty()) listOf("$m/") + fileBases else fileBases
+    }
+
+    private fun loadHiddenModules() {
+        val raw = prefs.getString(PREF_HIDDEN_MODULES, null) ?: return
+        _hiddenModules.value = runCatching {
+            Json.parseToJsonElement(raw).let { elem ->
+                (elem as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet().orEmpty()
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    private fun saveHiddenModules() {
+        val arr = buildJsonArray { _hiddenModules.value.sorted().forEach { add(JsonPrimitive(it)) } }
+        prefs.edit { putString(PREF_HIDDEN_MODULES, arr.toString()) }
+    }
+
+    fun isModuleEnabled(id: String): Boolean = id !in _hiddenModules.value
+
+    fun setModuleEnabled(id: String, enabled: Boolean) {
+        _hiddenModules.value = if (enabled) _hiddenModules.value - id else _hiddenModules.value + id
+        saveHiddenModules()
+    }
+
+    fun isMinimalMode(): Boolean = PluginSpecs.OPTIONAL_MODULES.all { it.id in _hiddenModules.value }
+
+    fun setMinimalMode(minimal: Boolean) {
+        _hiddenModules.value = if (minimal) PluginSpecs.OPTIONAL_MODULES.map { it.id }.toSet() else emptySet()
+        saveHiddenModules()
     }
 
     private fun loadInstalledMeta() {
@@ -311,7 +413,9 @@ class PluginStore(
     }
 
     private fun emitStates() {
-        _plugins.value = catalog.map { entry ->
+        val seen = mutableSetOf<String>()
+        val rows = catalog.map { entry ->
+            seen.add(entry.id)
             val meta = installedMeta[entry.id]
             val hasFiles = meta != null && File(rootDir, "${entry.id}/plugin.json").isFile
             PluginState(
@@ -321,7 +425,40 @@ class PluginStore(
                 installedVersion = if (hasFiles) meta?.first.orEmpty() else "",
                 hasUpdate = hasFiles && PluginSpecs.compareSemver(entry.version, meta?.first ?: "0.0.0") > 0,
             )
+        }.toMutableList()
+        for ((id, meta) in installedMeta) {
+            if (id in seen) continue
+            val manifestFile = File(rootDir, "$id/plugin.json")
+            if (!manifestFile.isFile) continue
+            val obj = runCatching { Json.parseToJsonElement(manifestFile.readText()).jsonObject }.getOrNull() ?: continue
+            val dataPath = obj.obj("entry").str("data").ifBlank { "data.json" }
+            val entry = PluginEntry(
+                id = id,
+                name = obj.str("name").ifBlank { id },
+                version = meta.first,
+                category = obj.str("category").ifBlank { "备考工具" },
+                author = obj.str("author").ifBlank { "本地导入" },
+                tabTitle = obj.str("tabTitle").ifBlank { obj.str("name").ifBlank { id } },
+                tabDesc = obj.str("tabDesc").ifBlank { obj.str("description") },
+                description = obj.str("description"),
+                view = obj.str("view").ifBlank { "guide" },
+                tags = obj.items("tags").mapNotNull { (it as? JsonPrimitive)?.content },
+                guide = obj.items("guide").mapNotNull { (it as? JsonPrimitive)?.content },
+                totalBytes = obj.num("totalBytes").toLong().coerceAtLeast(0L),
+                dataPath = if (PluginSpecs.safeRelPath(dataPath)) dataPath else "data.json",
+                files = emptyList(),
+            )
+            rows.add(
+                PluginState(
+                    entry = entry,
+                    installed = true,
+                    enabled = meta.second,
+                    installedVersion = meta.first,
+                    hasUpdate = false,
+                ),
+            )
         }
+        _plugins.value = rows
     }
 
     fun enabledPlugins(): List<PluginState> = _plugins.value.filter { it.installed && it.enabled }
@@ -339,7 +476,7 @@ class PluginStore(
         _refreshing.value = true
         try {
             var lastError: Throwable? = null
-            for (url in registryUrls) {
+            for (url in effectiveRegistryUrls()) {
                 runCatching {
                     val sep = if (url.contains("?")) "&" else "?"
                     val bytes = fetchBounded("$url${sep}t=${System.currentTimeMillis()}", PluginSpecs.MAX_FILE_BYTES)
@@ -417,6 +554,115 @@ class PluginStore(
         emitStates()
     }
 
+    fun exportBundle(pluginId: String): Result<String> = runCatching {
+        val st = _plugins.value.find { it.entry.id == pluginId && it.installed }
+            ?: error("该插件尚未安装，无法导出离线包")
+        val dataFile = File(rootDir, "$pluginId/${st.entry.dataPath}")
+        if (!dataFile.isFile) error("插件数据文件不存在")
+        val dataObj = Json.parseToJsonElement(dataFile.readText()).jsonObject
+        val dataCanonical = dataObj.toString()
+        val dataBytes = dataCanonical.toByteArray(Charsets.UTF_8)
+        val digest = PluginSpecs.sha256Hex(dataBytes)
+        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        buildJsonObject {
+            put("format", PluginSpecs.BUNDLE_FORMAT)
+            put("exportedAt", iso)
+            put("manifest", buildJsonObject {
+                put("id", st.entry.id)
+                put("name", st.entry.name)
+                put("version", st.installedVersion.ifBlank { st.entry.version })
+                put("category", st.entry.category)
+                put("author", st.entry.author)
+                put("tabTitle", st.entry.tabTitle)
+                put("tabDesc", st.entry.tabDesc)
+                put("description", st.entry.description)
+                put("view", st.entry.view)
+                put("tags", buildJsonArray { st.entry.tags.forEach { add(JsonPrimitive(it)) } })
+                put("guide", buildJsonArray { st.entry.guide.forEach { add(JsonPrimitive(it)) } })
+                put("totalBytes", dataBytes.size)
+                put("entry", buildJsonObject { put("data", "data.json") })
+            })
+            put("data", dataObj)
+            put("sha256", digest)
+        }.toString()
+    }
+
+    suspend fun importBundle(rawJson: String): Result<PluginEntry> = withContext(Dispatchers.IO) {
+        val rawBytes = rawJson.toByteArray(Charsets.UTF_8)
+        if (rawBytes.size.toLong() > PluginSpecs.MAX_FILE_BYTES) {
+            return@withContext Result.failure(IllegalArgumentException("离线插件包体积超出 5 MiB 安全限制"))
+        }
+        val parsed = runCatching { Json.parseToJsonElement(rawJson).jsonObject }.getOrNull()
+            ?: return@withContext Result.failure(IllegalArgumentException("离线插件包 JSON 格式无效"))
+        val manifestObj = parsed["manifest"] as? JsonObject
+            ?: return@withContext Result.failure(IllegalArgumentException("离线包缺少 manifest 字段"))
+        val dataObj = parsed["data"] as? JsonObject
+            ?: return@withContext Result.failure(IllegalArgumentException("离线包缺少 data 字段"))
+        val id = manifestObj.str("id")
+        val name = manifestObj.str("name").trim()
+        if (!PluginSpecs.safePluginId(id) || name.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("插件清单 ID 或名称非法"))
+        }
+        val view = manifestObj.str("view").ifBlank { "guide" }
+        if (view !in PluginSpecs.VALID_VIEWS) {
+            return@withContext Result.failure(IllegalArgumentException("不支持的插件声明式视图类型：$view"))
+        }
+        val expectedSha = parsed.str("sha256").trim().lowercase(Locale.ROOT)
+        val dataCanonical = dataObj.toString().toByteArray(Charsets.UTF_8)
+        if (expectedSha.isNotEmpty()) {
+            if (!Regex("^[a-f0-9]{64}$").matches(expectedSha)) {
+                return@withContext Result.failure(IllegalArgumentException("离线包 SHA-256 摘要格式无效"))
+            }
+            val actualSha = PluginSpecs.sha256Hex(dataCanonical)
+            if (actualSha != expectedSha) {
+                return@withContext Result.failure(IllegalArgumentException("离线包 SHA-256 校验失败，文件可能已损坏或被篡改"))
+            }
+        }
+        val version = manifestObj.str("version").ifBlank { "1.0.0" }
+        val cleanManifest = buildJsonObject {
+            put("id", id)
+            put("name", name)
+            put("version", version)
+            put("category", manifestObj.str("category").ifBlank { "备考工具" })
+            put("author", manifestObj.str("author").ifBlank { "本地导入" })
+            put("tabTitle", manifestObj.str("tabTitle").ifBlank { name })
+            put("tabDesc", manifestObj.str("tabDesc").ifBlank { manifestObj.str("description") })
+            put("description", manifestObj.str("description"))
+            put("view", view)
+            put("tags", buildJsonArray { manifestObj.items("tags").mapNotNull { (it as? JsonPrimitive)?.content }.forEach { add(JsonPrimitive(it)) } })
+            put("guide", buildJsonArray { manifestObj.items("guide").mapNotNull { (it as? JsonPrimitive)?.content }.forEach { add(JsonPrimitive(it)) } })
+            put("totalBytes", dataCanonical.size)
+            put("entry", buildJsonObject { put("data", "data.json") })
+        }
+        val staging = File(rootDir, ".staging-$id-${UUID.randomUUID()}")
+        val target = File(rootDir, id)
+        try {
+            staging.mkdirs()
+            File(staging, "plugin.json").writeText(cleanManifest.toString(), Charsets.UTF_8)
+            File(staging, "data.json").writeBytes(dataCanonical)
+            val backup = if (target.exists()) File(rootDir, ".backup-$id-${UUID.randomUUID()}") else null
+            if (backup != null && !target.renameTo(backup)) target.deleteRecursively()
+            if (!staging.renameTo(target)) {
+                if (backup != null && backup.exists()) backup.renameTo(target)
+                error("无法写入本地插件目录")
+            }
+            backup?.deleteRecursively()
+            val prevEnabled = installedMeta[id]?.second ?: true
+            installedMeta[id] = version to prevEnabled
+            saveInstalledMeta()
+            emitStates()
+            val installedEntry = _plugins.value.find { it.entry.id == id }?.entry
+                ?: error("导入后未能读取插件清单")
+            Result.success(installedEntry)
+        } catch (err: Throwable) {
+            Result.failure(err)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
     fun uninstall(pluginId: String) {
         installedMeta.remove(pluginId)
         saveInstalledMeta()
@@ -447,7 +693,7 @@ class PluginStore(
             error("非法插件路径：${spec.path}")
         }
         var lastError: Throwable? = null
-        for (base in fileBases) {
+        for (base in effectiveFileBases()) {
             val url = "${base.trimEnd('/')}/$pluginId/${spec.path}"
             runCatching {
                 val bytes = fetchBounded(url, PluginSpecs.MAX_FILE_BYTES)
@@ -490,5 +736,7 @@ class PluginStore(
     companion object {
         private const val PREF_INSTALLED = "plugins-installed-v1"
         private const val PREF_PLANNER = "plugins-planner-checks-v1"
+        private const val PREF_MIRROR = "plugins-mirror-base-v1"
+        private const val PREF_HIDDEN_MODULES = "plugins-hidden-modules-v1"
     }
 }

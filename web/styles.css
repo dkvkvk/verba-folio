@@ -2218,6 +2218,10 @@ html[data-theme="dark"] .ws :is(#ws-finish, #ws-random, #ws-rate):hover:not(:dis
 }
 .plugin-card-actions { flex-wrap: wrap; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
 .plugin-danger-btn { color: var(--bad); }
+.plugin-source-card { padding: 14px 18px; }
+.plugin-source-card > summary { font-size: 14px; }
+.plugin-source-body { display: grid; gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.plugin-source-block { display: grid; gap: 6px; }
 .plugin-modules-head { flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .plugin-module-list { display: grid; gap: 10px; }
 .plugin-module-row {

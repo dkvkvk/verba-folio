@@ -1,0 +1,30 @@
+{
+  "id": "phrasal-verbs-bank",
+  "name": "高频短语动词与介词搭配库",
+  "version": "1.0.0",
+  "category": "词汇突破",
+  "author": "Verba Folio Official",
+  "tabTitle": "短语动词",
+  "tabDesc": "30 组四六级与考研完形阅读高频短语动词辨析，覆盖核心动词家族与一词多义。",
+  "description": "按核心动词分组整理 account for / bring about / come up with / give way to / put forward / turn out 等 30 组高频短语动词，配易混辨析、真题风例句与速测。",
+  "view": "lexicon",
+  "tags": [
+    "短语动词",
+    "固定搭配",
+    "完形填空",
+    "介词"
+  ],
+  "guide": [
+    "完形和阅读中，短语动词往往不能按字面直译，需结合介词方向感整体记忆。",
+    "按动词家族横向对比近形短语（如 put off / put forward / put up with），避免考场混淆。",
+    "支持点击发音、批量收入生词本，以及 4 选 1 速测巩固。"
+  ],
+  "platforms": [
+    "web",
+    "desktop",
+    "android"
+  ],
+  "entry": {
+    "data": "data.json"
+  }
+}

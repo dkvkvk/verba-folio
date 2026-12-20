@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +81,12 @@ private fun copyToClipboard(context: Context, text: String, onCopied: (String) -
 }
 
 @Composable
-private fun PluginGuideDialog(entry: PluginEntry, onDismiss: () -> Unit) {
+private fun PluginGuideDialog(
+    entry: PluginEntry,
+    canExport: Boolean = false,
+    onExport: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(entry.name) },
@@ -113,6 +121,11 @@ private fun PluginGuideDialog(entry: PluginEntry, onDismiss: () -> Unit) {
                 }
             }
         },
+        dismissButton = if (canExport && onExport != null) {
+            { TextButton(onClick = onExport) { Text("导出离线包") } }
+        } else {
+            null
+        },
         confirmButton = { Button(onClick = onDismiss) { Text("关闭") } },
     )
 }
@@ -120,18 +133,63 @@ private fun PluginGuideDialog(entry: PluginEntry, onDismiss: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PluginsCenterPage(model: FolioModel) {
+    val context = LocalContext.current
     val plugins by model.plugins.plugins.collectAsStateWithLifecycle()
     val busy by model.plugins.busy.collectAsStateWithLifecycle()
     val refreshing by model.plugins.refreshing.collectAsStateWithLifecycle()
+    val mirrorBase by model.plugins.mirrorBase.collectAsStateWithLifecycle()
+    val hiddenModules by model.plugins.hiddenModules.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("全部") }
-    var guideEntry by remember { mutableStateOf<PluginEntry?>(null) }
+    var mirrorDraft by rememberSaveable(mirrorBase) { mutableStateOf(mirrorBase) }
+    var showSources by rememberSaveable { mutableStateOf(mirrorBase.isNotEmpty()) }
+    var guideState by remember { mutableStateOf<PluginState?>(null) }
     var confirmUninstall by remember { mutableStateOf<PluginEntry?>(null) }
+    var pendingExportId by remember { mutableStateOf<String?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("无法读取所选文件")
+        }.onSuccess { text ->
+            model.importPluginBundle(text)
+        }.onFailure { err ->
+            model.messages.tryEmit("读取离线包失败：${err.message ?: "请重试"}")
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val pid = pendingExportId
+        pendingExportId = null
+        if (uri == null || pid == null) return@rememberLauncherForActivityResult
+        model.plugins.exportBundle(pid).onSuccess { json ->
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    ?: error("无法写入目标文件")
+            }.onSuccess {
+                model.messages.tryEmit("已导出离线插件包。")
+            }.onFailure { err ->
+                model.messages.tryEmit("导出失败：${err.message ?: "请重试"}")
+            }
+        }.onFailure { err ->
+            model.messages.tryEmit("导出失败：${err.message ?: "请重试"}")
+        }
+    }
 
     BackHandler { model.pluginCenterOpen.value = false }
 
-    guideEntry?.let { entry ->
-        PluginGuideDialog(entry) { guideEntry = null }
+    guideState?.let { st ->
+        PluginGuideDialog(
+            entry = st.entry,
+            canExport = st.installed,
+            onExport = {
+                pendingExportId = st.entry.id
+                val ver = st.installedVersion.ifBlank { st.entry.version }
+                exportLauncher.launch("${st.entry.id}-v$ver.vfplugin.json")
+            },
+            onDismiss = { guideState = null },
+        )
     }
     confirmUninstall?.let { entry ->
         AlertDialog(
@@ -219,10 +277,15 @@ internal fun PluginsCenterPage(model: FolioModel) {
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     categories.forEach { cat ->
+                        val count = when (cat) {
+                            "全部" -> plugins.size
+                            "已安装" -> installedCount
+                            else -> plugins.count { it.entry.category == cat }
+                        }
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            label = { Text(cat) },
+                            label = { Text("$cat ($count)") },
                         )
                     }
                 }
@@ -239,12 +302,83 @@ internal fun PluginsCenterPage(model: FolioModel) {
                 PluginCatalogCard(
                     state = st,
                     isBusy = st.entry.id in busy,
-                    onGuide = { guideEntry = st.entry },
+                    onGuide = { guideState = st },
                     onInstall = { model.installPlugin(st.entry.id) },
                     onOpen = { model.openPluginId.value = st.entry.id },
                     onToggle = { model.togglePlugin(st.entry.id, !st.enabled) },
                     onUninstall = { confirmUninstall = st.entry },
                 )
+            }
+        }
+        item {
+            StudyCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("镜像源与离线导入", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { showSources = !showSources }) {
+                        Text(if (showSources) "收起" else "展开")
+                    }
+                }
+                if (showSources) {
+                    Text(
+                        "默认按 GitHub Raw → jsDelivr 回退；可配置自定义 HTTPS 镜像，或导入 .vfplugin.json 离线包。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = mirrorDraft,
+                        onValueChange = { mirrorDraft = it },
+                        label = { Text("自定义插件镜像基地址（可选）") },
+                        placeholder = { Text("https://mirror.example.com/plugins") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { model.setPluginMirror(mirrorDraft) }) { Text("保存镜像") }
+                        if (mirrorBase.isNotEmpty()) {
+                            OutlinedButton(onClick = {
+                                mirrorDraft = ""
+                                model.setPluginMirror("")
+                            }) { Text("恢复默认") }
+                        }
+                        FilledTonalButton(onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }) { Text("导入离线插件包") }
+                    }
+                }
+            }
+        }
+        item {
+            val minimal = PluginSpecs.OPTIONAL_MODULES.all { it.id in hiddenModules }
+            StudyCard {
+                Text("内置功能模块（精简模式）", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "只用背词和刷真题？可隐藏非核心模块，让主导航保持极简清爽。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (minimal) {
+                        Button(onClick = { model.setMinimalMode(true) }) { Text("精简基础版") }
+                        OutlinedButton(onClick = { model.setMinimalMode(false) }) { Text("开启全部模块") }
+                    } else {
+                        OutlinedButton(onClick = { model.setMinimalMode(true) }) { Text("切换精简基础版") }
+                        Button(onClick = { model.setMinimalMode(false) }) { Text("全部内置模块") }
+                    }
+                }
+                PluginSpecs.OPTIONAL_MODULES.forEach { mod ->
+                    val enabled = mod.id !in hiddenModules
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(mod.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(mod.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = enabled, onCheckedChange = { model.toggleBuiltinModule(mod.id, it) })
+                    }
+                }
             }
         }
     }
@@ -363,10 +497,10 @@ internal fun PluginWorkspacePage(model: FolioModel, pluginId: String) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (entry.view) {
             "lexicon" -> LexiconPluginView(model, entry, data)
-            "grammar" -> GrammarPluginView(data)
-            "planner" -> PlannerPluginView(model, data)
+            "grammar" -> GrammarPluginView(model, data)
+            "planner" -> PlannerPluginView(model, entry.id, data)
             "calculator" -> CalculatorPluginView(data)
-            else -> GuidePluginView(model, data)
+            else -> GuidePluginView(model, entry, data)
         }
     }
 }
@@ -528,8 +662,31 @@ private fun LexiconPluginView(model: FolioModel, entry: PluginEntry, data: JsonO
                         FilterChip(selected = selectedGroup == g, onClick = { selectedGroup = g }, label = { Text(g) })
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("共 ${filtered.size} 条", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "共 ${filtered.size} 条",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            var added = 0
+                            filtered.take(40).forEach { item ->
+                                val t = item.collectTerm.substringBefore('/').substringBefore('·').substringBefore('(').trim()
+                                if (t.isNotEmpty() && Practice.wordKey(t) !in knownKeys) {
+                                    model.collect(t, item.example, item.meaning, entry.tabTitle)
+                                    added++
+                                }
+                            }
+                            model.messages.tryEmit(if (added > 0) "已批量收入 $added 个新词条到词本。" else "本组词条均已在个人词本中。")
+                        },
+                        enabled = filtered.isNotEmpty(),
+                    ) { Text("一键收入本组") }
                     Button(onClick = ::startQuiz, enabled = allItems.size >= 4) { Text("快速自测") }
                 }
             }
@@ -566,12 +723,15 @@ private fun LexiconPluginView(model: FolioModel, entry: PluginEntry, data: JsonO
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GuidePluginView(model: FolioModel, data: JsonObject) {
+private fun GuidePluginView(model: FolioModel, entry: PluginEntry, data: JsonObject) {
     val context = LocalContext.current
     val sections = remember(data) { data.rows("sections") }
     val groups = remember(sections) { listOf("全部") + sections.map { it.str("group") }.filter { it.isNotBlank() }.distinct() }
     var selectedGroup by rememberSaveable { mutableStateOf("全部") }
     var query by rememberSaveable { mutableStateOf("") }
+    val isTranslation = remember(entry) {
+        entry.id.contains("translat", ignoreCase = true) || entry.name.contains("翻译")
+    }
     val q = query.trim().lowercase(Locale.ROOT)
     val filtered = remember(sections, selectedGroup, q) {
         sections.filter { row ->
@@ -605,17 +765,13 @@ private fun GuidePluginView(model: FolioModel, data: JsonObject) {
         items(filtered, key = { "${it.str("group")}:${it.str("title")}" }) { row ->
             val pts = row.items("points").mapNotNull { (it as? JsonPrimitive)?.content }
             val copyText = "${row.str("title")}\n${row.str("summary")}\n\n${pts.joinToString("\n")}"
+            val promptText = "${row.str("title")}\n${row.str("summary")}\n\n参考要点：\n${pts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString("\n")}"
             StudyCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        listOf(row.str("group"), row.str("badge")).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    OutlinedButton(onClick = {
-                        copyToClipboard(context, copyText) { model.messages.tryEmit(it) }
-                    }) { Text("复制内容") }
-                }
+                Text(
+                    listOf(row.str("group"), row.str("badge")).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 Text(row.str("title"), style = MaterialTheme.typography.titleMedium)
                 if (row.str("summary").isNotBlank()) {
                     Text(row.str("summary"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -623,13 +779,28 @@ private fun GuidePluginView(model: FolioModel, data: JsonObject) {
                 pts.forEach { pt ->
                     Text("• $pt", style = MaterialTheme.typography.bodyMedium)
                 }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(onClick = {
+                        model.handoffToWritingStudio(
+                            title = row.str("title"),
+                            prompt = promptText,
+                            starterDraft = pts.joinToString("\n\n"),
+                            type = if (isTranslation) "translation" else "writing",
+                        )
+                    }) { Text("发送到写译工坊") }
+                    OutlinedButton(onClick = {
+                        copyToClipboard(context, copyText) { model.messages.tryEmit(it) }
+                    }) { Text("复制内容") }
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GrammarPluginView(data: JsonObject) {
+private fun GrammarPluginView(model: FolioModel, data: JsonObject) {
+    val context = LocalContext.current
     val patterns = remember(data) { data.rows("patterns") }
     var text by rememberSaveable { mutableStateOf(data.str("sampleSentence")) }
     val analysis = remember(text) { PluginSpecs.analyzeSentence(text) }
@@ -665,12 +836,34 @@ private fun GrammarPluginView(data: JsonObject) {
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "词数 ${analysis.words} · 逻辑 ${analysis.logic} · 从句 ${analysis.clauses} · 插入 ${analysis.inserts}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Text(
+                    "词数 ${analysis.words} · 逻辑 ${analysis.logic} · 从句 ${analysis.clauses} · 插入 ${analysis.inserts}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {
+                        val clean = text.trim()
+                        if (clean.isEmpty()) {
+                            model.messages.tryEmit("请先输入英文句子。")
+                        } else {
+                            val note = "原句：$clean\n统计：词数 ${analysis.words} · 逻辑 ${analysis.logic} · 从句 ${analysis.clauses} · 插入 ${analysis.inserts}\n建议：\n${analysis.advice.joinToString("\n") { "- $it" }}"
+                            copyToClipboard(context, note) { model.messages.tryEmit(it) }
+                        }
+                    }) { Text("复制拆解笔记") }
+                    FilledTonalButton(onClick = {
+                        val clean = text.trim()
+                        if (clean.isEmpty()) {
+                            model.messages.tryEmit("请先输入或载入一个长难句。")
+                        } else {
+                            model.handoffToWritingStudio(
+                                title = "长难句仿写练习",
+                                prompt = "参考原句：\n$clean\n\n拆解提示：\n${analysis.advice.joinToString("\n")}",
+                                starterDraft = "",
+                                type = "writing",
+                            )
+                        }
+                    }) { Text("去写译工坊仿写") }
                     TextButton(onClick = { text = "" }) { Text("清空") }
                 }
                 if (highlighted.isNotEmpty()) {
@@ -699,16 +892,17 @@ private fun GrammarPluginView(data: JsonObject) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlannerPluginView(model: FolioModel, data: JsonObject) {
+private fun PlannerPluginView(model: FolioModel, pluginId: String, data: JsonObject) {
     val context = LocalContext.current
     val examsObj = remember(data) { data.obj("exams") }
     val examKeys = remember(examsObj) { examsObj.keys.toList() }
     val phases = remember(data) { data.rows("phases") }
     val currentExam by model.exam.collectAsStateWithLifecycle()
-    var selectedExam by rememberSaveable { mutableStateOf(if (currentExam in examKeys) currentExam else examKeys.firstOrNull().orEmpty()) }
-    var days by rememberSaveable { mutableIntStateOf(60) }
-    var dailyMins by rememberSaveable { mutableIntStateOf(90) }
+    var selectedExam by rememberSaveable(pluginId) { mutableStateOf(if (currentExam in examKeys) currentExam else examKeys.firstOrNull().orEmpty()) }
+    var days by rememberSaveable(pluginId) { mutableIntStateOf(if (pluginId == "sprint-7day-kit") 7 else 60) }
+    var dailyMins by rememberSaveable(pluginId) { mutableIntStateOf(if (pluginId == "sprint-7day-kit") 120 else 90) }
     var checkTick by remember { mutableIntStateOf(0) }
+    fun checkKey(phId: String, idx: Int) = if (pluginId == "exam-planner") "$selectedExam:$phId:$idx" else "$pluginId:$selectedExam:$phId:$idx"
 
     val schedule = remember(phases, days, dailyMins) {
         var cursor = 1
@@ -746,7 +940,7 @@ private fun PlannerPluginView(model: FolioModel, data: JsonObject) {
             appendLine("## ${ph.name}（第 ${ph.start}–${ph.end} 天 · ${ph.hours} 小时）")
             appendLine("> ${ph.goal}")
             ph.tasks.forEachIndexed { idx, task ->
-                val mark = if (model.plugins.isPlannerChecked("$selectedExam:${ph.id}:$idx")) "x" else " "
+                val mark = if (model.plugins.isPlannerChecked(checkKey(ph.id, idx))) "x" else " "
                 appendLine("- [$mark] $task")
             }
             appendLine()
@@ -792,7 +986,7 @@ private fun PlannerPluginView(model: FolioModel, data: JsonObject) {
                 }
                 Text(ph.goal, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ph.tasks.forEachIndexed { idx, task ->
-                    val key = "$selectedExam:${ph.id}:$idx"
+                    val key = checkKey(ph.id, idx)
                     val checked = remember(key, checkTick) { model.plugins.isPlannerChecked(key) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(

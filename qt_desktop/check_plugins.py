@@ -88,7 +88,7 @@ class PluginTests(unittest.TestCase):
                 local_plugins_dir=Path(tmp) / "no-local-fallback",
             )
             rows = mgr.list_plugins()
-            self.assertEqual(len(rows), 10)
+            self.assertEqual(len(rows), 18)
             self.assertEqual(len(mgr.enabled_plugins()), 0)
 
             # Tampered payload must fail SHA-256 verification and leave no partial install
@@ -120,6 +120,28 @@ class PluginTests(unittest.TestCase):
             mgr.set_module_enabled("studio", True)
             self.assertFalse(mgr.is_minimal_mode())
 
+            # Offline bundle export/import + tamper rejection + custom mirror validation
+            bundle = mgr.export_bundle("root-affix-lab")
+            self.assertEqual(bundle["format"], plugin_mod.BUNDLE_FORMAT)
+            bad_bundle = {**bundle, "sha256": "0" * 64}
+            with self.assertRaises(ValueError):
+                mgr.import_bundle(bad_bundle)
+            with TemporaryDirectory() as offline_tmp:
+                offline_mgr = plugin_mod.PluginManager(Path(offline_tmp), file_bases=(), local_plugins_dir=Path(offline_tmp) / "none")
+                imp = offline_mgr.import_bundle(json.dumps(bundle, ensure_ascii=False))
+                self.assertEqual(imp["id"], "root-affix-lab")
+                self.assertTrue(imp.get("localImport"))
+                self.assertEqual(len(offline_mgr.enabled_plugins()), 1)
+
+            with self.assertRaises(ValueError):
+                mgr.set_mirror_base("http://evil.example.com/plugins")
+            with self.assertRaises(ValueError):
+                mgr.set_mirror_base("https://user:pass@cdn.example.com/plugins")
+            self.assertEqual(mgr.set_mirror_base("https://mirror.example.com/plugins/"), "https://mirror.example.com/plugins")
+            self.assertEqual(mgr.mirror_base(), "https://mirror.example.com/plugins")
+            mgr.set_mirror_base("")
+            self.assertEqual(mgr.mirror_base(), "")
+
             # Uninstall deletes plugin folder
             self.assertTrue(mgr.uninstall("root-affix-lab"))
             self.assertFalse((Path(tmp) / "plugins" / "root-affix-lab").exists())
@@ -140,7 +162,7 @@ class PluginTests(unittest.TestCase):
             center.resize(960, 700)
             center.show()
             self.app.processEvents()
-            self.assertIn("10", center.hit_label.text())
+            self.assertIn("18", center.hit_label.text())
             center.close()
             center.deleteLater()
 

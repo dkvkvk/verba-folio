@@ -1,0 +1,145 @@
+{
+  "subtitle": "12 套图表趋势、漫画破题与高频书信应用文实战语料",
+  "sections": [
+    {
+      "group": "数据图表趋势",
+      "title": "折线 / 柱状图：单线稳步上升与急剧飙升",
+      "badge": "英二高频",
+      "summary": "用精准动词和幅度假借避免满篇都是 increase / go up。",
+      "points": [
+        "开篇点题：The line/bar chart clearly illustrates the striking shift in [Topic] between [Year 1] and [Year 2].",
+        "稳步上升：The figure climbed steadily from [A] in [Year 1] to [B] in [Year 2], registering an increase of nearly [X%].",
+        "急剧飙升：After hovering around [A] for several years, [Item] witnessed a sharp surge, more than doubling to reach a peak of [B].",
+        "高分副词库：steadily（稳步地）、markedly（显著地）、dramatically（大幅地）、modestly（小幅地）、marginally（微弱地）。"
+      ]
+    },
+    {
+      "group": "数据图表趋势",
+      "title": "折线 / 柱状图：波动、停滞与显著下降",
+      "badge": "变化描写",
+      "summary": "准确区分「小幅波动」「趋于平稳」和「持续下滑」，让数据描述专业克制。",
+      "points": [
+        "先升后降：Having reached a high of [Peak] in [Year], the rate slid gradually back down to [End].",
+        "平稳/停滞：By contrast, [Item B] remained relatively flat throughout the period, fluctuating slightly between [A] and [B].",
+        "持续下降：Meanwhile, the share of [Item C] shrank consistently, dropping by roughly [X] percentage points over the decade.",
+        "高分动词库：recede / decline / taper off（逐渐减弱）、level off / plateau（趋于平稳）、plummet（骤降）。"
+      ]
+    },
+    {
+      "group": "双图与比例对比",
+      "title": "饼图与表格：最大占比、次大项与最小项",
+      "badge": "静态图表",
+      "summary": "静态饼图/表格切忌流水账报数，按「榜首 → 次席 → 尾部对比」三句话写完。",
+      "points": [
+        "占比榜首：Accounting for [X%] of the total, [Category A] ranks first by a wide margin among all surveyed groups.",
+        "次席与并列：Closely following is [Category B] at [Y%], while [Category C] makes up a comparable share of [Z%].",
+        "尾部对比：At the opposite end of the spectrum, [Category D] represents a mere [W%], less than a quarter of [Category A].",
+        "占比替换库：account for / make up / constitute / represent / take up。"
+      ]
+    },
+    {
+      "group": "双图与比例对比",
+      "title": "双组对比：城乡 / 代际 / 群体分化表达",
+      "badge": "对比升华",
+      "summary": "用对比连词串联两组数据，直接为第二段原因分析铺路。",
+      "points": [
+        "反差对照：Whereas [Group A] showed a pronounced preference for [Option 1] ([X%]), [Group B] leaned heavily toward [Option 2] ([Y%]).",
+        "差距拉大：The gap between [A] and [B] widened considerably over the five-year span, underscoring divergent priorities.",
+        "过渡引出成因：Behind these contrasting figures lie two closely connected social shifts worth examining."
+      ]
+    },
+    {
+      "group": "漫画寓意破题",
+      "title": "单幅漫画：场景速描 + 象征寓意点题",
+      "badge": "英一核心",
+      "summary": "首段控制在 3 句、45–60 词：1 句定位画面主体 + 1 句人物动作与文字标题 + 1 句引出抽象主题。",
+      "points": [
+        "引出画面：Unfolded before us is an insightful cartoon depicting [Scene/Characters] in a vivid yet thought-provoking manner.",
+        "细节与文字：Specifically, [Character] is [Action], accompanied by a brief caption reading '[Caption].'",
+        "抽象点题：Simple as the sketch appears, it conveys a profound message: [Core Theme, e.g., steady perseverance outweighs quick fixes]."
+      ]
+    },
+    {
+      "group": "漫画寓意破题",
+      "title": "双幅对比漫画：正反做法或时间演变",
+      "badge": "对比型",
+      "summary": "左右两图（过去 vs 现在、错误做法 vs 正确做法）用对称结构清晰对比。",
+      "points": [
+        "整体引入：The two-panel drawing presents a striking contrast between [Left Situation] and [Right Situation].",
+        "左图右图：In the left frame, [Action A], leading to [Outcome A]. In stark contrast, the right frame shows [Action B], which brings [Outcome B].",
+        "点破深意：Taken together, the two scenes remind us that our daily mindset quietly shapes our long-term outcomes."
+      ]
+    },
+    {
+      "group": "漫画寓意破题",
+      "title": "社会现象与科技反思类论证段落",
+      "badge": "高分展开",
+      "summary": "适用于手机依赖、AI 工具、终身学习、文化传承等高频大作文主题。",
+      "points": [
+        "正面价值：Undeniably, digital convenience has lowered barriers to knowledge, enabling learners to access quality resources anytime.",
+        "隐忧反思：Yet when speed replaces reflection, we risk mistaking passive browsing for genuine mastery.",
+        "平衡方案：The sensible path is neither blind rejection nor uncritical reliance, but intentional use guided by clear personal goals."
+      ]
+    },
+    {
+      "group": "书信与告示",
+      "title": "建议信（Letter of Suggestion）",
+      "badge": "小作文首选",
+      "summary": "结构：礼貌表明来意 → 分条提出 2–3 条可落地建议 + 简述好处 → 礼貌期待回复。",
+      "points": [
+        "开篇：I am writing as a regular user/student to offer a few constructive suggestions regarding [Topic].",
+        "建议一：First, it would be highly beneficial to [Suggestion 1], which could significantly enhance [Benefit 1].",
+        "建议二：In addition, you might consider [Suggestion 2] so that [Target Group] can participate more smoothly.",
+        "结尾：Thank you for your time and attention. I hope these ideas prove helpful, and I look forward to hearing from you."
+      ]
+    },
+    {
+      "group": "书信与告示",
+      "title": "邀请信（Letter of Invitation）",
+      "badge": "活动邀请",
+      "summary": "写清时间、地点、主题、对方受邀环节，语气诚恳得体。",
+      "points": [
+        "开篇：On behalf of [Organization], I am delighted to invite you to attend [Event], scheduled for [Date & Time] at [Venue].",
+        "内容安排：The event will center on [Theme], featuring [Activity 1] and an interactive Q&A session.",
+        "专属邀约：Given your deep expertise in this field, we would be truly honored if you could deliver a brief keynote.",
+        "结尾：Please let us know by [Deadline] whether your schedule permits. We eagerly look forward to welcoming you."
+      ]
+    },
+    {
+      "group": "书信与告示",
+      "title": "道歉信（Letter of Apology）",
+      "badge": "诚恳补救",
+      "summary": "先直接致歉不找借口 → 简明说明原因 → 给出具体补救方案。",
+      "points": [
+        "开篇致歉：I am writing to offer my sincere apologies for [Mistake/Delay] and any inconvenience it may have caused.",
+        "简述原因：Unfortunately, due to an unexpected [Reason], I was unable to [Expected Action] as promised.",
+        "补救措施：To make up for this, I have already [Remedy] and would gladly [Alternative Arrangement] at your earliest convenience.",
+        "结尾：Thank you for your patience and understanding. I will ensure such an oversight does not happen again."
+      ]
+    },
+    {
+      "group": "书信与告示",
+      "title": "推荐信 / 介绍信（Letter of Recommendation）",
+      "badge": "书籍/地点/人物",
+      "summary": "既可用于推荐好书/景点/课程，也可用于推荐同学或志愿项目。",
+      "points": [
+        "开篇：Knowing your keen interest in [Field/Topic], I am writing to warmly recommend [Subject].",
+        "亮点一：What makes [Subject] truly stand out is [Strength 1], which offers [Concrete Value].",
+        "亮点二：Equally impressive is [Strength 2]; from my own experience, [Personal Proof].",
+        "结尾：I am confident that [Subject] will exceed your expectations. Feel free to reach out if you would like further details."
+      ]
+    },
+    {
+      "group": "书信与告示",
+      "title": "校园告示 / 招募通知（Notice）",
+      "badge": "格式规范",
+      "summary": "顶部居中写 Notice（可加日期），正文交代活动目的、要求与报名方式，右下角落款。",
+      "points": [
+        "标题与开篇：Notice — To enrich campus life and promote [Goal], [Organizer] is now recruiting volunteers/participants for [Event].",
+        "时间与要求：The activity will take place on [Date] at [Place]. Applicants are expected to possess [Skill 1] and [Skill 2].",
+        "报名方式：Interested students should submit a brief application form to [Email/Office] before [Deadline].",
+        "落款：All are warmly welcome to join us! — Student Union / Organizing Committee"
+      ]
+    }
+  ]
+}

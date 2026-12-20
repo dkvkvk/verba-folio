@@ -1,0 +1,230 @@
+{
+  "subtitle": "28 组四六级听力高频英音 vs 美音发音与用词对照",
+  "collectHint": "可将容易听错的英美差异词收入个人词本反复听读",
+  "items": [
+    {
+      "group": "元音与卷舌差异",
+      "term": "can't (UK /kɑːnt/ · US /kænt/)",
+      "meaning": "不能（听力肯定/否定核心陷阱）",
+      "detail": "英音中 can't 读长音 /ɑː/ 极易分辨；美音中 can't 读 /æ/ 且词尾 t 常吞音，需靠重读与元音长度和弱读的 can (/kən/) 区分！",
+      "example": "I can't attend Tuesday's briefing, though I can submit the slides early.",
+      "collectTerm": "can't"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "fast / pass / ask (/ɑː/ vs /æ/)",
+      "meaning": "浴缸元音 BATH：英音 /ɑː/ vs 美音 /æ/",
+      "detail": "在 f/s/θ 前的字母 a（ask / dance / chance / path / grass / class），英音多读 /ɑː/，美音读 /æ/。",
+      "example": "Ask the class to pass their answer sheets to the front aisle.",
+      "collectTerm": "pass"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "hot / stop / box (/ɒ/ vs /ɑː/)",
+      "meaning": "短 o 音：英音圆唇 /ɒ/ vs 美音开口 /ɑː/",
+      "detail": "美音里 job / problem / modern / coffee 听起来更接近 /ɑː/，注意别和 park 的卷舌音混淆。",
+      "example": "A modern coffee shop opened right across from the hospital.",
+      "collectTerm": "modern"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "car / hard / teacher (不卷舌 vs 卷舌)",
+      "meaning": "词尾与辅音前的 r：英音不卷舌，美音明显卷舌",
+      "detail": "英音把 park 读作 /pɑːk/、better 读作 /ˈbetə/；美音保留卷舌 /pɑːrk/、/ˈbetər/，听力要适应两种尾音。",
+      "example": "The park near the harbor looks much quieter after dark.",
+      "collectTerm": "harbor"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "new / duty / student (/juː/ vs /uː/)",
+      "meaning": "t/d/n 后的 u 音：英音带 /j/，美音常省去 /j/",
+      "detail": "英音读 news /njuːz/、tune /tjuːn/、Tuesday /ˈtjuːzdeɪ/；美音直接读 /nuːz/、/tuːn/、/ˈtuːzdeɪ/。",
+      "example": "New students must complete their registration by Tuesday noon.",
+      "collectTerm": "Tuesday"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "leisure (UK /ˈleʒə/ · US /ˈliːʒər/)",
+      "meaning": "闲暇、休闲（首元音完全不同）",
+      "detail": "听力休闲/旅游题材超高频词：英音读「莱热」，美音读「利热」，听前有心理预期绝不会漏听。",
+      "example": "City dwellers are spending more of their leisure time in neighborhood parks.",
+      "collectTerm": "leisure"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "privacy (UK /ˈprɪvəsi/ · US /ˈpraɪvəsi/)",
+      "meaning": "隐私（短 i vs 双元音 ai）",
+      "detail": "科技与数据新闻听力头号词：英音首音节读短 /ɪ/，美音读 /aɪ/，同类还有 vitamin（UK /ˈvɪt-/ vs US /ˈvaɪt-/）。",
+      "example": "Stricter privacy safeguards now apply to wearable health trackers.",
+      "collectTerm": "privacy"
+    },
+    {
+      "group": "元音与卷舌差异",
+      "term": "either / neither (/ˈaɪðə/ vs /ˈiːðər/)",
+      "meaning": "两者之一 / 两者都不",
+      "detail": "英音更常见 /ˈaɪðə/，美音更常见 /ˈiːðər/，两种读法在国际考场听力中均会交替出现。",
+      "example": "Neither route avoids the bridge construction during rush hour.",
+      "collectTerm": "neither"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "schedule (UK /ˈʃedjuːl/ · US /ˈskedʒuːl/)",
+      "meaning": "日程表、安排（首辅音差异极大）",
+      "detail": "听力杀手第一名！英音读「雪丢尔」/ʃ/，美音读「斯凯纠尔」/sk/，校园和职场听力几乎必考。",
+      "example": "We need to adjust the lab schedule before next Monday's inspection.",
+      "collectTerm": "schedule"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "garage (UK /ˈɡærɑːʒ/ · US /ɡəˈrɑːʒ/)",
+      "meaning": "车库、修车厂（重音一前一后）",
+      "detail": "法语借词常见差异：英音重音在第一音节，美音重音在后音节；同类还有 ballet / café / brochure / adult。",
+      "example": "Leave the rental bike inside the underground garage overnight.",
+      "collectTerm": "garage"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "advertisement (UK /ədˈvɜːtɪsmənt/ · US /ˌædvərˈtaɪzmənt/)",
+      "meaning": "广告（重音与元音均不同）",
+      "detail": "英音重读第二音节「ver」，美音重读第三音节「tise」，听新闻和商业对话时极易误听为陌生词。",
+      "example": "Digital advertisements have overtaken print flyers in local retail.",
+      "collectTerm": "advertisement"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "laboratory (UK /ləˈbɒrətri/ · US /ˈlæbrətɔːri/)",
+      "meaning": "实验室（音节数与重音不同）",
+      "detail": "英音吞掉倒数第二个元音读 4 音节 /ləˈbɒrətri/，美音重读首音节且清晰读出 -tory；同类还有 dictionary / secretary。",
+      "example": "The materials laboratory will remain open until nine on weekdays.",
+      "collectTerm": "laboratory"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "address (UK /əˈdres/ · US /ˈædres/)",
+      "meaning": "地址（名词）/ 解决、致辞（动词）",
+      "detail": "作名词「地址」时美音常重读第一音节，英音重读第二音节；作动词「解决/演讲」英美都重读第二音节。",
+      "example": "Please confirm your mailing address before the certificate is dispatched.",
+      "collectTerm": "address"
+    },
+    {
+      "group": "重音位置偏移",
+      "term": "controversy (UK /ˈkɒntrəvɜːsi/ · US /ˈkɑːntrəvɜːrsi/)",
+      "meaning": "争议、争论（英音也可读第二音节重读）",
+      "detail": "BBC 播音员常把重音放在第二音节 /kənˈtrɒvəsi/，美音固定首音节重读。",
+      "example": "The proposed zoning change sparked intense controversy among residents.",
+      "collectTerm": "controversy"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "water / better / city (t 音弹舌浊化)",
+      "meaning": "两元音之间的 t：英音清晰 /t/，美音接近轻 /d/",
+      "detail": "美音 Flap T 现象：writer 和 rider、latter 和 ladder、metal 和 medal 在快语速下听起来几乎一样，必须结合语境！",
+      "example": "Grab a bottle of water before the city walking tour starts.",
+      "collectTerm": "better"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "twenty / internet / interview (nt 省 t)",
+      "meaning": "美音口语中 n 后的 t 常轻读或省略",
+      "detail": "美音常把 internet 读成「innernet」、interview 读成「innerview」、twenty 读成「twenny」，听力数字题要格外留心。",
+      "example": "Twenty candidates signed up for the online interview this week.",
+      "collectTerm": "interview"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "herb (UK /hɜːb/ · US /ɜːrb/)",
+      "meaning": "草本植物、香草（h 读与不读）",
+      "detail": "英音清晰发出 /h/，美音 h 静音读作 /ɜːrb/（因此美式写 an herb，英式写 a herb）。",
+      "example": "Fresh herbs grown on rooftop gardens supply the campus canteen.",
+      "collectTerm": "herb"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "data / status (/ˈdeɪtə/ vs /ˈdɑːtə/)",
+      "meaning": "数据 / 状态（长元音差异）",
+      "detail": "status 英音多读 /ˈsteɪtəs/，美音常见 /ˈstætəs/ 或 /ˈsteɪtəs/；data 两者都常见 /ˈdeɪtə/。",
+      "example": "Researchers checked the status of the climate data feed every hour.",
+      "collectTerm": "status"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "route (UK /ruːt/ · US /raʊt/ or /ruːt/)",
+      "meaning": "路线、航线",
+      "detail": "美音交通播报中常把 route 读作 /raʊt/（类似 out），不要误听成 crowd 或 doubt。",
+      "example": "Shuttle buses will follow an alternate route during the marathon.",
+      "collectTerm": "route"
+    },
+    {
+      "group": "辅音与浊化规律",
+      "term": "mobile / fertile / fragile (-ile 尾音)",
+      "meaning": "词尾 -ile：英音 /aɪl/ vs 美音 /əl/",
+      "detail": "英音把 mobile 读作 /ˈməʊbaɪl/、fragile 读 /ˈfrædʒaɪl/；美音常弱化为 /ˈmoʊbəl/、/ˈfrædʒəl/。",
+      "example": "Fragile ceramic samples were packed in double-walled foam boxes.",
+      "collectTerm": "fragile"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "autumn (UK) ↔ fall (US)",
+      "meaning": "秋天",
+      "detail": "校园学期表达：autumn term（英）↔ fall semester（美），听力时间定位高频词。",
+      "example": "Exchange applications for the autumn term close in early April.",
+      "collectTerm": "autumn"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "flat (UK) ↔ apartment (US)",
+      "meaning": "公寓套房",
+      "detail": "租房场景听力必会：flatmate（英）↔ roommate（美）；ground floor（英 1 楼）= first floor（美 1 楼）！",
+      "example": "She moved into a sunlit two-bedroom flat near the train station.",
+      "collectTerm": "flat"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "lift (UK) ↔ elevator (US)",
+      "meaning": "电梯",
+      "detail": "建筑/酒店场景高频：注意英式 give someone a lift 也表示「顺路载一程」。",
+      "example": "The main lift is under maintenance, so please use the east stairs.",
+      "collectTerm": "elevator"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "underground / tube (UK) ↔ subway (US)",
+      "meaning": "地铁",
+      "detail": "特别注意：在英国 subway 常指「地下人行通道」，地铁叫 Underground 或 the Tube。",
+      "example": "Taking the underground saves nearly twenty minutes during morning peak.",
+      "collectTerm": "subway"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "queue (UK) ↔ line (US)",
+      "meaning": "排队、队伍",
+      "detail": "英式听力常说 wait in a queue / jump the queue（插队），美式说 wait in line / cut in line。",
+      "example": "Visitors can book timed tickets online to skip the entrance queue.",
+      "collectTerm": "queue"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "petrol (UK) ↔ gas / gasoline (US)",
+      "meaning": "汽油",
+      "detail": "交通与能源新闻高频：petrol station（英）↔ gas station（美）；lorry（英）↔ truck（美）。",
+      "example": "Hybrid vans consume far less petrol on stop-and-go city deliveries.",
+      "collectTerm": "petrol"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "holiday (UK) ↔ vacation (US)",
+      "meaning": "假期、度假",
+      "detail": "英式 go on holiday = 美式 go on vacation；英式 public/bank holiday = 法定节假日。",
+      "example": "Many families plan short coastal trips during the bank holiday.",
+      "collectTerm": "vacation"
+    },
+    {
+      "group": "英美高频用词对照",
+      "term": "rubbish (UK) ↔ garbage / trash (US)",
+      "meaning": "垃圾、废话",
+      "detail": "环保听力高频：rubbish bin（英）↔ trash can（美）；pavement（英人行道）↔ sidewalk（美人行道）。",
+      "example": "Neighborhood sorting stations have reduced household rubbish by a third.",
+      "collectTerm": "rubbish"
+    }
+  ]
+}

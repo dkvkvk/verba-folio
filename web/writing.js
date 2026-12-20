@@ -50,7 +50,7 @@
   }
   let interval, generation=0;
   function stop(){clearInterval(interval);generation++;}
-  async function render(container, {state,saveState,scheduleSave,mergeSavedProgress,openAssistant,escapeHtml:e,showToast}) {
+  async function render(container, {state,saveState,scheduleSave,mergeSavedProgress,openAssistant,escapeHtml:e,showToast,initialTask}) {
     const token=++generation;
     container.innerHTML='<section class="card">正在打开写译工坊…</section>';
     let guide, tasks;
@@ -103,7 +103,7 @@
     }
     function edit(t) {
       const {uid,paper_key,type,exam,customPrompt}=t;
-      const initial={uid,paper_key,type,exam,taskType:t.taskType||type,...(customPrompt?{customPrompt}:{}),draft:"",ai_feedback:"",rubric_checks:[]};
+      const initial={uid,paper_key,type,exam,taskType:t.taskType||type,...(customPrompt?{customPrompt}:{}),draft:t.initialDraft||"",ai_feedback:"",rubric_checks:[]};
       const read=()=>get(t)||initial;
       function save(patch, deferred=false) {
         mergeSavedProgress();
@@ -191,7 +191,22 @@
         box.scrollIntoView();
       }
     }
-    catalog();
+    if (initialTask && initialTask.prompt) {
+      edit({
+        title: initialTask.title || "插件导入练习",
+        paper_key: "custom",
+        uid: initialTask.uid || ("plugin-" + crypto.randomUUID()),
+        exam: initialTask.exam || state.exam || "cet6",
+        type: initialTask.type === "translation" ? "translation" : "writing",
+        prompt: initialTask.prompt,
+        customPrompt: initialTask.prompt,
+        initialDraft: initialTask.draft || "",
+        reference: initialTask.reference || "",
+        images: [],
+      });
+    } else {
+      catalog();
+    }
   }
   root.Writing={check,diff,stats,render,stop};
 })(globalThis);

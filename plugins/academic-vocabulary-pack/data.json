@@ -1,0 +1,246 @@
+{
+  "subtitle": "30 个四六级 / 考研阅读作者态度题核心词与干扰项辨析",
+  "collectHint": "可将不熟悉的态度选项词一键收入个人词本",
+  "items": [
+    {
+      "group": "正向赞同",
+      "term": "approving / favorable",
+      "meaning": "赞许的、支持的",
+      "detail": "当作者使用 promising / encouraging / welcome / overdue 等评价词时，多对应 approving 或 favorable。",
+      "example": "The editorial took a distinctly favorable view of open-access textbook grants.",
+      "collectTerm": "favorable"
+    },
+    {
+      "group": "正向赞同",
+      "term": "optimistic / upbeat",
+      "meaning": "乐观的、积极看好的",
+      "detail": "常与 cautious 组合成「审慎乐观」（cautiously optimistic），是考研六级高频正确选项。",
+      "example": "Despite near-term bottlenecks, industry observers remain cautiously optimistic.",
+      "collectTerm": "optimistic"
+    },
+    {
+      "group": "正向赞同",
+      "term": "supportive / sympathetic",
+      "meaning": "支持的、同情理解的",
+      "detail": "注意 sympathetic 不只是「可怜」，在态度题中常表示「赞同并理解某一方处境」。",
+      "example": "The report is broadly sympathetic to rural teachers juggling multiple roles.",
+      "collectTerm": "sympathetic"
+    },
+    {
+      "group": "正向赞同",
+      "term": "appreciative / admiring",
+      "meaning": "欣赏的、赞赏的",
+      "detail": "常见于人物传记、文化艺术、传统工艺类阅读，作者肯定其匠心或价值。",
+      "example": "Reviewers were appreciative of the museum's effort to digitize fragile scrolls.",
+      "collectTerm": "appreciative"
+    },
+    {
+      "group": "正向赞同",
+      "term": "constructive",
+      "meaning": "建设性的（批评中带有可行建议）",
+      "detail": "作者指出问题但同时提出务实改进方案时，常对应 constructive 而非一味否定。",
+      "example": "Her critique was constructive, pairing each flaw with a testable fix.",
+      "collectTerm": "constructive"
+    },
+    {
+      "group": "正向赞同",
+      "term": "receptive",
+      "meaning": "愿意接受的、持开放接纳态度的",
+      "detail": "高频搭配 be receptive to new ideas / reforms，表示开放欢迎、不排斥。",
+      "example": "Older commuters proved surprisingly receptive to simplified mobile fare cards.",
+      "collectTerm": "receptive"
+    },
+    {
+      "group": "正向赞同",
+      "term": "enthusiastic",
+      "meaning": "热情的、热衷的",
+      "detail": "注意语气强度：只有原文明确出现强烈赞美词时才选，切勿把温和肯定误选为 enthusiastic。",
+      "example": "Local residents gave an enthusiastic welcome to the restored riverside trail.",
+      "collectTerm": "enthusiastic"
+    },
+    {
+      "group": "负向质疑",
+      "term": "skeptical / doubtful",
+      "meaning": "怀疑的、持质疑态度的",
+      "detail": "态度题头号高频正确选项！原文常见 remains to be seen / far from proven / questionable。",
+      "example": "Many linguists remain skeptical that short streaks alone build deep fluency.",
+      "collectTerm": "skeptical"
+    },
+    {
+      "group": "负向质疑",
+      "term": "critical / disapproving",
+      "meaning": "批判的、不赞成的",
+      "detail": "注意区分 critical（批判性评价）与 hostile（充满敌意），学术评论多用 critical 而非 hostile。",
+      "example": "The audit was sharply critical of delayed disclosures by utility operators.",
+      "collectTerm": "disapproving"
+    },
+    {
+      "group": "负向质疑",
+      "term": "apprehensive / concerned",
+      "meaning": "担忧的、忧虑的",
+      "detail": "科技伦理、隐私、就业替代类阅读超高频：比 pessimistic 更克制，强调担忧潜在风险。",
+      "example": "Educators are apprehensive about over-reliance on automated essay graders.",
+      "collectTerm": "apprehensive"
+    },
+    {
+      "group": "负向质疑",
+      "term": "pessimistic / gloomy",
+      "meaning": "悲观的、前景黯淡的",
+      "detail": "当原文断言趋势难以逆转（bleak / grim / little hope）时对应 pessimistic。",
+      "example": "Economists offered a gloomy forecast for regions dependent on a single crop.",
+      "collectTerm": "pessimistic"
+    },
+    {
+      "group": "负向质疑",
+      "term": "dismissive / scornful",
+      "meaning": "轻蔑的、不屑一顾的",
+      "detail": "常用于描述「文中某派专家对另一种观点的态度」（如 brushed aside / shrugged off），而非作者本人对严肃议题的态度。",
+      "example": "Early critics were dismissive of small-scale solar storage as impractical.",
+      "collectTerm": "dismissive"
+    },
+    {
+      "group": "负向质疑",
+      "term": "cynical",
+      "meaning": "愤世嫉俗的、怀疑他人动机的",
+      "detail": "常指向「认为某行为只是作秀/逐利」，如 cynical about corporate green pledges。",
+      "example": "Consumers have grown cynical about vague eco-friendly labels without proof.",
+      "collectTerm": "cynical"
+    },
+    {
+      "group": "负向质疑",
+      "term": "ironic / satirical",
+      "meaning": "反讽的、讽刺的",
+      "detail": "原文常借助引号、荒诞夸张对比来暗讽某现象，表面夸奖实则批评。",
+      "example": "The columnist used an ironic tone to highlight the absurdity of endless meetings.",
+      "collectTerm": "ironic"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "objective / impartial",
+      "meaning": "客观的、不偏不倚的",
+      "detail": "新闻科普报道类文章常用：同时客观陈述正反双方观点且不选边站。",
+      "example": "The review aims to give an impartial assessment of both treatment paths.",
+      "collectTerm": "impartial"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "cautious / guarded / reserved",
+      "meaning": "谨慎的、有所保留的",
+      "detail": "考研六级高频正确选项！表示「肯定部分进展，但提醒仍有限制或不确定性」。",
+      "example": "Regulators offered a guarded endorsement pending further field data.",
+      "collectTerm": "cautious"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "ambivalent / mixed",
+      "meaning": "矛盾的、好坏参半的",
+      "detail": "注意区分 ambivalent（同时持有正反两种态度，并非漠不关心）与 indifferent（冷漠无所谓）。",
+      "example": "Many commuters feel ambivalent about driverless shuttles: curious yet uneasy.",
+      "collectTerm": "ambivalent"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "pragmatic / realistic",
+      "meaning": "务实的、现实主义的",
+      "detail": "不空谈理想，强调基于现有条件寻找可落地的折中方案。",
+      "example": "A pragmatic syllabus balances exam tactics with genuine reading stamina.",
+      "collectTerm": "pragmatic"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "tolerant / permissive",
+      "meaning": "宽容的、容许的",
+      "detail": "作者主张不必过度严苛管制，给新生事物留出试错空间时常出现 tolerant。",
+      "example": "The author favors a more tolerant policy toward informal street markets.",
+      "collectTerm": "tolerant"
+    },
+    {
+      "group": "客观与审慎",
+      "term": "analytical / detached",
+      "meaning": "分析性的、冷静抽离的",
+      "detail": "注意 detached 在新闻/学术语境下偏中性褒义，指冷静客观、不带情绪。",
+      "example": "She approached the heated policy dispute with detached analytical rigor.",
+      "collectTerm": "detached"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "indifferent / apathetic",
+      "meaning": "漠不关心的（高频干扰项）",
+      "detail": "作者专门写一篇文章讨论某个话题，几乎不可能对它「漠不关心」！看到 indifferent 先高度警惕。",
+      "example": "Voters are rarely indifferent when housing affordability enters the ballot.",
+      "collectTerm": "indifferent"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "biased / prejudiced",
+      "meaning": "有偏见的（高频干扰项）",
+      "detail": "作者一般不会评价自己有偏见，但在问「作者认为某报告/机构如何」时可能作为正确答案。",
+      "example": "Small convenience samples can yield biased conclusions about public habits.",
+      "collectTerm": "biased"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "puzzled / bewildered",
+      "meaning": "困惑的、茫然的（高频干扰项）",
+      "detail": "文章哪怕提出悬念，作者通常是在剖析原因而非自己「一头雾水」，作作者态度多为干扰项。",
+      "example": "At first glance, observers were puzzled by the sudden drop in ferry ridership.",
+      "collectTerm": "bewildered"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "subjective / arbitrary",
+      "meaning": "主观武断的（常作干扰项）",
+      "detail": "在评价「选拔标准/打分制度」时可能作正确项，用于形容作者本人态度时通常排除。",
+      "example": "Transparent rubrics help prevent arbitrary grading across large cohorts.",
+      "collectTerm": "arbitrary"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "complacent",
+      "meaning": "自满的、掉以轻心的",
+      "detail": "常出现在警示句中：We cannot afford to be complacent（我们绝不能盲目自满）。",
+      "example": "Early export gains made several manufacturers complacent about innovation.",
+      "collectTerm": "complacent"
+    },
+    {
+      "group": "常见干扰项",
+      "term": "uncompromising / rigid",
+      "meaning": "不妥协的、僵化的",
+      "detail": "用于批评极端立场或死板制度，注意区分 firm（坚定）与 rigid（死板）。",
+      "example": "Rigid attendance rules often penalize students managing part-time jobs.",
+      "collectTerm": "rigid"
+    },
+    {
+      "group": "论证动作词",
+      "term": "concede / acknowledge",
+      "meaning": "承认、让步（引出后文转折）",
+      "detail": "看到 Admittedly / Critics concede that ...，后面 90% 会接 but / yet / however 引出真正立场！",
+      "example": "Even supporters concede that retrofitting historic buildings is costly.",
+      "collectTerm": "concede"
+    },
+    {
+      "group": "论证动作词",
+      "term": "underscore / highlight",
+      "meaning": "强调、凸显",
+      "detail": "出现 underscore / highlight / emphasize 的句子几乎必出细节题或主旨题。",
+      "example": "The blackout underscored the urgency of upgrading regional grid links.",
+      "collectTerm": "underscore"
+    },
+    {
+      "group": "论证动作词",
+      "term": "reconcile",
+      "meaning": "调和、使兼容（矛盾双方）",
+      "detail": "议论文高频词：reconcile economic growth with environmental protection。",
+      "example": "Cities are trying to reconcile dense housing with affordable green parks.",
+      "collectTerm": "reconcile"
+    },
+    {
+      "group": "论证动作词",
+      "term": "prevail",
+      "meaning": "占上风、盛行、最终胜出",
+      "detail": "常见搭配：common sense prevailed（理性占了上风）；prevailing view（主流观点）。",
+      "example": "The prevailing view once held that language aptitude declines sharply after youth.",
+      "collectTerm": "prevail"
+    }
+  ]
+}
