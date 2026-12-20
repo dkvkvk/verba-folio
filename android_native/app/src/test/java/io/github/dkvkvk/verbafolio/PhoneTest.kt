@@ -304,7 +304,8 @@ class PhoneTest {
         }
         compose.onNodeWithText("返回").performClick()
         compose.onNodeWithText("背词").performClick()
-        compose.onNodeWithText("熟词僻义与搭配").performClick()
+        compose.onNodeWithTag("vocab-menu").performClick()
+        compose.onNodeWithText("熟词僻义与搭配").performScrollTo().performClick()
         compose.onNodeWithText("释义测验").performClick()
         compose.waitUntil(15000) { model.book.value == CHUNK_BOOK && model.bookWords.value.size >= 400 }
         compose.onNodeWithText("释义").assertIsSelected()
@@ -317,13 +318,14 @@ class PhoneTest {
 
     @Test fun frequencyAndBookletControls() {
         compose.onNodeWithText("背词").performClick()
+        compose.onNodeWithTag("vocab-menu").performClick()
         compose.onNodeWithText("真题高频词").performScrollTo().performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithTag("generate-deck").fetchSemanticsNodes()
             .any { !it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) } }
         compose.onNodeWithTag("generate-deck").performScrollTo().performClick()
         compose.waitUntil(10000) { model.bookWords.value.size == 50 }
         compose.onNodeWithText("复习").performClick()
-        compose.onNodeWithText("考前速记册导出").performClick()
+        compose.onNodeWithTag("review-export-btn").performClick()
         compose.onNodeWithText("带解析复盘版").performScrollTo().performClick()
         compose.onNodeWithText("分享 PDF").performScrollTo().assertIsDisplayed()
     }
@@ -434,12 +436,20 @@ class PhoneTest {
     @Test fun sprintReviewControls() {
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("智能错题组卷").performClick()
-        compose.onNodeWithText("开始小测").performScrollTo().performClick()
+        compose.onNodeWithTag("review-pending-list").performScrollToNode(hasText("开始小测"))
+        compose.onNodeWithText("开始小测").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("没有符合条件", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("90 天研习热力图").performScrollTo().performClick()
-        compose.onNodeWithText("分享备考周报").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("review-tab-2").performClick()
+        compose.onNodeWithText("近 7 天待复习词卡预测").assertIsDisplayed()
+        compose.onNodeWithTag("review-analytics-list").performScrollToNode(hasText("分享备考周报"))
+        compose.onNodeWithText("分享备考周报").assertIsDisplayed()
+        capture("review-analytics")
         compose.onNodeWithText("我的").performClick()
+        capture("settings-grouped")
         compose.onNodeWithText("每日研习提醒").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("主题与深色模式").performScrollTo().performClick()
+        compose.onNodeWithText("排版实时预览 · Verba Folio").assertIsDisplayed()
+        compose.onNodeWithText("← 返回").performClick()
     }
     @Test fun sprintGradesWithoutRevealingHistory() {
         openPart()
@@ -451,7 +461,8 @@ class PhoneTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("智能错题组卷").performClick()
-        compose.onNodeWithText("开始小测").performScrollTo().performClick()
+        compose.onNodeWithTag("review-pending-list").performScrollToNode(hasText("开始小测"))
+        compose.onNodeWithText("开始小测").performClick()
         compose.waitUntil(12000) { model.drill.value != null }
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithText("正确答案", substring = true).assertDoesNotExist()
@@ -646,6 +657,11 @@ class PhoneTest {
         compose.waitForIdle()
         Assert.assertTrue(pager.fetchSemanticsNode().boundsInRoot.height > height)
         capture("answer-card")
+        compose.onNodeWithTag("sheet-collapsed").performClick()
+        compose.waitForIdle()
+        Assert.assertTrue(pager.fetchSemanticsNode().boundsInRoot.height < height)
+        compose.onNodeWithTag("sheet-half").performClick()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("收藏本题").performClick()
         compose.onNodeWithText("判分").performClick()
         compose.onNodeWithText("确认提交").performClick()
@@ -664,7 +680,7 @@ class PhoneTest {
         compose.waitUntil(12000) { Review.mistakes(model.archive.value).singleOrNull()?.mastered == true }
         Assert.assertEquals("A", model.draftChoices.value.values.single())
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithText("收藏").performClick()
+        compose.onNodeWithText("收藏夹").performClick()
         compose.onNodeWithText("打开原题").performClick()
         compose.waitUntil(12000) { model.paper.value != null }
         compose.onNodeWithText("第 27 题").assertIsDisplayed()
@@ -707,6 +723,11 @@ class PhoneTest {
     fun smallScreenWordsAndSpelling() {
         compose.onNodeWithText("背词").performClick()
         compose.waitUntil(12000) { model.bookWords.value.isNotEmpty() }
+        compose.onNodeWithTag("vocab-immersive").performClick()
+        compose.onNodeWithText("复习").assertDoesNotExist()
+        capture("vocabulary-immersive")
+        compose.onNodeWithTag("vocab-exit-immersive").performClick()
+        compose.onNodeWithText("复习").assertExists()
         compose.onNodeWithText("显示释义").performClick()
         capture("vocabulary")
         compose.onNodeWithText("记得").performClick()
@@ -718,7 +739,7 @@ class PhoneTest {
         compose.waitUntil(12000) { Vocabulary.mistakes(model.archive.value.obj("snapshot")).size == 1 }
         compose.onNodeWithText("正确拼写 · advance").assertIsDisplayed()
         capture("spelling")
-        compose.onNodeWithText("错词 1").performScrollTo().performClick()
+        compose.onNodeWithText("错词 1").performClick()
         compose.waitUntil(12000) { compose.onAllNodesWithText("显示释义").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("显示释义").performClick()
         compose.onNodeWithText("记得").performClick()

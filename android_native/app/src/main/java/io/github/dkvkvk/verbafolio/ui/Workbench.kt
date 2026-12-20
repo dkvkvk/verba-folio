@@ -11,6 +11,9 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.TextView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import android.view.MotionEvent
 import android.text.style.ForegroundColorSpan
 import android.text.style.UnderlineSpan
@@ -199,7 +202,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                             Surface(Modifier.weight(1.15f).fillMaxHeight(), shape = MaterialTheme.shapes.large) { passage() }
                             Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.large) { card() }
                         }
-                        else -> ReadingSplit(section.id, passage, card)
+                        else -> ReadingSplit(section.id, active.number, section.items.size, pager.currentPage + 1, passage, card)
                     }
                 }
             }
@@ -229,31 +232,128 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
 }
 
 @Composable
-private fun ReadingSplit(id: String, passage: @Composable () -> Unit, card: @Composable () -> Unit) {
+private fun ReadingSplit(
+    id: String,
+    activeNumber: Int,
+    totalCount: Int,
+    currentPos: Int,
+    passage: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
         val pixels = constraints.maxHeight.coerceAtLeast(1).toFloat()
-        val minimum = (82.dp / height).coerceIn(.12f, .4f)
-        var fraction by rememberSaveable(id) { mutableFloatStateOf(.46f) }
+        val collapsed = (78.dp / height).coerceIn(.12f, .24f)
+        val half = .48f
+        val expandedFrac = .85f
+        var targetFraction by rememberSaveable(id) { mutableFloatStateOf(half) }
+        var dragging by remember { mutableStateOf(false) }
+        var dragFraction by remember { mutableFloatStateOf(half) }
+
+        val animatedFraction by animateFloatAsState(
+            targetValue = targetFraction.coerceIn(collapsed, expandedFrac),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            label = "reading-sheet-fraction",
+        )
+        val currentFraction = if (dragging) dragFraction else animatedFraction
+        val sheetState = when {
+            targetFraction <= (collapsed + half) / 2f -> 0
+            targetFraction >= (half + expandedFrac) / 2f -> 2
+            else -> 1
+        }
+
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { passage() }
-            Surface(Modifier.fillMaxWidth().height(height * fraction.coerceIn(minimum, .86f)),
+            Surface(
+                Modifier.fillMaxWidth().height(height * currentFraction.coerceIn(collapsed, expandedFrac)),
                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 8.dp) {
-                Column {
-                    Box(Modifier.fillMaxWidth().height(32.dp).testTag("handle")
-                        .draggable(rememberDraggableState { delta -> fraction = (fraction - delta / pixels).coerceIn(minimum, .86f) },
-                            Orientation.Vertical)
-                        .clickable(onClickLabel = "切换答题卡高度") {
-                            fraction = when { fraction < .36f -> .46f; fraction < .7f -> .80f; else -> minimum }
-                        }, contentAlignment = Alignment.Center) {
-                        Surface(Modifier.size(46.dp, 5.dp), color = MaterialTheme.colorScheme.outline, shape = RoundedCornerShape(4.dp)) {}
+                shadowElevation = 8.dp,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("handle")
+                            .draggable(
+                                state = rememberDraggableState { delta ->
+                                    dragFraction = (dragFraction - delta / pixels).coerceIn(collapsed, expandedFrac)
+                                },
+                                orientation = Orientation.Vertical,
+                                onDragStarted = {
+                                    dragging = true
+                                    dragFraction = currentFraction
+                                },
+                                onDragStopped = { velocity ->
+                                    dragging = false
+                                    targetFraction = when {
+                                        velocity < -300f -> if (dragFraction > half - 0.05f) expandedFrac else half
+                                        velocity > 300f -> if (dragFraction < half + 0.05f) collapsed else half
+                                        dragFraction >= half + 0.10f -> expandedFrac
+                                        dragFraction <= half - 0.10f -> collapsed
+                                        else -> half
+                                    }
+                                },
+                            )
+                            .clickable(onClickLabel = "切换答题面板高度") {
+                                targetFraction = when (sheetState) {
+                                    0 -> half
+                                    1 -> expandedFrac
+                                    else -> collapsed
+                                }
+                            }
+                            .padding(top = 8.dp, bottom = 4.dp, start = 14.dp, end = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Surface(
+                            Modifier.size(44.dp, 4.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(4.dp),
+                        ) {}
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                if (sheetState == 0) "第 $activeNumber 题（$currentPos/$totalCount）· 点此展开作答"
+                                else "答题面板 · $currentPos / $totalCount",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            SheetStatePill("原文", sheetState == 0, "sheet-collapsed") { targetFraction = collapsed }
+                            SheetStatePill("分栏", sheetState == 1, "sheet-half") { targetFraction = half }
+                            SheetStatePill("全屏", sheetState == 2, "sheet-expanded") { targetFraction = expandedFrac }
+                        }
                     }
-                    card()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        card()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SheetStatePill(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.testTag(tag),
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

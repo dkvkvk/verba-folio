@@ -152,7 +152,9 @@ fun FolioApp(model: FolioModel) {
     val pluginCenterOpen by model.pluginCenterOpen.collectAsStateWithLifecycle()
     val openPluginId by model.openPluginId.collectAsStateWithLifecycle()
     val pendingStudioTask by model.pendingStudioTask.collectAsStateWithLifecycle()
+    val vocabImmersive by model.vocabImmersive.collectAsStateWithLifecycle()
     val hiddenModules by model.plugins.hiddenModules.collectAsStateWithLifecycle()
+    LaunchedEffect(page) { if (page != Destination.Words && vocabImmersive) model.vocabImmersive.value = false }
     val visibleDestinations = remember(hiddenModules) {
         Destination.entries.filter { !(it == Destination.Review && "review" in hiddenModules) }
     }
@@ -161,7 +163,7 @@ fun FolioApp(model: FolioModel) {
     val round by model.rounds.active.collectAsStateWithLifecycle()
     val tourOpen by model.tourOpen.collectAsStateWithLifecycle()
     val tourAnchors = remember { mutableStateMapOf<String, Rect>() }
-    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || pluginCenterOpen || openPluginId != null || pendingStudioTask != null || page == Destination.Workbench && paper != null
+    val immersive = round != null || hall != null || (page == Destination.Review && drill != null) || offline || pluginCenterOpen || openPluginId != null || pendingStudioTask != null || (page == Destination.Words && vocabImmersive) || page == Destination.Workbench && paper != null
     val savedPages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     BackHandler(page != Destination.Today && !immersive) { model.page.value = Destination.Today }
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Edit, Icons.Default.Refresh, Icons.Default.Settings)

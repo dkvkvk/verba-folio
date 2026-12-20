@@ -82,6 +82,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val pluginCenterOpen = MutableStateFlow(false)
     val openPluginId = MutableStateFlow<String?>(null)
     val pendingStudioTask = MutableStateFlow<String?>(null)
+    val vocabImmersive = MutableStateFlow(false)
     val library = LibraryState(viewModelScope, app, assets, repository) { messages.tryEmit(it) }
     val opening = MutableStateFlow<PaperHeader?>(null)
     val failedPaper = MutableStateFlow<PaperHeader?>(null)
