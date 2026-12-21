@@ -20,9 +20,9 @@
 
 | 平台 | 技术栈（均为纯原生，无套壳） | 源码版本 | 特点与获取方式 |
 | :--- | :--- | :--- | :--- |
-| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v4.4.0` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
-| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v4.4.0` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
-| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v4.4.0` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
+| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v4.5.0` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
+| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v4.5.0` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
+| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v4.5.0` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
 
 ---
 
@@ -139,6 +139,7 @@
 
 ## 近期版本演进
 
+- **全端 v4.5.0（2026-12，阅读与作答体验优化）** 手机网页支持原文与试题分栏、独立滚动和返回定位，词本按需显示批量操作。Windows 优化窄窗口下的写译和错题复习。Android 改善键盘避让、答题面板拖动和词卡滑动体验。
 - **全端 v4.4.0（2026-12，学习布局优化）**：手机网页真题文库优先展示试卷，首页直达写译草稿；Windows 优化窄窗口作答与沉浸背词，Android 将年份和进度筛选整合到底部面板。
 - **全端 v4.3.0（2026-12，视觉体系革新与核心页面深度打磨）**：三端全面升级为高对比度现代配色体系（瓷白靛蓝 / 午夜墨蓝、晴空碧青、温润暖纸，全主题 WCAG ≥ 4.5:1），上线原生「聚光镂空 + 方向箭头」6 步交互新手引导；同步精修首页层级与桌面/手机端三大高频页面（真题刷题选项徽章与答题卡状态着色、拾词温故居中闪卡与拼写纠错卡、写译专项工作台双卡布局与五维自评）。
 - **全端 v4.2.0（2026-12，收口加固与精品体验打磨）**：三端上线「今日智能一轮（10/15/20 分钟）」连续学习流、本机学习档案健康体检与导入前变更预览摘要、全真模考分项加权估分与离线复盘加固；Android 目标升级至 API 36 并清零全部编译与 Lint 警告，新增可选轻触觉反馈与软键盘避让优化。
