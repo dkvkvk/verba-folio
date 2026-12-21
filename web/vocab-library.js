@@ -13,24 +13,31 @@
         this.notification = "";
         if (!this.library) this.resume();
         this.render(this.root);
-        if (this.library) this.el("vocab-library-search").focus({ preventScroll: true });
       },
 
       libraryMarkup() {
         return `<section class="card vocab-library" aria-labelledby="vocab-library-title">
           <div class="row space-between">
-            <h2 class="card-title" id="vocab-library-title">生词本管理</h2>
+            <h2 class="card-title" id="vocab-library-title">生词本</h2>
+            <button class="btn-primary" type="button" id="vocab-new" aria-haspopup="dialog">＋ 添加单词</button>
             <button class="btn-secondary" type="button" id="vocab-errorbook-open">错词集中营</button>
           </div>
           <div class="row vocab-library-tools">
             <input id="vocab-library-search" type="search" class="input-control" aria-label="搜索生词本" placeholder="搜索英文或中文释义" />
             <select id="vocab-library-tag" class="select-control" aria-label="按标签筛选"></select>
+          </div>
+          <details class="library-transfer">
+            <summary>导入与导出</summary>
+            <div class="row">
             <button id="vocab-library-import" class="btn-secondary">导入词表</button>
             <button id="vocab-library-export" class="btn-quiet">导出 TSV</button>
             ${this.exportMenu("vocab-library-formats")}
             <input type="file" id="vocab-library-file" accept=".txt,.tsv,.csv,.json" hidden />
-          </div>
+            </div>
+          </details>
           <div id="vocab-paper-filter" class="row vocab-paper-filter" hidden></div>
+          <dialog class="word-editor" id="word-editor" aria-labelledby="word-editor-title">
+          <h2 id="word-editor-title" class="card-title">添加单词</h2>
           <form id="vocab-library-edit" class="vocab-add">
             <input id="vocab-edit-term" class="input-control" aria-label="编辑英文单词或短语" placeholder="英文单词或短语" required maxlength="160" />
             <textarea id="vocab-edit-meaning" class="input-control" aria-label="编辑中文释义" placeholder="中文释义（可选）" rows="1" maxlength="3000"></textarea>
@@ -41,17 +48,23 @@
             </div>
             <div class="row">
               <button id="vocab-edit-save" class="btn-primary" type="submit">新增词条</button>
-              <button id="vocab-edit-clear" class="btn-quiet" type="button" hidden>取消编辑</button>
+              <button id="vocab-edit-clear" class="btn-quiet" type="button">取消</button>
             </div>
             <div class="similar-words" id="vocab-editor-similar"></div>
+            <span role="alert" id="word-edit-error"></span>
           </form>
-          <div class="row vocab-batch">
+          </dialog>
+          <div class="row vocab-selection">
             <label><input id="vocab-select-filtered" type="checkbox"> 全选筛选结果</label>
             <output id="vocab-batch-count"></output>
+          </div>
+          <div class="row vocab-batch" hidden>
             <input id="vocab-batch-tag" class="input-control" aria-label="批量标签" placeholder="批量标签">
             <button id="vocab-batch-apply" class="btn-secondary" type="button">批量打标</button>
             <button id="vocab-batch-export" class="btn-secondary" type="button">批量导出 Anki TSV</button>
             <button id="vocab-batch-delete" class="btn-quiet" type="button">批量删除</button>
+          </div>
+          <div class="row vocab-tag-actions" hidden>
             <button id="vocab-tag-dictate" class="btn-secondary" type="button">专练标签 · 听写</button>
             <button id="vocab-tag-quick" class="btn-secondary" type="button">专练标签 · 速刷</button>
           </div>
@@ -90,7 +103,17 @@
         this.bindBatch();
         this.el("vocab-library-prev").onclick = () => { this.libraryPage -= 1; this.renderLibraryRows(); };
         this.el("vocab-library-next").onclick = () => { this.libraryPage += 1; this.renderLibraryRows(); };
-        this.el("vocab-edit-clear").onclick = () => this.loadEditor(null);
+        const editor = this.el("word-editor");
+        const openEditor = card => {
+          this.loadEditor(card);
+          this.el("word-editor-title").textContent = card ? "编辑词条" : "添加单词";
+          this.el("word-edit-error").textContent = "";
+          editor.showModal();
+          this.el("vocab-edit-term").focus();
+        };
+        this.el("vocab-new").onclick = () => openEditor(null);
+        this.el("vocab-edit-clear").onclick = () => editor.close();
+        editor.onclose = () => { this.editing = null; };
         this.el("vocab-library-edit").onsubmit = (event) => {
           event.preventDefault();
           try {
@@ -98,10 +121,10 @@
               term: this.el("vocab-edit-term").value, meaning: this.el("vocab-edit-meaning").value,
               tags: core.tagsFromInput(this.el("vocab-edit-tags").value),
             });
+            editor.close();
             this.wordsChanged("已保存词条。");
-            this.loadEditor(null);
           } catch (error) {
-            this.notice(error.message);
+            this.el("word-edit-error").textContent = error.message;
           }
         };
         this.el("vocab-library-results").onclick = async (event) => {
@@ -111,8 +134,7 @@
           const card = this.snapshot.vocabulary.find((row) => core.wordKey(row.term) === key);
           if (!card) return;
           if (button.dataset.action === "edit") {
-            this.loadEditor(card);
-            this.el("vocab-edit-term").focus();
+            openEditor(card);
           } else if (await window.VerbaExperience.ask({ title: "删除词卡", message: "删除词卡「" + card.term + "」？", trigger: button })) {
             deleteWord(this.snapshot.vocabulary, key);
             if (this.editing === key) this.loadEditor(null);
@@ -178,7 +200,6 @@
         this.el("vocab-edit-meaning").value = card ? card.meaning || "" : "";
         this.el("vocab-edit-tags").value = core.tagsToInput(card?.tags);
         this.el("vocab-edit-save").textContent = card ? "保存修改" : "新增词条";
-        this.el("vocab-edit-clear").hidden = !card;
         this.showSimilar(this.el("vocab-editor-similar"), card);
       },
 
@@ -266,7 +287,9 @@
         all.disabled = !rows.length;
         all.checked = Boolean(count && count === rows.length);
         all.indeterminate = Boolean(count && count < rows.length);
-        this.el("vocab-batch-count").textContent = "已选 " + count;
+        this.el("vocab-batch-count").textContent = count ? "已选 " + count : "";
+        this.root.querySelector(".vocab-batch").hidden = !count;
+        this.root.querySelector(".vocab-tag-actions").hidden = !this.libraryTag || !rows.length;
         for (const id of ["vocab-batch-apply", "vocab-batch-export", "vocab-batch-delete"]) this.el(id).disabled = !count;
         for (const id of ["vocab-tag-dictate", "vocab-tag-quick"]) this.el(id).disabled = !rows.length || !this.libraryTag;
       },
@@ -297,8 +320,9 @@
             <p>${e(card.meaning || "待补释义")}</p>
             ${card.tags?.length ? `<p class="vocab-card-tags">${card.tags.map(e).join(" · ")}</p>` : ""}
             <span class="muted">错 ${wrong} 次 · 下次复习 ${e(when)}</span></div>
+            <details class="word-actions"><summary aria-label="${e(card.term)} 的操作">•••</summary>
             <div class="row"><button class="btn-quiet" data-action="edit" data-vocab-card="${key}">编辑</button>
-            <button class="btn-quiet" data-action="delete" data-vocab-card="${key}">删除</button></div></li>`;
+            <button class="btn-quiet" data-action="delete" data-vocab-card="${key}">删除</button></div></details></li>`;
         }).join("") : '<li class="muted">没有匹配的词条。清除筛选，或在原文中选词加入词本。</li>';
         this.el("vocab-library-count").textContent = `共 ${rows.length} 词 · 第 ${this.libraryPage + 1} / ${pages} 页`;
         this.el("vocab-library-prev").disabled = this.libraryPage === 0;

@@ -120,16 +120,14 @@ internal fun ReviewPage(model: FolioModel) {
                 ) {
                     item {
                         StudyCard {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                            if (due > 0 || wrongWords > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (due > 0) Button(
                                     onClick = { model.startWords(DUE) },
-                                    enabled = due > 0,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp),
                                 ) { Text("到期复习 · $due") }
-                                OutlinedButton(
+                                if (wrongWords > 0) OutlinedButton(
                                     onClick = { model.startWords(WRONG) },
-                                    enabled = wrongWords > 0,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 6.dp),
                                 ) { Text("错词重练 · $wrongWords") }
@@ -144,7 +142,7 @@ internal fun ReviewPage(model: FolioModel) {
                                     selected = showDrillSetup,
                                     onClick = { showDrillSetup = !showDrillSetup },
                                     label = { Text("智能错题组卷") },
-                                    modifier = Modifier.height(34.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                 )
                             }
                         }
@@ -158,9 +156,9 @@ internal fun ReviewPage(model: FolioModel) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("" to "全部", "cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研").forEach { (key, name) ->
-                                    FilterChip(key == exam, { exam = key }, { Text(name) }, modifier = Modifier.height(34.dp))
+                                    FilterChip(key == exam, { exam = key }, { Text(name) }, modifier = Modifier.heightIn(min = 48.dp))
                                 }
-                                FilterChip(boundOnly, { boundOnly = !boundOnly; section = "" }, { Text("已绑定讲解") }, modifier = Modifier.height(34.dp))
+                                FilterChip(boundOnly, { boundOnly = !boundOnly; section = "" }, { Text("已绑定讲解") }, modifier = Modifier.heightIn(min = 48.dp))
                             }
                             if (mistakeLabels.size > 1) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,7 +167,7 @@ internal fun ReviewPage(model: FolioModel) {
                                             selected = name == section || (name.isEmpty() && section !in mistakeLabels),
                                             onClick = { section = name },
                                             label = { Text(name.ifEmpty { "全部题型" }) },
-                                            modifier = Modifier.height(32.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                         )
                                     }
                                 }
@@ -239,25 +237,29 @@ internal fun ReviewPage(model: FolioModel) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                VideoGuide(
-                                    model,
-                                    VideoTarget(
-                                        item.key,
-                                        paper?.title ?: item.key,
-                                        row.str("section_id").ifBlank { item.section },
-                                        item.label,
-                                        item.uid,
-                                        item.number,
-                                    ),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button({ model.openWrong(row, redo = true) }) { Text("重做") }
                                     OutlinedButton({ model.resolveWrong(item.uid, !item.mastered) }) {
                                         Text(if (item.mastered) "移回错题" else "已掌握")
                                     }
                                     TextButton({ model.openWrong(row) }) { Text("打开原题") }
                                 }
-                                MistakePanel(model, item.uid)
+                                var expanded by rememberSaveable(item.uid, boundOnly) { mutableStateOf(boundOnly) }
+                                TextButton({ expanded = !expanded }) { Text(if (expanded) "收起讲解与错因" else "讲解与错因") }
+                                if (expanded) {
+                                    VideoGuide(
+                                        model,
+                                        VideoTarget(
+                                            item.key,
+                                            paper?.title ?: item.key,
+                                            row.str("section_id").ifBlank { item.section },
+                                            item.label,
+                                            item.uid,
+                                            item.number,
+                                        ),
+                                    )
+                                    MistakePanel(model, item.uid)
+                                }
                             }
                         }
                     }
@@ -287,7 +289,7 @@ internal fun ReviewPage(model: FolioModel) {
                             }
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("" to "全部", "cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研").forEach { (key, name) ->
-                                    FilterChip(key == exam, { exam = key }, { Text(name) }, modifier = Modifier.height(34.dp))
+                                    FilterChip(key == exam, { exam = key }, { Text(name) }, modifier = Modifier.heightIn(min = 48.dp))
                                 }
                             }
                         }

@@ -3,7 +3,7 @@
   "use strict";
 
   function create({ state, mountVideo, mountMistakeTags, reviewAllowed = () => true, tools, allPapers, paperByKey, questionLookup, showToast, saveState, navigate,
-                    renderPage, escapeHtml, questionAiButtons, bindQuestionAI, openHighlight, openQuestion }) {
+                    renderPage, escapeHtml, questionAiButtons, bindQuestionAI, openHighlight, openQuestion, openLibrary }) {
     let mistakesTab = "mistakes";
     const phraseFilters = { color: "", paper: "", query: "" };
     let redo = null;
@@ -300,8 +300,18 @@
         redrawPhrases();
         return;
       }
+      if (!currentMistakes({}).length) {
+        body.innerHTML = `<section class="card"><h2 class="card-title">还没有错题或收藏</h2>
+          <p class="muted">练习中答错或收藏的题目会出现在这里。</p>
+          <button class="btn-primary" id="review-start">去真题文库</button></section>`;
+        body.querySelector("#review-start").onclick = openLibrary;
+        return;
+      }
+      const mobile = matchMedia("(max-width: 920px)").matches;
       body.innerHTML = `
-        <div class="card row mistake-filters">
+        <details class="card review-filter" ${mobile ? "" : "open"}>
+          <summary>筛选与搜索</summary>
+          <div class="row mistake-filters">
           <select class="select-control" id="mistake-kind" aria-label="记录类型">
             <option value="all">全部</option><option value="wrong">错题</option><option value="favorite">收藏</option>
           </select>
@@ -312,14 +322,18 @@
           <input id="mistake-query" class="input-control" type="search" placeholder="搜索题目" aria-label="搜索题目">
           <label><input id="mistake-pending" type="checkbox"> 只看待攻克</label>
           ${reviewAllowed() ? '<label><input id="mistake-bound" type="checkbox"> 已绑定讲解</label>' : ""}
+          </div>
+        </details>
+        <div class="row review-actions">
           <button id="mistake-redo" class="btn-primary">重做当前错题</button>
           <button id="mistake-export" class="btn-secondary">导出 Markdown</button>
         </div><div id="mistake-results"></div>`;
       const result = body.querySelector("#mistake-results");
       const redraw = () => {
         const rows = currentMistakes();
-        body.querySelector("#mistake-redo").disabled = !rows.some((row) => row.wrong && row.options?.length);
-        body.querySelector("#mistake-export").disabled = !rows.length;
+        body.querySelector(".review-filter summary").textContent = `筛选与搜索 · ${rows.length} 条`;
+        body.querySelector("#mistake-redo").hidden = !rows.some((row) => row.wrong && row.options?.length);
+        body.querySelector("#mistake-export").hidden = !rows.length;
         result.innerHTML = rows.length ? rows.map((row, index) => `
           <article class="card">
             <div class="row space-between"><strong>${escapeHtml(row.paper_title || row.uid)}

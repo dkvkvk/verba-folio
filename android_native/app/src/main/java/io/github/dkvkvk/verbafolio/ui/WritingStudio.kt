@@ -196,7 +196,12 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
         val wide = maxWidth >= 800.dp
-        val draftLines = if (maxHeight < 450.dp) 4 else 7
+        val typing = keyboardVisible()
+        val draftLines = if (typing || maxHeight < 450.dp) 3 else 7
+        var promptOpen by rememberSaveable(task.str("uid")) { mutableStateOf(draft.text.isBlank()) }
+        LaunchedEffect(typing, wide) {
+            if (typing && !wide) promptOpen = false
+        }
         val source: @Composable () -> Unit = {
             StudyCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,7 +236,12 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                     }
                     TextButton({ running=false;save { put("durationSec",0) } }) { Text("重置") }
                 }
-                if (!wide && !review) source()
+                if (!wide && !review) {
+                    TextButton({ promptOpen = !promptOpen }, Modifier.testTag("studio-prompt-toggle")) {
+                        Text(if (promptOpen) "收起题目" else "查看题目")
+                    }
+                    if (promptOpen) source()
+                }
                 val target = report.target
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${report.count} 词", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -245,7 +255,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 if (!review) {
-                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=draftLines, maxLines=14,
+                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=draftLines, maxLines=if (typing) 6 else 14,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,

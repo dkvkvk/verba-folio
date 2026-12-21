@@ -3,12 +3,79 @@
   "use strict";
 
   function create({ state, saveState, renderers, clearPageClock, allPapersForExam,
-                    leaveVocab, leaveWorkbench, applyZen }) {
+                    leaveVocab, leaveWorkbench, applyZen, workbench }) {
+    // Only store an opaque index in browser history. Never put study data, searches or drafts in URLs.
+    const entries = [];
+    let index = -1;
+    let restoring = false;
+    const browser = typeof window !== "undefined" && window.history;
+    const session = Date.now();
+    function remember() {
+      if (index < 0 || restoring) return;
+      entries[index].y = window.scrollY;
+    }
+    function rememberFilters() {
+      if (entries[index]?.route?.library) entries[index].filters = workbench.libraryFilters();
+    }
+    function recordRoute() {
+      if (!browser || restoring || document.body.hasAttribute("data-in-exam")) return;
+      const route = state.page === "workbench" ? workbench.route() : null;
+      const key = JSON.stringify([state.page, route]);
+      if (entries[index]?.key === key) return;
+      remember();
+      rememberFilters();
+      const next = index + 1;
+      try {
+        browser[next ? "pushState" : "replaceState"]({ folio: session, index: next }, "");
+        browser.scrollRestoration = "manual";
+      } catch { return; } // sandboxed or file previews may disallow history changes
+      entries.splice(next, entries.length, { page: state.page, route, key, y: 0 });
+      index = next;
+    }
+    function goBack(fallback, destination) {
+      if (destination === "library") {
+        for (let i = index - 1; i >= 0 && entries[i].page === "workbench"; i--) {
+          if (entries[i].route?.library) {
+            browser.go(i - index);
+            return true;
+          }
+        }
+        return false;
+      }
+      if (index > 0) browser.back();
+      else navigate(fallback);
+    }
+    if (browser) {
+      window.addEventListener("scroll", remember, { passive: true });
+      window.addEventListener("popstate", event => {
+        const target = event.state;
+        if (target?.folio !== session || !entries[target.index] || target.index === index) return;
+        const dialog = document.querySelector("dialog[open]");
+        if (dialog || document.body.hasAttribute("data-in-exam") || document.querySelector("#sidebar.open")) {
+          browser.go(index - target.index);
+          if (!dialog) setSidebar(false);
+          else if (dialog.requestClose) dialog.requestClose();
+          else dialog.close();
+          return;
+        }
+        rememberFilters();
+        index = target.index;
+        const entry = entries[index];
+        restoring = true;
+        try {
+          if (entry.route) workbench.restoreRoute(entry.route, entry.filters);
+          navigate(entry.page);
+          window.scrollTo({ top: entry.y, behavior: "instant" });
+        } finally { restoring = false; }
+      });
+    }
+
     function navigate(page) {
       const changed = state.page !== page;
       if (state.page === "vocab" && page !== "vocab") leaveVocab();
       if (state.page === "workbench" && page !== "workbench") leaveWorkbench();
       state.page = page;
+      recordRoute();
       saveState();
       document.querySelectorAll(".nav-item").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.page === page);
@@ -36,10 +103,12 @@
 
     function setExam(exam) {
       state.exam = exam;
+      workbench.selectExam();
       const examSelect = document.getElementById("exam-select");
       if (examSelect && examSelect.value !== exam) examSelect.value = exam;
       const candidate = allPapersForExam()[0];
       if (candidate) state.activePaperKey = candidate.paper_key;
+      if (state.page === "workbench") recordRoute();
       saveState();
       renderPage();
     }
@@ -103,7 +172,7 @@
       return requested;
     }
 
-    return { navigate, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute };
+    return { navigate, recordRoute, goBack, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute };
   }
 
   root.VerbaAppRouter = { create };

@@ -91,9 +91,11 @@ class Papers(QWidget):
         gate_body.addWidget(self.progress)
         self.download = button("下载题库", self.window.prepare, "Primary")
         self.local_archive = button("选择本地素材包", self.window.choose_archive)
-        gate_body.addLayout(toolbar(self.download, self.local_archive, button("导入 ESQ", self.window.choose_esq),
-                                    button("导入试卷 JSON / TXT", self.window.choose_json_paper), None))
-        gate_body.addLayout(toolbar(button("快速导入英文短文", window.choose_article), None))
+        self.custom_import = button("导入 ESQ", window.choose_esq, "Primary")
+        self.other_imports = menu_button("其他导入", (
+            ("导入 ESQ 题库", window.choose_esq), ("导入试卷 JSON / TXT", window.choose_json_paper),
+            ("快速导入英文短文", window.choose_article)))
+        gate_body.addLayout(toolbar(self.download, self.custom_import, self.local_archive, self.other_imports, None))
         body.addWidget(self.gate)
 
         self.library, sheet = box("Flat", 0, 12)
@@ -156,6 +158,8 @@ class Papers(QWidget):
         self.gate_title.setText("导入自定义题库" if custom else "下载真题资料")
         self.download.setVisible(not custom)
         self.local_archive.setVisible(not custom)
+        self.custom_import.setVisible(custom)
+        self.other_imports.menu().actions()[0].setVisible(not custom)
         if custom and not active:
             self.gate_caption.setText("选择 ESQ 1.0 或 1.1 题库后，可直接开始练习。")
         elif not active and not self.window.job:
@@ -403,6 +407,7 @@ class Review(QWidget):
         self.wrong_order.addItem("按最近出错", False)
         self.wrong_order.addItem("高频错题优先", True)
         self.summary = []
+        self.board_actions = []
         for index, (title, columns) in enumerate(definitions):
             page, body = box("Flat", 0, 11)
             body.setContentsMargins(0, 14, 0, 0)
@@ -426,8 +431,10 @@ class Review(QWidget):
                 filter_body.addLayout(filters)
                 body.addWidget(filter_card)
                 actions = [self.wrong_order, button("重做当前错题", lambda: self.redo(True), "Primary"),
-                           button("重做选中", lambda: self.redo(False)), button("设为已掌握", lambda: self.mark_selected(True)),
-                           button("恢复", lambda: self.mark_selected(False)), button("导出 Markdown", self.export_wrong)]
+                           button("重做选中", lambda: self.redo(False)),
+                           menu_button("更多操作", (("设为已掌握", lambda: self.mark_selected(True)),
+                                                ("恢复", lambda: self.mark_selected(False)),
+                                                ("导出 Markdown", self.export_wrong)))]
             else:
                 search_card, search_body = box("Card", 12, 8)
                 search_body.addWidget(search)
@@ -437,6 +444,8 @@ class Review(QWidget):
             if index == 2:
                 actions += [button("加入单词本", self.mark_words), button("导出标记", self.export_marks), button("删除选中", self.delete_marks)]
             body.addWidget(data, 1)
+            self.board_actions.append(actions)
+            summary.setWordWrap(False)
             body.addLayout(toolbar(summary, None, *actions))
             self.tabs.addTab(page, title)
             self.boards.append((data, search))
@@ -460,7 +469,11 @@ class Review(QWidget):
         if not self.window.require_bank(False):
             for board, _ in self.boards:
                 board.setRowCount(0)
-            self.summary[self.tabs.currentIndex()].setText("下载题库后即可打开复习记录。")
+            index = self.tabs.currentIndex()
+            self.summary[index].setText("下载题库后即可打开复习记录。")
+            for action in self.board_actions[index]:
+                action.hide()
+            self.source = []
             self.rows = []
             return
         exam = self.window.exam
@@ -555,6 +568,8 @@ class Review(QWidget):
         caption = f"显示 {len(found)} 条 · 共 {len(self.source)} 条"
         if index == 0 and not found:
             caption = "无绑定 · 清除筛选或在解析中绑定" if self.bound_only.isChecked() else "暂无错题 · 去试卷库练习"
+        for action in self.board_actions[index]:
+            action.setVisible(bool(found))
         self.summary[index].setText(caption)
 
     def selected(self):
@@ -1660,6 +1675,15 @@ class Window(QMainWindow):
         help_menu.addSeparator()
         help_menu.addAction("检查更新", self.show_updates)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "preferred_sidebar_width"):
+            self.resize_sidebar()
+
+    def resize_sidebar(self):
+        width = self.preferred_sidebar_width
+        self.sidebar.setFixedWidth(min(210, width) if self.width() < 1150 else width)
+
     def set_sidebar_collapsed(self, collapsed, save=True):
         self.sidebar_collapsed = bool(collapsed)
         if save:
@@ -1794,7 +1818,8 @@ class Window(QMainWindow):
         application.setProperty("cetUiDensity", density_val)
         application.setStyleSheet(stylesheet(dark_val, preset_val, font_cfg, density_val))
         if hasattr(self, "sidebar"):
-            self.sidebar.setFixedWidth(UI_DENSITIES[density_val]["sidebar_width"])
+            self.preferred_sidebar_width = UI_DENSITIES[density_val]["sidebar_width"]
+            self.resize_sidebar()
         for key, control in self.navigation.items():
             control.setIcon(navigation_icon(key, key == self.current, dark_val))
         if self.assistant is not None:

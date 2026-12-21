@@ -113,12 +113,14 @@
         if(deferred)scheduleSave();else saveState();
       }
       if(customPrompt&&!get(t))save({});
-      host.innerHTML=`<div class="ws-bar"><button id="ws-back">← 写译专项</button><strong>${e(t.title)} · ${label[type]}</strong>
+      const mobile = matchMedia("(max-width: 920px)").matches;
+      const resume = mobile && Boolean(read().draft);
+      host.innerHTML=`<div class="ws-bar ws-tools"><button id="ws-back">← 写译专项</button><strong>${e(t.title)} · ${label[type]}</strong>
         <span id="ws-time"></span><button id="ws-start">开始计时</button><button id="ws-reset">重置</button></div>
-        <div class="ws-split"><section class="card"><h2>${type==="writing"?"写作题目":"翻译原文"}</h2><p class="ws-pre">${e(t.prompt)}</p>
+        <div class="ws-split"><section class="card"><details id="ws-source" ${resume ? "" : "open"}><summary>${type==="writing"?"写作题目":"翻译原文"}</summary><p class="ws-pre">${e(t.prompt)}</p>
         ${t.images.map(src=>`<img src="${e(src)}" alt="原卷题图">`).join("")}
-        <details id="ws-bank"><summary>高分表达与句型</summary><div class="ws-bar"><input placeholder="搜索英文或中文"><select><option value="">全部分类</option>${opts([...new Set(guide.phrases.map(p=>p.group))])}</select></div><div id="ws-phrases"></div></details></section>
-        <section class="card"><div class="ws-bar"><h2>我的习作</h2><span id="ws-count"></span></div><progress></progress>
+        </details><details id="ws-bank"><summary>高分表达与句型</summary><div class="ws-bar"><input placeholder="搜索英文或中文"><select><option value="">全部分类</option>${opts([...new Set(guide.phrases.map(p=>p.group))])}</select></div><div id="ws-phrases"></div></details></section>
+        <section class="card"><div class="ws-bar"><h2>我的习作</h2><small id="ws-saved" class="muted"></small><span id="ws-count"></span></div><progress></progress>
         <textarea id="ws-editor" placeholder="写下第一句…" aria-label="我的习作"></textarea><div class="ws-bar"><button id="ws-finish">完成与复盘</button><button id="ws-version">保存稿件</button><button id="ws-ai">AI 精批</button></div></section></div>
         <section class="card" id="ws-review" hidden></section>`;
       host.scrollIntoView({block:"start"});
@@ -126,13 +128,24 @@
       host.querySelectorAll("img").forEach(img=>img.onclick=()=>{const d=document.createElement("dialog");d.append(img.cloneNode());host.append(d);d.onclick=()=>d.remove();d.showModal();});
       const draft=find("editor"), report=()=>check(draft.value,t,guide);
       draft.value=read().draft;
+      if (resume) {
+        draft.setSelectionRange(draft.value.length, draft.value.length);
+        draft.scrollTop = draft.scrollHeight;
+        draft.scrollIntoView({block:"nearest",behavior:"instant"});
+      }
+      draft.onfocus=()=>{
+        if (!matchMedia("(max-width: 920px)").matches) return;
+        find("source").open=false;
+        find("bank").open=false;
+        draft.scrollIntoView({block:"center",behavior:"instant"});
+      };
       function update(){
         const {n,target}=report(), bar=host.querySelector("progress");
         find("count").textContent=target?`${n} 词 · 目标 ${target.join("–")}${n>target[1]?" · 超出建议范围":""}`:`${n} 词 · 按原文完整表达`;
         bar.hidden=!target;
         if(target){bar.max=target[1];bar.value=n;}
       }
-      draft.oninput=()=>{save({draft:draft.value,ai_feedback:""},true);update();find("review").hidden=true;};
+      draft.oninput=()=>{find("saved").textContent="保存中…";save({draft:draft.value,ai_feedback:""},true);update();find("review").hidden=true;};
       update();
       let duration=read().durationSec||0;
       function clock(){const v=Math.max(0,1800-duration);find("start").disabled=!v;find("time").textContent=Math.floor(v/60)+":"+String(v%60).padStart(2,"0");}

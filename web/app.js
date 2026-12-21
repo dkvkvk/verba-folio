@@ -99,6 +99,7 @@
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
     openQuestion: openPaperQuestion,
+    openLibrary: () => { workbenchPage.openLibrary(); navigate("workbench"); },
     openHighlight: async (row) => {
       const paper = allPapers().find((paper) => paper.paper_key === row.paper_key);
       if (!paper) { showToast("此设备没有对应试卷。"); return; }
@@ -172,7 +173,7 @@
     fullExam,
     mountVideo, mountMistakeTags, reviewAllowed,
     state, allPapers, allPapersForExam, paperByKey, readingScale, experience, saveState, scheduleSave, flushSave,
-    renderPage: () => renderPage(),
+    renderPage: () => renderPage(), routeChanged: () => recordRoute(), back: destination => goBack("today", destination),
     escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons, bindQuestionAI, recordAnswer, startRedo,
     tools, skills, study, assistant, collectorSpeech, mergeSavedProgress,
   });
@@ -180,9 +181,9 @@
 
   let pendingStudioTask = null;
 
-  const { navigate, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
+  const { navigate, recordRoute, goBack, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
     window.VerbaAppRouter.create({
-      state, saveState: saveInMemoryOnFailure, allPapersForExam, applyZen,
+      state, saveState: saveInMemoryOnFailure, allPapersForExam, applyZen, workbench: workbenchPage,
       clearPageClock: () => workbenchPage.clearClock(),
       leaveVocab: () => vocabularyPage.leave(), leaveWorkbench: () => workbenchPage.leave(),
       renderers: {
@@ -247,6 +248,8 @@
   }
 
   function reportStorageFailure(error) {
+    const status = document.getElementById("ws-saved");
+    if (status) status.textContent = "未保存";
     const warning = document.getElementById("storage-warning");
     const message = error.name === "QuotaExceededError"
       ? "浏览器存储空间已满。未保存的学习记录仍在此页，请先导出备份，释放空间后重试。"
@@ -309,6 +312,8 @@
     lastSavedState = serialized;
     const warning = document.getElementById("storage-warning");
     if (warning) warning.hidden = true;
+    const status = document.getElementById("ws-saved");
+    if (status?.textContent) status.textContent = "已保存到本机";
     updateSyncBadge();
     refreshAmbient();
     if (state.cloud.revision !== previousRevision) syncController.schedule();
@@ -521,7 +526,7 @@
         <div class="row space-between today-header-top">
           <div>
             <h1 class="page-title">今日日课</h1>
-            <p class="page-sub">${monthDay} · 保持节奏，专注眼前的这一轮学习。</p>
+            <p class="page-sub">${monthDay}</p>
           </div>
           <button id="sprint-countdown" class="countdown-pill" aria-controls="today-schedule" aria-expanded="false">${countdown}</button>
         </div>
@@ -586,6 +591,8 @@
             <progress id="daily-goal-progress" max="${goal}" value="${Math.min(words, goal)}"></progress>
             <p id="today-focus" class="muted">${focusSummary(study)}</p>
           </div>
+          <details class="daily-checklist" ${matchMedia("(min-width: 921px)").matches ? "open" : ""}>
+            <summary>单项练习 ${done.filter(Boolean).length} / ${tasks.length}${practice ? " · 今天已完成练习" : ""}</summary>
           <ul class="sprint-list sprint-list-compact">
             ${tasks.map(([title, detail, action], i) => `<li class="row space-between" data-step="${i}" data-done="${done[i]}">
               <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
@@ -594,6 +601,7 @@
           </ul>
           ${topTags.length ? `<div class="row sprint-tags" aria-label="按标签复习到期词卡">${topTags.slice(0, 5).map(([tag, count]) =>
             `<button class="btn-quiet" type="button" data-due-tag="${escapeHtml(tag)}">${escapeHtml(tag)} · ${count}</button>`).join("")}</div>` : ""}
+          </details>
         </section>
       </div>
     `;
@@ -755,13 +763,13 @@
     paperChosen = true;
     state.exam = paper.exam;
     document.getElementById("exam-select").value = paper.exam;
-    workbenchPage.showObjectives();
     state.activePaperKey = paper.paper_key;
+    workbenchPage.showObjectives();
     navigate("workbench");
     if (!paper.online) return true;
     try {
       await paperLibrary.loadPaper(paper.paper_key);
-      return state.page === "workbench" && state.activePaperKey === paper.paper_key;
+      return state.page === "workbench" && !workbenchPage.isLibraryOpen() && state.activePaperKey === paper.paper_key;
     } catch {
       return false;
     }

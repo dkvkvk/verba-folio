@@ -254,7 +254,16 @@ class TodayPage(QWidget):
         exam_grid.addWidget(self.target, 0, 1)
         exam_grid.addWidget(label("日期", "Muted"), 1, 0)
         exam_grid.addWidget(self.exam_date, 1, 1)
-        sum_body.addLayout(exam_grid)
+        self.exam_toggle = button("设置考试与日期 ▸", style="Quiet")
+        self.exam_toggle.setCheckable(True)
+        exam_panel = QWidget()
+        exam_panel.setLayout(exam_grid)
+        exam_panel.hide()
+        self.exam_toggle.toggled.connect(exam_panel.setVisible)
+        self.exam_toggle.toggled.connect(lambda opened: self.exam_toggle.setText(
+            "收起考试设置 ▾" if opened else "设置考试与日期 ▸"))
+        sum_body.addWidget(self.exam_toggle)
+        sum_body.addWidget(exam_panel)
         sum_body.addWidget(divider())
         sum_body.addLayout(toolbar(
             label("今日目标", "Subhead"),

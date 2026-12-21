@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -126,6 +127,9 @@ private fun FolioTheme(palette: String, dark: Boolean, content: @Composable () -
 }
 
 @Composable
+internal fun keyboardVisible(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+@Composable
 fun FolioApp(model: FolioModel) {
     val page by model.page.collectAsStateWithLifecycle()
     val palette by model.theme.collectAsStateWithLifecycle()
@@ -196,7 +200,7 @@ fun FolioApp(model: FolioModel) {
                     snackbarHost = { if (preview == null) SnackbarHost(snackbar) },
                     contentWindowInsets = WindowInsets.safeDrawing,
                     bottomBar = {
-                        if (compact && !immersive) Column {
+                        if (compact && !immersive && !keyboardVisible()) Column {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                                 visibleDestinations.forEach { item ->
@@ -387,6 +391,8 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 label = { Text(countdownLabel) },
             )
         }
+        val resumeFirst = !expanded && model.repository.header(lastPaper) != null
+        if (resumeFirst) continueCard(Modifier)
         RoundLauncher(model, Modifier.tourTarget(tourAnchors, "round"))
         if (expanded) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -394,7 +400,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 progressCard(Modifier.weight(1f))
             }
         } else {
-            continueCard(Modifier)
+            if (!resumeFirst) continueCard(Modifier)
             progressCard(Modifier)
         }
         if (enabledPlugins.isNotEmpty()) {

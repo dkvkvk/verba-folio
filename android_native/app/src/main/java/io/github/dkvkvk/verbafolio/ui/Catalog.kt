@@ -140,7 +140,7 @@ internal fun Catalog(model: FolioModel) {
         }
         key(exam, filter, year) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (latest != null && filter == "全部" && year.isEmpty()) item {
                     FilledTonalButton(model::resumePaper, Modifier.fillMaxWidth()) { Text("继续 · " + latest.title) }
                 }
@@ -152,7 +152,7 @@ internal fun Catalog(model: FolioModel) {
                     items(rows, key = PaperHeader::key) { header ->
                         val state = progress[header.key]
                         OutlinedCard(onClick = { model.open(header) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(header.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     TextButton({ candidate = header }) { Text("全真模考") }

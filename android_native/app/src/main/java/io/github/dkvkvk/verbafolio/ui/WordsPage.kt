@@ -447,15 +447,15 @@ private fun WordPractice(
         result = ok
         model.review(word, ok, typed.length, diff, mode)
     }
-    val dragX = remember { Animatable(0f) }
+    val dragX = remember(word.term) { Animatable(0f) }
     val dragScope = rememberCoroutineScope()
-    val swipe = if (!flashcardMode) Modifier else
+    val swipe = if (!flashcardMode || busy) Modifier else
         Modifier
             .graphicsLayer {
                 translationX = dragX.value
                 rotationZ = (dragX.value / 42f).coerceIn(-7f, 7f)
             }
-            .pointerInput(revealed, result, busy) {
+            .pointerInput(word.term, revealed, result, busy) {
                 var total = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { total = 0f },
@@ -472,7 +472,8 @@ private fun WordPractice(
                     },
                 ) { _, delta ->
                     total += delta
-                    dragScope.launch { dragX.snapTo(total.coerceIn(-180f, 180f)) }
+                    val offset = total.coerceIn(-180.dp.toPx(), 180.dp.toPx())
+                    dragScope.launch { dragX.snapTo(offset) }
                 }
             }
 

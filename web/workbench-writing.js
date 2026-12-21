@@ -44,8 +44,11 @@
                 第 ${row.q_no} 题 · ${tools.taskTitle(row.type)}</option>`).join("")}
             </select>
           </div>
-          <p class="workshop-pre">${escapeHtml(task.prompt)}</p>
-          ${window.VerbaWebContent.imagesMarkup(task.images, escapeHtml, "作文题图")}
+          <button id="workshop-toggle-prompt" class="btn-quiet" type="button" aria-controls="workshop-prompt"></button>
+          <div id="workshop-prompt">
+            <p class="workshop-pre">${escapeHtml(task.prompt)}</p>
+            ${window.VerbaWebContent.imagesMarkup(task.images, escapeHtml, "作文题图")}
+          </div>
           <div class="row"><span id="workshop-countdown" class="mono"></span>
             <button id="workshop-clock" class="btn-secondary" type="button"></button></div>
         </div>
@@ -83,6 +86,21 @@
         </div>`;
       const find = (id) => root.querySelector("#" + id);
       const draft = find("workshop-draft");
+      const prompt = find("workshop-prompt");
+      const toggle = find("workshop-toggle-prompt");
+      function showPrompt(open) {
+        prompt.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.textContent = open ? "收起题目" : "查看题目";
+      }
+      const mobile = matchMedia("(max-width: 920px)");
+      showPrompt(!mobile.matches || !draft.value);
+      toggle.onclick = () => showPrompt(prompt.hidden);
+      draft.onfocus = () => {
+        if (!mobile.matches) return;
+        showPrompt(false);
+        draft.scrollIntoView({ block: "center", behavior: "instant" });
+      };
       const count = find("workshop-count");
       const progress = find("workshop-progress");
       const grade = find("workshop-grade");

@@ -278,11 +278,19 @@ async function checkWorkbenchSections(browser, base) {
         await page.locator(".workbench-passage-text").evaluate((pane) => { pane.scrollTop = 0; });
       } else {
         assert.equal(metrics.position, "static");
-        assert.equal(metrics.overflowY, "visible");
-        const jump = page.getByRole("button", { name: "查看原文" });
-        await jump.click();
-        const top = await page.locator("#passage-area").evaluate((node) => node.getBoundingClientRect().top);
-        assert.ok(top >= 0 && top < 60, String(top));
+        assert.equal(metrics.overflowY, "auto");
+        const pane = page.locator(".workbench-questions");
+        const offset = await pane.evaluate(node => node.scrollTop);
+        assert.ok(offset > 0);
+        await page.locator('button[data-pane="passage"]').click();
+        assert.equal(await pane.isVisible(), false);
+        await page.locator(".workbench-passage-card").evaluate(node => { node.scrollTop = 132; });
+        await page.locator('button[data-pane="answers"]').click();
+        const max = await pane.evaluate(node => node.scrollHeight - node.clientHeight);
+        assert.equal(await pane.evaluate(node => node.scrollTop), Math.min(offset, max));
+        await page.locator('button[data-pane="split"]').click();
+        assert.equal(await pane.evaluate(node => node.scrollTop), offset);
+        assert.ok(await page.locator(".workbench-passage-card").evaluate(node => node.scrollTop > 0));
         await page.locator("#paper-question-34").evaluate((question) => question.scrollIntoView({ block: "center" }));
       }
       const audit = await page.evaluate(inspectView, ".workbench-grid");
@@ -302,6 +310,97 @@ async function checkWorkbenchSections(browser, base) {
   console.log(`Workbench sections: ${checks} desktop and mobile layout checks passed`);
 }
 
+async function checkHandsetFlow(browser, base) {
+  const widths = [320, 360, 375, 390, 412, 430];
+  for (const [i, width] of widths.entries()) {
+    const context = await browser.newContext({
+      viewport: { width, height: width < 375 ? 700 : 812 }, reducedMotion: "reduce",
+      isMobile: true, hasTouch: true, serviceWorkers: "block", colorScheme: schemes[i % 2],
+    });
+    try {
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.addInitScript(preset => localStorage.setItem("verba_folio_web_state_v1",
+        JSON.stringify({ onboardingVersion: 99, exam: "cet6", preset })), presets[i % presets.length]);
+      const fits = async label => assert.ok(await page.evaluate(() =>
+        document.documentElement.scrollWidth <= innerWidth), `${width}px: ${label} overflow`);
+      const aboveNav = async locator => {
+        const rect = await locator.boundingBox(), nav = await page.locator("#mobile-bottom-nav").boundingBox();
+        assert.ok(rect.y + rect.height <= nav.y, `${width}px: ${locator} obscured by bottom nav`);
+      };
+      await page.goto(base);
+      await page.click('[data-mobile-page="vocab"]');
+      await page.click("#vocab-library-open");
+      const third = page.locator("#vocab-library-results li").nth(2);
+      await third.waitFor();
+      await fits("word list");
+      if (width >= 375) await aboveNav(third);
+      assert.equal(await page.locator(".vocab-batch").isVisible(), false);
+      assert.equal(await page.locator("#vocab-library-search:focus").count(), 0);
+      await page.click("#vocab-new");
+      await page.locator("#word-editor[open]").waitFor();
+      await fits("editor");
+      await page.goBack();
+      await page.locator("#word-editor").waitFor({ state: "hidden" });
+      await page.locator("#vocab-library-open").waitFor();
+      await page.click('[data-mobile-page="mistakes"]');
+      await page.click("#review-start");
+      const paper = page.locator('[data-lib-open="2025-12-1"]');
+      await paper.waitFor();
+      await fits("library");
+      if (width >= 375) await aboveNav(page.locator(".paper-lib-card").nth(2));
+      await page.locator(".library-year summary").first().click();
+      await page.fill("#wb-lib-search", "2025");
+      await page.locator("#wb-lib-search").blur();
+      await paper.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 140));
+      const y = await page.evaluate(() => scrollY);
+      assert.ok(y > 0);
+      await paper.click();
+      await page.click('[data-paper-section="reading2"]');
+      const question = page.locator("#paper-question-51");
+      await question.waitFor();
+      const rect = await question.boundingBox();
+      assert.ok(rect.y > 0 && rect.y + 80 < page.viewportSize().height, `${width}px: first question off screen`);
+      await fits("reading");
+      const grip = page.locator(".reader-grip");
+      const from = Number(await grip.getAttribute("aria-valuenow"));
+      await grip.press("ArrowUp");
+      assert.equal(Number(await grip.getAttribute("aria-valuenow")), from - 5);
+      await page.click('button[data-step="1"]');
+      await page.click('#paper-question-52 [data-letter="B"]');
+      const passage = page.locator(".workbench-passage-card");
+      await passage.evaluate(el => { el.scrollTop = 113; });
+      const positions = () => page.evaluate(() => [".workbench-passage-card", ".workbench-questions"]
+        .map(selector => document.querySelector(selector).scrollTop));
+      const before = await positions();
+      assert.ok(before.every(v => v > 0), JSON.stringify(before));
+      await page.goBack();
+      await question.waitFor({ state: "detached" });
+      await page.goBack();
+      await paper.waitFor();
+      assert.equal(await page.inputValue("#wb-lib-search"), "2025");
+      assert.equal(await page.evaluate(() => scrollY), y, `${width}px: browser back to library`);
+      await page.goForward();
+      await page.locator("[data-paper-section]").first().waitFor();
+      await page.goForward();
+      await question.waitFor();
+      assert.deepEqual(await positions(), before);
+      assert.match(await page.locator(".reader-actions span").innerText(), /52/);
+      assert.ok(await page.locator('#paper-question-52 [data-letter="B"]').evaluate(el =>
+        ["wrong", "correct", "selected"].some(cls => el.classList.contains(cls))));
+      await page.click("#workbench-view-library");
+      await paper.waitFor();
+      assert.equal(await page.evaluate(() => scrollY), y, `${width}px: toolbar back to library`);
+      await page.click("#library-back");
+      await page.locator("#review-start, .review-filter").first().waitFor();
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+  console.log("Mobile reading, history, library and word actions passed at", widths.join(", "));
+}
+
 async function main() {
   const site = serve();
   let browser;
@@ -315,6 +414,7 @@ async function main() {
     if (screenshots) await mkdir(screenshots, { recursive: true });
     if (process.argv.includes("--workbench-sections")) {
       await checkWorkbenchSections(browser, base);
+      await checkHandsetFlow(browser, base);
       return;
     }
     for (const preset of presets) for (const scheme of schemes) for (const [width, height] of sizes) {

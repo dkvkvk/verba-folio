@@ -132,6 +132,15 @@ class Figure(QPushButton):
         self.setEnabled(True)
 
 
+def prompt_excerpt(prompt, limit=70):
+    text = " ".join(prompt.split())
+    if len(text) <= limit:
+        return text
+    boundary = re.search(r"[A-Za-z]+$", text[:limit]) if text[limit].isascii() and text[limit].isalpha() else None
+    end = boundary.start() if boundary and boundary.start() else limit
+    return text[:end].rstrip() + "…"
+
+
 class Studio(QWidget):
     def cancel_downloads(self):
         for image in self.findChildren(Figure):
@@ -196,7 +205,9 @@ class Studio(QWidget):
                     (self.year, t.get("year")), (self.status, status))):
                 continue
             self.filtered.append(t)
-            self.list.addItem(f"  {t['title']}   ·   {kind}   ·   {status}     " + " ".join(t["prompt"].split())[:70])
+            item = QListWidgetItem(f"{t['title']}   ·   {kind}   ·   {status}\n{prompt_excerpt(t['prompt'])}")
+            item.setToolTip(t["prompt"])
+            self.list.addItem(item)
         self.draw.setEnabled(bool(self.filtered))
         self.empty.setVisible(not self.filtered)
 
@@ -272,6 +283,7 @@ class Studio(QWidget):
 
         # Left pane: Writing prompt, requirements & reference figures
         left_card, left_outer = box("Card", 16, 10)
+        self.prompt_pane = left_card
         left_card.setMinimumWidth(220)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -417,18 +429,30 @@ class Studio(QWidget):
         self.stack.addWidget(page)
         self.stack.setCurrentWidget(page)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.stack.currentWidget() is not self.listing and hasattr(self, "assistant_pane"):
+            self.fit_editor()
+
+    def fit_editor(self):
+        # On a narrow desk the assistant temporarily takes the place of the prompt.
+        compact = self.width() < 940 and not self.assistant_pane.isHidden()
+        self.prompt_pane.setVisible(not compact)
+        self.assistant_toggle.setText("返回题目" if compact else
+                                      "写作助手" if self.assistant_pane.isHidden() else "收起助手")
+
     def _remember_studio_splitter(self, *_):
         if not hasattr(self, "editor_split") or not self.assistant_pane.isVisible():
             return
         sizes = self.editor_split.sizes()
-        if len(sizes) == 3 and sum(sizes) > 100 and isinstance(getattr(self.app, "prefs", None), dict):
+        if len(sizes) == 3 and min(sizes) > 0 and sum(sizes) > 100 and isinstance(getattr(self.app, "prefs", None), dict):
             self.app.prefs["studio_splitter_sizes"] = sizes
             self.app.save_prefs()
 
     def toggle_assistant_pane(self):
         show = not self.assistant_pane.isVisible()
         self.assistant_pane.setVisible(show)
-        self.assistant_toggle.setText("收起助手" if show else "写作助手")
+        self.fit_editor()
         if isinstance(getattr(self.app, "prefs", None), dict):
             self.app.prefs["studio_assistant_open"] = show
             self.app.save_prefs()

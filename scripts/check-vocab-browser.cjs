@@ -493,14 +493,18 @@ async function run(browser, base, viewport, useMobile = false) {
     const result = page.locator("#vocab-library-results li").filter({ hasText: "echo" });
     await result.waitFor();
     assert.match(await result.innerText(), /错 \d+ 次 · 下次复习/);
-    await checkLayout(page, ["#vocab-library-search", "#vocab-edit-term", "#vocab-edit-meaning", "#vocab-library-import"]);
+    await page.locator(".library-transfer summary").click();
+    await checkLayout(page, ["#vocab-library-search", "#vocab-library-import"]);
+    await result.locator("summary").click();
     await result.getByRole("button", { name: "编辑" }).click();
+    await checkLayout(page, ["#vocab-edit-term", "#vocab-edit-meaning"]);
     await page.locator("#vocab-edit-term").fill("echo revised");
     await page.locator("#vocab-edit-meaning").fill("新释义");
     await mode("保存修改").click();
     await search.fill("新释义");
     await result.waitFor();
     assert.match(await result.innerText(), /echo revised/);
+    await page.locator("#vocab-new").click();
     await page.locator("#vocab-edit-term").fill("personal custom");
     await mode("新增词条").click();
     await search.fill("personal custom");
@@ -517,6 +521,7 @@ async function run(browser, base, viewport, useMobile = false) {
     for await (const chunk of stream) chunks.push(chunk);
     assert.match(Buffer.concat(chunks).toString("utf8"), /batch\t导入,释义/);
     await search.fill("echo revised");
+    await result.locator("summary").click();
     await result.getByRole("button", { name: "删除" }).click();
     await page.locator("dialog.quick-dialog").getByRole("button", { name: "确认", exact: true }).click();
     const emptyLibrary = page.locator("#vocab-library-results");
@@ -920,6 +925,7 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     await button("标记为已掌握").click();
     assert.match(await page.locator("#page-root").innerText(), /攻克率 100%/);
     await button("返回错题拾遗").click();
+    if (!await page.locator("#mistake-kind").isVisible()) await page.locator(".review-filter summary").click();
     await page.locator("#mistake-kind").selectOption("wrong");
     await page.locator("#mistake-paper").selectOption("custom-listening-hall");
     await page.locator("#mistake-query").fill("hall");
@@ -1687,8 +1693,10 @@ async function checkVersion33(browser, base, viewport, useMobile) {
 
     await nav("拾词温故");
     await find("#vocab-library-open").click();
+    await find('li:has([data-vocab-card="echo"]) summary').click();
     await find('[data-action="edit"][data-vocab-card="echo"]').click();
     await find('[data-tag-preset="高频"]').click();
+    await checkLayout(page, [".vocab-tag-edit"]);
     await find("#vocab-edit-tags").fill("高频, speaking practice");
     await find("#vocab-edit-save").click();
     await find("#vocab-library-tag").selectOption("高频");
@@ -1700,7 +1708,7 @@ async function checkVersion33(browser, base, viewport, useMobile) {
     assert.deepEqual(tagged.tags, ["speaking practice", "写作亮点", "高频"]);
     const [download] = await Promise.all([page.waitForEvent("download"), find("#vocab-batch-export").click()]);
     assert.match(await readFile(await download.path(), "utf8"), /speaking_practice 写作亮点 高频/);
-    await checkLayout(page, [".vocab-batch", ".vocab-tag-edit", "#vocab-library-results"]);
+    await checkLayout(page, [".vocab-batch", "#vocab-library-results"]);
     await find("#vocab-tag-quick").click();
     assert.equal(await find(".quick-vocab .vocab-word").innerText(), "echo");
     await find("#vocab-library-open").click();
@@ -1804,6 +1812,7 @@ async function checkVersion34(browser, base, viewport, useMobile) {
     await page.evaluate(async () => VerbaDicts.importFile(new File([JSON.stringify([{ term: "form", meaning: "形态" }])], "shape-book.json")));
     await nav("拾词温故");
     await find("#vocab-library-open").click();
+    await find('li:has([data-vocab-card="from"]) summary').click();
     await find('[data-action="edit"][data-vocab-card="from"]').click();
     const similar = find("#vocab-editor-similar");
     await similar.getByRole("button", { name: "form · 形态" }).click();
@@ -2213,6 +2222,7 @@ async function checkSections(browser, base) {
     await page.locator('[data-mark-color="yellow"]').click();
     await tab("reading2").click();
     await navigate(page, "错题拾遗", false);
+    if (!await page.locator("#mistake-paper").isVisible()) await page.locator(".review-filter summary").click();
     await page.locator("#mistake-paper").selectOption("2025-12-1");
     await page.getByRole("button", { name: "查看原题" }).first().click();
     await question(26).waitFor();
@@ -2437,6 +2447,9 @@ async function checkDraftResume(browser, base) {
     await backToToday();
     await page.locator("#resume-draft-btn").click();
     assert.equal(await editor.inputValue(), "Keep my original draft.");
+    assert.equal(await page.locator("#ws-source").evaluate(el => el.open), false);
+    assert.ok(await editor.evaluate(el => el.getBoundingClientRect().top < innerHeight));
+    await page.locator("#ws-source summary").click();
     assert.equal(await page.locator(".ws-pre").innerText(), prompt);
     await editor.fill("Continue my original draft.");
     await backToToday();

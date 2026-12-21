@@ -263,9 +263,22 @@ class RoundTests(unittest.TestCase):
             print("Window scale", window.devicePixelRatioF())
             for name in ("today", "studio", "settings", "review", "today"):
                 window.go(name)
-                if name == "studio":
+                if name == "review":
+                    hint = window.review.summary[0]
+                    self.app.processEvents()
+                    self.assertGreaterEqual(hint.width(), hint.fontMetrics().horizontalAdvance(hint.text()))
+                    if not window.review.rows:
+                        self.assertFalse(any(action.isVisible() for action in window.review.board_actions[0]))
+                elif name == "studio":
+                    from writing_studio import prompt_excerpt
+                    self.assertEqual(prompt_excerpt("A good introduction", 10), "A good…")
+                    self.assertEqual(prompt_excerpt("这是翻译原文", 4), "这是翻译…")
                     window.studio.start(window.studio.filtered[0])
                     window.studio.editor.setPlainText("Stay focused.")
+                    window.studio.toggle_assistant_pane()
+                    self.check_controls(window)
+                    window.studio.toggle_assistant_pane()
+                    self.assertTrue(window.studio.prompt_pane.isVisible())
                     window.studio.toggle()
                 elif name == "settings":
                     window.preferences.tabs.setCurrentIndex(2)

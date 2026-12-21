@@ -210,6 +210,13 @@ class PhoneTest {
         compose.onNodeWithText("写译专项").performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithTag("studio-task-0").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("studio-task-0").performClick()
+        if (!wide) {
+            compose.onNodeWithTag("studio-prompt-toggle").performClick()
+            compose.onNodeWithText("查看题目").assertExists()
+            compose.onNodeWithTag("studio-draft").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("查看题目").performScrollTo().performClick()
+            compose.onNodeWithText("收起题目").assertExists()
+        }
         compose.onNodeWithTag("studio-draft").performTextReplacement("A student who finishes a laboratory class at nine often has a simple problem. Where can she find a quiet desk and a warm meal?\n\nI propose that our university open an evening study room beside the library.")
         compose.onNodeWithText("高分表达").performScrollTo().assertIsDisplayed()
         capture(if (wide) "tablet-writing" else "phone-writing")
@@ -673,7 +680,10 @@ class PhoneTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("重做").assertIsDisplayed()
+        compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
+        compose.onNodeWithText("讲解与错因").performScrollTo().performClick()
         compose.onNodeWithText("B 站视频讲解").assertExists()
+        compose.onNodeWithText("收起讲解与错因").performClick()
         capture("review")
         compose.onNodeWithText("重做").performClick()
         compose.waitUntil(12000) { model.paper.value != null }

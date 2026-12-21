@@ -25,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.animation.core.snap
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.core.view.doOnLayout
@@ -118,14 +120,18 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
         if (redoUid.isEmpty()) {
             val tabs = rememberLazyListState()
             LaunchedEffect(section.id) { tabs.scrollToItem(paper.parts.indexOf(section)) }
-            LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = tabs,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(paper.parts, key = Part::id) { part ->
-                    val n = part.items.count(::done)
-                    FilterChip(part.id == section.id, { go(part) }, {
-                        Text(part.title + if (n == part.items.size) " ✓" else "  $n/${part.items.size}")
-                    })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tabs.canScrollBackward) Text("‹", color = MaterialTheme.colorScheme.primary)
+                LazyRow(Modifier.weight(1f), state = tabs,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(paper.parts, key = Part::id) { part ->
+                        val n = part.items.count(::done)
+                        FilterChip(part.id == section.id, { go(part) }, {
+                            Text(part.title + if (n == part.items.size) " ✓" else "  $n/${part.items.size}")
+                        })
+                    }
                 }
+                if (tabs.canScrollForward) Text("›", color = MaterialTheme.colorScheme.primary)
             }
         }
         if (section.type == "listening") ListeningPanel(model, paper)
@@ -251,8 +257,8 @@ private fun ReadingSplit(
         var dragFraction by remember { mutableFloatStateOf(half) }
 
         val animatedFraction by animateFloatAsState(
-            targetValue = targetFraction.coerceIn(collapsed, expandedFrac),
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (dragging) dragFraction else targetFraction.coerceIn(collapsed, expandedFrac),
+            animationSpec = if (dragging) snap() else spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
             label = "reading-sheet-fraction",
         )
         val currentFraction = if (dragging) dragFraction else animatedFraction
@@ -317,8 +323,7 @@ private fun ReadingSplit(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                if (sheetState == 0) "第 $activeNumber 题（$currentPos/$totalCount）· 点此展开作答"
-                                else "答题面板 · $currentPos / $totalCount",
+                                if (sheetState == 0) "第 $activeNumber 题" else "答题 · $currentPos / $totalCount",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -332,6 +337,14 @@ private fun ReadingSplit(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         card()
+                        if (dragging || kotlin.math.abs(currentFraction - targetFraction.coerceIn(collapsed, expandedFrac)) > .005f) {
+                            // Keep taps from reaching an option while the sheet is sliding under the finger.
+                            Box(Modifier.matchParentSize().pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            })
+                        }
                     }
                 }
             }
@@ -345,15 +358,17 @@ private fun SheetStatePill(label: String, selected: Boolean, tag: String, onClic
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 44.dp).testTag(tag),
     ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -536,9 +551,12 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
 @Composable
 private fun ChoiceGrid(options: List<Option>, type: String, content: @Composable (Option) -> Unit) {
     BoxWithConstraints {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val wordWidth = if (options.any { it.label.length > 15 }) 148.dp else 114.dp
         val columns = when {
-            type == "match" -> (maxWidth / 48.dp).toInt().coerceIn(2, 16)
-            type == "blank" || options.size >= 6 && options.all { it.label.length <= 22 } -> (maxWidth / 114.dp).toInt().coerceIn(2, 5)
+            type == "match" -> (maxWidth / (53.dp * scale)).toInt().coerceIn(2, 16)
+            type == "blank" || options.size >= 6 && options.all { it.label.length <= 22 } ->
+                (maxWidth / (wordWidth * scale)).toInt().coerceIn(1, 5)
             else -> 1
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -842,7 +860,8 @@ private fun Subjective(paper: String, part: Part, records: Map<String, JsonObjec
         if (index >= 0) state.scrollToItem(index)
         model.targetQuestion.value = ""
     }
-    LazyColumn(Modifier.widthIn(max = 780.dp).fillMaxWidth().imePadding(), state = state,
+    val typing = keyboardVisible()
+    LazyColumn(Modifier.widthIn(max = 780.dp).fillMaxWidth().navigationBarsPadding().imePadding(), state = state,
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(part.items, key = { it.uid }) { question ->
             val record = records[question.uid]
@@ -851,14 +870,21 @@ private fun Subjective(paper: String, part: Part, records: Map<String, JsonObjec
                 mutableStateOf(record?.items("rubric_checks").orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.toIntArray())
             }
             var reference by rememberSaveable(paper, question.uid) { mutableStateOf(false) }
+            var promptOpen by rememberSaveable(paper, question.uid) { mutableStateOf(draft.isBlank()) }
+            LaunchedEffect(typing) { if (typing) promptOpen = false }
             StudyCard {
-                Text("第 ${question.number} 题", style = MaterialTheme.typography.titleLarge)
-                Text(question.stem)
-                question.images.forEach { PaperImage(model, it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("第 ${question.number} 题", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton({ promptOpen = !promptOpen }) { Text(if (promptOpen) "收起题目" else "查看题目") }
+                }
+                if (promptOpen) {
+                    Text(question.stem)
+                    question.images.forEach { PaperImage(model, it) }
+                }
                 OutlinedTextField(draft, {
                     draft = it
                     model.saveDraft(question, draft, checks.toSet())
-                }, label = { Text("我的作答") }, modifier = Modifier.fillMaxWidth().testTag("draft"), minLines = 5, maxLines = 12)
+                }, label = { Text("我的作答") }, modifier = Modifier.fillMaxWidth().testTag("draft"), minLines = if (typing) 3 else 5, maxLines = if (typing) 6 else 12)
                 Text("${Regex("\\S+").findAll(draft).count()} 词 · ${draft.length} 字符")
                 listOf("回应题目要求", "表达准确、连贯", "检查拼写和标点").forEachIndexed { index, title ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

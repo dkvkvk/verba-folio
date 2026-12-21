@@ -22,17 +22,152 @@
     return short ? "chips" : "single";
   }
 
+  // Keep both documents mounted while switching sides. This preserves selection,
+  // scroll offsets and the browser's focus order without cloning question controls.
+  function bindReader(grid, saved) {
+    const source = grid.querySelector(".workbench-passage-card");
+    const questions = grid.querySelector(".workbench-questions");
+    const cards = [...questions.querySelectorAll(".question-box")];
+    const controls = document.createElement("div");
+    controls.className = "reader-switch";
+    controls.innerHTML = `<button class="reader-grip" aria-label="拖动调整原文高度" role="separator"
+      aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="75"></button>
+      <div class="reader-actions" role="group" aria-label="阅读布局">
+        <button data-pane="passage">原文</button><button data-pane="split">分栏</button>
+        <button data-pane="answers">答题</button>
+        <button data-step="-1" aria-label="上一题">‹</button><span aria-live="polite"></span>
+        <button data-step="1" aria-label="下一题">›</button>
+      </div>`;
+    grid.insertBefore(controls, questions);
+    const grip = controls.querySelector(".reader-grip");
+    const modes = controls.querySelectorAll("[data-pane]");
+    const [prev, next] = controls.querySelectorAll("[data-step]");
+    const mobile = matchMedia("(max-width: 959px)");
+    // Growing a pane near its end clamps scrollTop. Retain the original offset until the user scrolls.
+    function rememberPane(node, key) {
+      if (node.clientHeight && node.scrollTop !== Math.min(saved[key] || 0, node.scrollHeight - node.clientHeight)) {
+        saved[key] = node.scrollTop;
+      }
+    }
+    function save() {
+      rememberPane(source, "source");
+      rememberPane(questions, "questions");
+    }
+    function change(mode, height = saved.height ?? 45) {
+      if (grid.dataset.pane) save();
+      saved.mode = grid.dataset.pane = mode;
+      saved.height = Math.round(Math.max(25, Math.min(75, height)));
+      grid.style.setProperty("--reader-height", saved.height + "%");
+      grip.setAttribute("aria-valuenow", saved.height);
+      if (source.clientHeight) source.scrollTop = saved.source || 0;
+      if (questions.clientHeight) questions.scrollTop = saved.questions || 0;
+      for (const btn of modes) btn.setAttribute("aria-pressed", String(btn.dataset.pane === mode));
+    }
+    function indicator(index) {
+      if (index < 0) return;
+      saved.index = index;
+      controls.querySelector("span").textContent = cards[index].id.replace("paper-question-", "") + " 题";
+      prev.disabled = !index;
+      next.disabled = index === cards.length - 1;
+    }
+    function jump(index) {
+      if (!cards[index]) return;
+      if (grid.dataset.pane === "passage") change("split");
+      indicator(index);
+      questions.scrollTop += cards[index].getBoundingClientRect().top - questions.getBoundingClientRect().top;
+      saved.questions = questions.scrollTop;
+      cards[index].focus({ preventScroll: true });
+    }
+    change(saved.mode || "split");
+    indicator(Math.min(saved.index || 0, cards.length - 1));
+    for (const button of modes) button.onclick = () => change(button.dataset.pane);
+    for (const button of [prev, next]) button.onclick = () => jump(saved.index + Number(button.dataset.step));
+    questions.onscroll = () => {
+      if (!mobile.matches || !questions.clientHeight) return;
+      if (questions.scrollTop === Math.min(saved.questions || 0, questions.scrollHeight - questions.clientHeight)) return;
+      saved.questions = questions.scrollTop;
+      const top = questions.getBoundingClientRect().top + 28;
+      const atEnd = questions.scrollTop > 0 && questions.scrollTop + questions.clientHeight >= questions.scrollHeight - 1;
+      const index = atEnd ? cards.length - 1 : cards.findIndex(card => card.getBoundingClientRect().bottom > top);
+      if (index !== saved.index) indicator(index);
+    };
+    grip.onpointerdown = e => {
+      if (e.isPrimary && e.button === 0) grip.setPointerCapture(e.pointerId);
+    };
+    grip.onpointermove = e => {
+      if (!grip.hasPointerCapture(e.pointerId)) return;
+      const bounds = grid.getBoundingClientRect();
+      change("split", (e.clientY - bounds.top) * 100 / bounds.height);
+    };
+    grip.onkeydown = e => {
+      if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      change("split", saved.height + (e.key === "ArrowUp" ? -5 : 5));
+    };
+    return {
+      save,
+      showQuestion(card) {
+        const index = cards.indexOf(card);
+        if (!mobile.matches || index < 0) return false;
+        jump(index);
+        grid.scrollIntoView({ block: "nearest", behavior: "instant" });
+        return true;
+      },
+      showText() { if (mobile.matches && saved.mode === "answers") change("passage"); },
+    };
+  }
+
   function create({ state, fullExam, mountVideo, mountMistakeTags, reviewAllowed = () => true, allPapers, allPapersForExam, paperByKey, readingScale, experience,
                     saveState, renderPage, escapeHtml, showToast, openPaperCommand, openAssistant, questionAiButtons,
                     bindQuestionAI, recordAnswer, startRedo, tools, skills, study, assistant,
-                    collectorSpeech, mergeSavedProgress }, writing) {
+                    collectorSpeech, mergeSavedProgress, routeChanged, back }, writing) {
     let mock = null;
     let mockTimer = null;
     let workshopOpen = false;
     let libraryOpen = false;
     let filtersOpen = false;
     let libQuery = "";
-    let libExam = "all";
+    let libExam = "";
+    let libraryY = 0;
+    const foldedYears = new Set();
+    const deskPositions = new Map();
+    let saveDesk = null;
+    let reader = null;
+    let detachHeader;
+    let sectionId = "";
+    function libraryFilters() {
+      return { query: libQuery, year: libYear, exam: libExam || state.exam, status: libStatus,
+        source: libSource, open: filtersOpen, folded: [...foldedYears] };
+    }
+    function route() {
+      if (libraryOpen) return { library: true };
+      return { key: state.activePaperKey, exam: state.exam, section: sectionId,
+        overview: expandedPaper === state.activePaperKey, workshop: workshopOpen };
+    }
+    function restoreRoute(saved, filters) {
+      if (saved.library && filters) {
+        libQuery = filters.query;
+        libYear = filters.year;
+        libExam = filters.exam;
+        libStatus = filters.status;
+        libSource = filters.source;
+        filtersOpen = filters.open;
+        foldedYears.clear();
+        for (const year of filters.folded) foldedYears.add(year);
+      }
+      if (saved.library || !allPapers().some(p => p.paper_key === saved.key)) {
+        libraryOpen = true;
+        return;
+      }
+      libraryOpen = false;
+      state.exam = saved.exam;
+      document.getElementById("exam-select").value = saved.exam;
+      state.activePaperKey = saved.key;
+      sectionId = saved.section;
+      setPosition({ paper_key: saved.key }, sectionId);
+      expandedPaper = saved.overview ? saved.key : "";
+      workshopOpen = saved.workshop;
+    }
     let libYear = "";
     let libStatus = "all";
     let libSource = "all";
@@ -40,7 +175,6 @@
     let disposeCollector = null;
     let printOverview = false;
     let expandedPaper = "";
-    let lastView = "";
     const noteDrafts = new Map();
     const focusedQuestions = new Map();
     const sectionStorage = "verba-folio-paper-sections";
@@ -58,14 +192,22 @@
     }
 
     function revealSection(paper, id, focus = true) {
+      const changed = id !== (expandedPaper === paper.paper_key ? "all" : sectionId);
       expandedPaper = id === "all" ? paper.paper_key : "";
-      if (id !== "all") setPosition(paper, id);
+      if (id !== "all") {
+        sectionId = id;
+        setPosition(paper, id);
+      }
+      if (changed) routeChanged();
       renderPage();
       const root = document.getElementById("page-root");
       if (focus) {
         const button = [...root.querySelectorAll("[data-paper-section]")].find((node) => node.dataset.paperSection === id);
         button?.focus({ preventScroll: true });
-        scrollTo(root.querySelector(".paper-section-tabs"));
+        if (matchMedia("(max-width: 920px)").matches) {
+          window.scrollTo({ top: 0, behavior: "instant" });
+          button?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "instant" });
+        } else scrollTo(root.querySelector(".paper-section-tabs"));
       }
     }
 
@@ -78,6 +220,7 @@
       if (part && paper.sections?.some((row) => row.id === part)) revealSection(paper, part, false);
       const question = [...document.querySelectorAll(".question-box")].find((card) => card.dataset.uid === uid);
       const source = question || document.getElementById(task ? "workshop" : uid?.endsWith("::dictation") ? "workbench-listening" : "passage-area");
+      if (question && reader?.showQuestion(question)) return;
       source?.focus({ preventScroll: true });
       scrollTo(source, "center");
     }
@@ -88,6 +231,7 @@
       const part = row.target === "transcript" ? parts.find((item) => item.type === "listening") :
         parts.find((item) => item.passages.some(([start, end]) => row.start >= start && row.end <= end));
       if (part) revealSection(paper, part.id, false);
+      reader?.showText();
       return window.VerbaHighlights.locate(document.getElementById("page-root"), row);
     }
 
@@ -207,8 +351,9 @@
       const enriched = papers.map((p) => ({ paper: p, meta: paperProgress(p, attemptsByPaper, completedByPaper) }));
       const years = [...new Set(enriched.map((item) => item.meta.year).filter(Boolean))].sort((a, b) => b.localeCompare(a));
       const q = libQuery.trim().toLowerCase();
+      const exam = libExam || state.exam || "all";
       const filtered = enriched.filter(({ paper: p, meta }) => {
-        if (libExam !== "all" && p.exam !== libExam) return false;
+        if (exam !== "all" && p.exam !== exam) return false;
         if (libYear && meta.year !== libYear) return false;
         if (libStatus !== "all" && meta.status !== libStatus) return false;
         if (libSource === "offline" && (p.online || p.custom)) return false;
@@ -217,6 +362,12 @@
         if (q && !`${p.title || ""} ${p.paper_key || ""} ${meta.year} ${meta.examLabel}`.toLowerCase().includes(q)) return false;
         return true;
       });
+      const groups = new Map();
+      for (const item of filtered) {
+        const year = item.meta.year || "其他";
+        if (!groups.has(year)) groups.set(year, []);
+        groups.get(year).push(item);
+      }
       const completedCount = enriched.filter((item) => item.meta.status === "done").length;
       const examPills = [["all", "全部考试"], ["cet4", "四级"], ["cet6", "六级"], ["kaoyan", "考研"]];
       const statusPills = [["all", "全部状态"], ["todo", "未开始"], ["doing", "进行中"], ["done", "已完成"]];
@@ -227,7 +378,7 @@
             <div class="row space-between workbench-library-top">
               <input id="wb-lib-search" type="search" class="input-control wb-lib-search"
                 aria-label="搜索真题试卷" placeholder="搜索年份、套次或试卷标题…" value="${escapeHtml(libQuery)}" />
-              <button type="button" class="btn-quiet" id="wb-filters-toggle" aria-expanded="${filtersOpen}" aria-controls="wb-filters">筛选${[libYear, libExam !== "all", libSource !== "all"].filter(Boolean).length || ""} ${filtersOpen ? "▴" : "▾"}</button>
+              <button type="button" class="btn-quiet" id="wb-filters-toggle" aria-expanded="${filtersOpen}" aria-controls="wb-filters">${examPills.find(([id]) => id === exam)?.[1] || "筛选"}${libYear || libSource !== "all" ? " · 筛选" : ""} ${filtersOpen ? "▴" : "▾"}</button>
             </div>
             <div class="row wb-lib-pills" role="group" aria-label="按进度筛选">
               ${statusPills.map(([id, label]) =>
@@ -241,7 +392,7 @@
               </select>
               <div class="row wb-lib-pills" role="group" aria-label="按考试筛选">
                 ${examPills.map(([id, label]) =>
-                  `<button type="button" class="plugin-pill${libExam === id ? " active" : ""}" data-lib-exam="${id}" aria-pressed="${libExam === id}">${label}</button>`).join("")}
+                  `<button type="button" class="plugin-pill${exam === id ? " active" : ""}" data-lib-exam="${id}" aria-pressed="${exam === id}">${label}</button>`).join("")}
               </div>
               <div class="row wb-lib-pills" role="group" aria-label="按来源筛选">
                 ${sourcePills.map(([id, label]) =>
@@ -249,11 +400,15 @@
               </div>
             </div>
           </div>
-          ${filtered.length ? `<div class="paper-library-grid">
-            ${filtered.map(({ paper: p, meta }) => {
+          ${filtered.length ? [...groups].map(([year, group]) =>
+            `<details class="library-year" data-year="${escapeHtml(year)}" ${!q && !libYear && foldedYears.has(year) ? "" : "open"}>
+              <summary>${escapeHtml(year)}${year === "其他" ? "" : " 年"} · ${group.length} 套</summary>
+              <div class="paper-library-grid">
+            ${group.map(({ paper: p, meta }) => {
               const isCurrent = p.paper_key === activeKey;
               const stateBadge = p.reading_only ? "个人短文" : p.custom ? "自建试卷" : p.online ? "在线按需" : "已离线";
               const statusText = p.reading_only ? `${p.words || 0} 词 · 约 ${p.minutes || 1} 分钟`
+                : meta.total && !meta.done ? `共 ${meta.total} 题`
                 : meta.total > 0 ? `进度 ${meta.done} / ${meta.total} 题 (${meta.pct}%)` : "自由研习";
               return `<article class="card paper-lib-card${isCurrent ? " is-current" : ""}">
                 <div class="row space-between paper-lib-head">
@@ -269,14 +424,15 @@
                   ${meta.badges.map((b) => `<span class="plugin-tag">${escapeHtml(b)}</span>`).join("")}
                   <span class="muted paper-lib-stat">${escapeHtml(statusText)}</span>
                 </div>
-                ${meta.total > 0 ? `<div class="paper-lib-bar" aria-hidden="true"><span style="width:${meta.pct}%"></span></div>` : ""}
+                ${meta.done > 0 && meta.total > 0 ? `<div class="paper-lib-bar" aria-hidden="true"><span style="width:${meta.pct}%"></span></div>` : ""}
                 <div class="row paper-lib-actions">
                   <button type="button" class="${isCurrent || meta.status === "doing" ? "btn-primary" : "btn-secondary"}" data-lib-open="${escapeHtml(p.paper_key)}">${meta.done > 0 ? "继续练习" : "开始练习"}</button>
                   ${p.reading_only ? "" : `<button type="button" class="btn-quiet" data-lib-exam-start="${escapeHtml(p.paper_key)}">全真模考</button>`}
                 </div>
               </article>`;
             }).join("")}
-          </div>` : `<div class="card"><p class="muted">没有符合当前筛选条件的试卷。可清空搜索词或切换筛选条件。</p></div>`}
+              </div>
+            </details>`).join("") : `<div class="card"><p class="muted">没有符合当前筛选条件的试卷。可清空搜索词或切换筛选条件。</p></div>`}
         </section>`;
     }
 
@@ -286,11 +442,21 @@
       collectorSpeech.stop();
       listeningPanel?.pause();
       root.innerHTML = `<header class="page-header library-header">
-        <h1 class="page-title">真题文库</h1>
+        <div class="row"><button type="button" id="library-back" class="btn-quiet" aria-label="返回">←</button><h1 class="page-title">真题文库</h1></div>
         <button id="workbench-view-practice" type="button" class="btn-secondary">当前作答 →</button>
       </header>${libraryMarkup(papers, state.activePaperKey)}`;
+      for (const group of root.querySelectorAll(".library-year")) {
+        group.ontoggle = () => {
+          if (!group.isConnected || libQuery.trim() || libYear) return;
+          if (group.open) foldedYears.delete(group.dataset.year);
+          else foldedYears.add(group.dataset.year);
+        };
+      }
+      root.querySelector("#library-back").onclick = () => back();
       root.querySelector("#workbench-view-practice").onclick = () => {
+        libraryY = window.scrollY;
         libraryOpen = false;
+        routeChanged();
         renderPage();
         window.scrollTo(0, 0);
       };
@@ -314,6 +480,8 @@
       for (const btn of root.querySelectorAll("[data-lib-status]")) btn.onclick = () => { libStatus = btn.dataset.libStatus; renderPage(); };
       for (const btn of root.querySelectorAll("[data-lib-source]")) btn.onclick = () => { libSource = btn.dataset.libSource; renderPage(); };
       for (const btn of root.querySelectorAll("[data-lib-open]")) btn.onclick = () => {
+        libraryY = window.scrollY;
+        if (!libExam) libExam = state.exam || "all";
         libraryOpen = false;
         openPaperCommand(paperByKey(btn.dataset.libOpen));
         window.scrollTo(0, 0);
@@ -324,6 +492,10 @@
     }
 
     function renderWorkbench(root) {
+      detachHeader?.();
+      detachHeader = null;
+      saveDesk?.();
+      saveDesk = reader = null;
       disposeCollector?.();
       disposeCollector = null;
       const papers = allPapers();
@@ -339,15 +511,16 @@
       const segmented = parts.length > 0;
       const lastSection = positions.get(paper.paper_key);
       const selected = parts.find((part) => part.id === lastSection) || parts[0];
+      sectionId = selected?.id || "";
       const overview = segmented && (expandedPaper === paper.paper_key || printOverview);
       const shown = segmented ? (overview ? parts : [selected]) : [];
       const subject = !overview && selected?.tasks.length ? selected : null;
       const view = JSON.stringify([paper.paper_key, overview ? "all" : selected?.id || "", workshopOpen]);
       const scrollKey = (node) => node.dataset.passageScroll || "questions:" + node.dataset.questionScroll;
       const panes = "[data-passage-scroll], [data-question-scroll]";
-      const scrollPositions = new Map(view === lastView ? [...root.querySelectorAll(panes)]
-        .map((node) => [scrollKey(node), node.scrollTop]) : []);
-      lastView = view;
+      const saved = deskPositions.get(view) || {};
+      deskPositions.set(view, saved);
+      const scrollPositions = saved.scroll || new Map();
       const reading = paper.reading_only === true;
       const showingWorkshop = !reading && (segmented ? Boolean(subject) : (workshopOpen || !paper.questions.length));
       const chosenFor = (q) => mock && !mock.report ? mock.answers[q.uid] : latestAnswers.get(q.uid)?.chosen;
@@ -460,7 +633,6 @@
             <div class="workbench-questions" ${mainPassage && !overview ? `data-question-scroll="${key}" tabindex="0" aria-label="本篇小题"` : ""}>
               ${part.questions.map((q) => questionMarkup(q, part)).join("")}</div>
           </div>
-          ${mainPassage && !overview ? `<button type="button" class="btn-secondary workbench-passage-jump" data-jump-passage="${passageId}">查看原文</button>` : ""}
         </section>`;
       }
 
@@ -469,7 +641,7 @@
       const activeSheetQuestions = segmented ? (overview ? paper.questions : (selected?.questions || [])) : paper.questions;
 
       root.innerHTML = `
-        <div class="page-header workbench-header">
+        <div class="page-header workbench-header${segmented ? " segmented-header" : ""}">
           <div>
             <h1 class="page-title">研习案台</h1>
             <p class="page-sub">${reading ? `${paper.words} 词 · 约 ${paper.minutes} 分钟 · 仅存本机` :
@@ -551,7 +723,7 @@
           </div>
         </form>
         ${segmented ? shown.map(sectionMarkup).join("") : `<details id="workbench-listening" class="optional-listening" hidden><summary>听力精听与听写</summary></details>
-        <div class="workbench-grid${reading ? " workbench-one-column reader-study" : ""}">
+        <div class="workbench-grid${reading ? " workbench-one-column reader-study" : paper.questions.length && paper.passage ? " workbench-paired" : ""}">
           <div class="card workbench-passage-card" data-passage-scroll="legacy">
             <h2 class="card-title">原文精读</h2>
             ${structureToggle(paper.questions)}
@@ -562,7 +734,7 @@
             ${paper.transcript ? '<details><summary>听力原文</summary><div data-word-source data-highlight-target="transcript" class="passage-body"></div></details>' : ""}
           </div><div class="workbench-questions">${paper.questions.map((q) => questionMarkup(q)).join("")}</div>
         </div>
-        <button type="button" class="btn-secondary workbench-passage-jump" data-jump-passage="passage-area">查看原文</button>`}
+`}
         ${segmented && !overview ? `<nav class="row space-between section-pager" aria-label="大题翻页">
           <button class="btn-secondary" type="button" data-section-step="-1" ${selectedIndex === 0 ? "disabled" : ""}>← 上一大题</button>
           <button class="btn-secondary" type="button" data-section-step="1" ${selectedIndex === parts.length - 1 ? "disabled" : ""}>下一大题 →</button>
@@ -599,10 +771,45 @@
         </div>
       `;
 
+      if (segmented) {
+        const tabs = root.querySelector(".paper-section-tabs");
+        const active = tabs.querySelector('[aria-pressed="true"]');
+        if (active) tabs.scrollLeft = active.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
+        const subbar = root.querySelector(".workbench-subbar");
+        const tools = subbar.querySelector(".workbench-subbar-tools");
+        const title = root.querySelector(".workbench-header");
+        const meta = root.querySelector(".paper-section-meta");
+        const library = root.querySelector("#workbench-view-library");
+        const actions = [...title.querySelectorAll("button:not(#workbench-view-library)"),
+          ...subbar.querySelectorAll(".workbench-subbar-left > :not(#paper-picker)"), meta.querySelector("[data-paper-overview]")];
+        // Keep the same elements and listeners when a tablet rotates.
+        const anchors = [library, ...actions].map(el => {
+          const anchor = document.createComment("desktop");
+          el.before(anchor);
+          return anchor;
+        });
+        const query = matchMedia("(max-width: 920px)");
+        function compact() {
+          if (query.matches) {
+            subbar.prepend(library);
+            tools.prepend(...actions);
+            library.textContent = "← 文库";
+          } else {
+            [library, ...actions].forEach((el, index) => anchors[index].after(el));
+            library.textContent = "真题文库";
+          }
+        }
+        compact();
+        query.addEventListener("change", compact);
+        const cleanup = () => query.removeEventListener("change", compact);
+        detachHeader = cleanup;
+      }
       root.querySelector("#workbench-view-library").onclick = () => {
+        if (back("library")) return;
         libraryOpen = true;
+        routeChanged();
         renderPage();
-        window.scrollTo(0, 0);
+        window.scrollTo({ top: libraryY, behavior: "instant" });
       };
       const input = document.getElementById("import-paper-input");
       document.getElementById("import-paper-btn").onclick = () => input.click();
@@ -621,8 +828,8 @@
         if (state.page === "workbench") renderPage();
         showToast(imported.reading_only ? "已保存精读短文" : "已保存试卷 · " + (imported.questions.length + (imported.tasks?.length || 0)) + " 道题");
       };
-      const reader = document.getElementById("import-reader-btn");
-      reader.onclick = () => window.VerbaPaperBuilder.openReader(reader, saveCustomPaper, paper.exam);
+      const importReader = document.getElementById("import-reader-btn");
+      importReader.onclick = () => window.VerbaPaperBuilder.openReader(importReader, saveCustomPaper, paper.exam);
       const builder = document.getElementById("build-paper-btn");
       builder.onclick = () => window.VerbaPaperBuilder.openBuilder(builder, saveCustomPaper, paper.exam);
       input.onchange = async () => {
@@ -669,6 +876,7 @@
         toggleWorkshop.onclick = () => {
           workshopOpen = !workshopOpen;
           if (workshopOpen) listeningPanel?.pause();
+          routeChanged();
           renderPage();
         };
         if (!workshop.hidden) writing.render(workshop, paper);
@@ -685,11 +893,6 @@
       }
       const overviewButton = root.querySelector("[data-paper-overview]");
       if (overviewButton) overviewButton.onclick = () => revealSection(paper, overview ? selected.id : "all");
-      for (const button of root.querySelectorAll("[data-jump-passage]")) button.onclick = () => {
-        const passage = document.getElementById(button.dataset.jumpPassage);
-        passage?.focus({ preventScroll: true });
-        scrollTo(passage);
-      };
       if (listeningPanel?.key !== paper.paper_key) {
         listeningPanel?.dispose();
         listeningPanel = null;
@@ -725,6 +928,12 @@
       for (const pane of root.querySelectorAll(panes)) {
         pane.scrollTop = scrollPositions.get(scrollKey(pane)) || 0;
       }
+      const grid = root.querySelector(".workbench-paired");
+      if (grid) reader = bindReader(grid, saved);
+      saveDesk = () => {
+        reader?.save();
+        saved.scroll = new Map([...root.querySelectorAll(panes)].map(node => [scrollKey(node), node.scrollTop]));
+      };
       document.getElementById("free-study").onclick = async (event) => {
         if (!mock) return;
         if (mock.begun && !mock.report && !await experience.ask({
@@ -859,9 +1068,14 @@
     }
 
     return {
-      render: renderWorkbench,
+      render: renderWorkbench, route, restoreRoute, libraryFilters,
+      selectExam() { libExam = ""; libYear = ""; sectionId = ""; expandedPaper = ""; },
       mockPending: () => Boolean(mock && !mock.report),
       leave() {
+        detachHeader?.();
+        detachHeader = null;
+        saveDesk?.();
+        saveDesk = reader = null;
         expandedPaper = "";
         libraryOpen = false;
         if (typeof document !== "undefined" && document.body) delete document.body.dataset.mobileFocus;
@@ -873,7 +1087,7 @@
       },
       isLibraryOpen: () => libraryOpen,
       openLibrary() { libraryOpen = true; },
-      showObjectives() { workshopOpen = false; expandedPaper = ""; libraryOpen = false; },
+      showObjectives() { sectionId = positions.get(state.activePaperKey) || ""; workshopOpen = false; expandedPaper = ""; libraryOpen = false; },
       navigateQuestion,
       locateHighlight,
       preparePrint() {

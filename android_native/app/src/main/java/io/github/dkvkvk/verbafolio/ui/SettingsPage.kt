@@ -106,7 +106,7 @@ internal fun SettingsPage(model: FolioModel) {
             "update" -> "检查更新与关于"
             else -> "设置"
         }
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxSize().imePadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -370,7 +370,7 @@ internal fun SettingsPage(model: FolioModel) {
 
     // Main grouped Settings list — clean, calm, scannable in one screen
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
+        Modifier.widthIn(max = 760.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(PageSpace),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Heading("我的", "素笺研习 · v${BuildConfig.VERSION_NAME}")

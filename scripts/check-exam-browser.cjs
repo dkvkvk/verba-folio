@@ -173,6 +173,7 @@ function silentWav() {
     assert.match(await page.innerText(".vocab-chapter"),/真题高频 50/);
     await click("#vocab-personal");
     await click("#vocab-library-open");
+    await click(".library-transfer summary");
     await page.selectOption("#vocab-library-formats","enhanced");
     const file = page.waitForEvent("download");
     await click(".exam-dialog [data-save]");

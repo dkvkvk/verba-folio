@@ -579,12 +579,6 @@
             <p class="muted">四六级与考研高频熟词僻义及短语搭配，支持闪卡与真题回溯。</p>
             <div class="row"><button type="button" class="btn-secondary" id="collocations-deck">打开词组</button></div>
           </article>
-          <article class="card vocab-book-card">
-            <div class="row space-between"><span class="plugin-badge">自定义源</span><span class="muted">JSON / 镜像</span></div>
-            <h3 class="paper-lib-title">导入本地词书与镜像</h3>
-            <p class="muted">支持自定义 HTTPS 镜像地址或导入本地 JSON 词库离线学习。</p>
-            <div class="row"><button type="button" class="btn-secondary" id="vocab-directory-open">精选词库</button></div>
-          </article>
         </div>
         <div class="card">
           <div class="row space-between">
@@ -593,6 +587,12 @@
           </div>
           <div id="vb-catalog-grid" class="vocab-catalog-grid"></div>
         </div>
+          <article class="card vocab-book-card">
+            <div class="row space-between"><span class="plugin-badge">自定义源</span><span class="muted">JSON / 镜像</span></div>
+            <h3 class="paper-lib-title">导入本地词书与镜像</h3>
+            <p class="muted">支持自定义 HTTPS 镜像地址或导入本地 JSON 词库离线学习。</p>
+            <div class="row"><button type="button" class="btn-secondary" id="vocab-directory-open">精选词库</button></div>
+          </article>
       </section>`;
     }
 
