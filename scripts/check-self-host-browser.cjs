@@ -218,14 +218,15 @@ async function offline(page, base) {
 
 async function migrate(page, root, base) {
   const draft = "Draft from a separate origin.";
-  const hasDraft = () => page.evaluate(([k, text]) =>
-    JSON.parse(localStorage.getItem(k)).webRecords?.compositions?.some(row => row.draft === text) ?? false, [key, draft]);
+  const drafts = () => page.evaluate(k =>
+    JSON.parse(localStorage.getItem(k)).webRecords.compositions.map(row => row.draft).sort(), key);
   await page.goto(root + "?page=studio");
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), root);
   await page.locator(".ws-list button").nth(2).click();
   await page.locator("#ws-editor").fill(draft);
   await page.waitForFunction(([k, text]) => localStorage.getItem(k).includes(text), [key, draft]);
   await page.goto(root + "?page=sync");
+  assert.deepEqual(await drafts(), [draft]);
   await page.locator("#export-encrypted-json-btn").click();
   const dialog = page.getByRole("dialog", { name: "加密导出备份" });
   await dialog.getByLabel("备份口令").fill("test-pass");
@@ -234,19 +235,27 @@ async function migrate(page, root, base) {
   const buffer = await fs.readFile(await download.path());
   assert.equal(JSON.parse(buffer).format, "verba-folio-encrypted-1");
   await page.goto(base + "?page=sync");
-  assert.equal(await hasDraft(), false);
+  const before = ["Keep my draft after rollback."];
+  assert.deepEqual(await drafts(), before);
   await page.locator("#import-json-input").setInputFiles({ name: "test.json", mimeType: "application/json", buffer });
   const unlock = page.getByRole("dialog", { name: "解密学习备份" });
   await unlock.locator("input").fill("test-pass");
   await unlock.getByRole("button", { name: "解密并预览" }).click();
   const preview = page.getByRole("dialog", { name: "导入前变更预览" });
   await preview.waitFor();
-  assert.equal(await hasDraft(), false, "preview cannot write before confirmation");
+  assert.deepEqual(await drafts(), before, "preview cannot write before confirmation");
   await preview.getByRole("button", { name: "确认合并" }).click();
-  await preview.waitFor({ state: "detached" });
-  assert.equal(await hasDraft(), true);
+  // A closed dialog leaves the accessibility tree before its close event
+  // resolves the import. Wait for the application's post-save acknowledgement.
+  const status = page.locator("#cloud-status-line");
+  await status.filter({ hasText: /已合并导入备份|导入失败|请重新选择文件预览/ }).waitFor();
+  assert.match(await status.textContent(), /已合并导入备份/);
+  const merged = [...before, draft].sort();
+  assert.deepEqual(await drafts(), merged);
+  await page.reload();
+  assert.deepEqual(await drafts(), merged);
   await page.goto(root);
-  assert.equal(await hasDraft(), true);
+  assert.deepEqual(await drafts(), [draft]);
   console.log("Root -> separate subpath origin: encrypted export, preview, merge and source preservation OK");
 }
 
