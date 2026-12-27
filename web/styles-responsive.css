@@ -77,6 +77,11 @@
   body:not([data-mobile-focus="true"]):not([data-in-exam]) .page-root {
     padding-bottom: calc(82px + env(safe-area-inset-bottom));
   }
+  /* Keep both update actions clear of the fixed navigation and home indicator. */
+  html:not([data-zen]) body:not([data-mobile-focus="true"]):not([data-in-exam]) .update-notice {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    z-index: 46;
+  }
   .mobile-bottom-nav {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

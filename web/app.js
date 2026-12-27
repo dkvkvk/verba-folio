@@ -4,7 +4,11 @@
   const tools = window.VerbaStudyTools;
   const assistant = window.VerbaAssistant;
   const skills = window.VerbaVocabStudy;
-  const paperLibrary = window.VerbaWebContent.create({ enabled: window.VerbaAssetsConfig.papers, revision: window.VerbaAssetsConfig.paperRevision });
+  const paperLibrary = window.VerbaWebContent.create({
+    enabled: window.VerbaAssetsConfig.papers,
+    revision: window.VerbaAssetsConfig.paperRevision,
+    indexRevision: window.VerbaAssetsConfig.indexRevision,
+  });
   let loadingCatalog = window.VerbaAssetsConfig.papers;
   const ambient = new window.VerbaAmbientAudio.AmbientAudio();
   const ambientPresets = window.VerbaAmbientAudio.PRESETS;

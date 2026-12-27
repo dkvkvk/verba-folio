@@ -233,8 +233,10 @@
   function createManager(options = {}) {
     const storage = options.storage || (typeof localStorage !== "undefined" ? localStorage : null);
     const fetcher = options.fetch || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
-    const registryUrls = options.registryUrls || DEFAULT_REGISTRY_URLS;
-    const fileBases = options.fileBases || DEFAULT_FILE_BASES;
+    // Keep an independently hosted copy on the catalog shipped with that release.
+    const bundled = root.VerbaAssetsConfig?.selfHosted;
+    const registryUrls = options.registryUrls || (bundled ? ["./plugins-registry.json"] : DEFAULT_REGISTRY_URLS);
+    const fileBases = options.fileBases || (bundled ? ["./plugins/"] : DEFAULT_FILE_BASES);
 
     let catalog = { schemaVersion: 1, repository: REPO_SLUG, plugins: [] };
     let installed = {};

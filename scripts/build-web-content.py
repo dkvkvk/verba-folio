@@ -20,7 +20,8 @@ KAOYAN_ORDER = ("cloze", "reading1", "reading2", "matching", "translation", "wri
 
 
 def write_json(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                    encoding="utf-8", newline="\n")
 
 
 def image_paths(content, images):

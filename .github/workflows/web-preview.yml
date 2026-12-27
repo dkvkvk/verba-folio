@@ -5,6 +5,15 @@ on:
     branches: ['feat/**', 'refactor/**']
     paths:
       - 'web/**'
+      - 'plugins/**'
+      - 'qt_desktop/assets/words.tsv'
+      - 'native/ListeningCatalog.json'
+      - 'docs/web-self-host.md'
+      - 'scripts/build-web-content.py'
+      - 'scripts/build-self-host.py'
+      - 'scripts/check-self-host.py'
+      - 'scripts/self-host-inputs.json'
+      - 'scripts/publish-listening-tracks.py'
       - 'scripts/check-*.cjs'
       - 'scripts/fixtures/v41-mistake-tags*.json'
       - 'scripts/fixtures/v42-archive.json'
@@ -39,8 +48,10 @@ jobs:
           for file in web/*.js; do node --check "$file"; done
           node -e 'JSON.parse(require("node:fs").readFileSync("web/manifest.webmanifest", "utf8"))'
 
-      - name: Run vocabulary regression tests
-        run: node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs scripts/check-smart-round.cjs scripts/check-archive.cjs
+      - name: Run Web unit tests, including plugins and self-hosting
+        run: |
+          node --test scripts/check-exam-kit.cjs scripts/check-polish.cjs scripts/check-writing.cjs scripts/check-vocab-web.cjs scripts/check-web-state.cjs scripts/check-web-learning.cjs scripts/check-video-guides.cjs scripts/check-reading.cjs scripts/check-collocations-asset.cjs scripts/check-v41-sync.cjs scripts/check-smart-round.cjs scripts/check-archive.cjs scripts/check-plugins.cjs
+          python -B scripts/check-self-host.py
 
       - name: Check offline exam concordance fixtures
         run: python -B scripts/check-exam-freq.py
@@ -70,14 +81,39 @@ jobs:
           gh release download cet-content-v1.5.0 --repo "$GITHUB_REPOSITORY" --pattern cet-question-bank-v1.5.0.zip --dir "$RUNNER_TEMP"
           python scripts/build-web-content.py "$RUNNER_TEMP/cet-question-bank-v1.5.0.zip" --include-dicts
           cp qt_desktop/assets/words.tsv web/words.tsv
+      - name: Package and verify the complete self-hosted site locally
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download cet-content-v1.5.0 --repo "$GITHUB_REPOSITORY" --pattern cet-listening-v1.5.0.zip --dir "$RUNNER_TEMP"
+          python -B scripts/build-self-host.py --bank "$RUNNER_TEMP/cet-question-bank-v1.5.0.zip" \
+            --audio "$RUNNER_TEMP/cet-listening-v1.5.0.zip" --dicts web/content/dicts --output "$RUNNER_TEMP/bundle"
           sed -i "s/^const SHELL_REVISION = .*/const SHELL_REVISION = \"$GITHUB_SHA\";/" web/sw.js
-      - name: Check generated paper sections and offline content
+          cd "$RUNNER_TEMP/bundle"
+          sha256sum -c SHA256SUMS.txt
+          python -m zipfile -e ./*.zip site
+          (cd site && sha256sum --quiet -c ../site-files.sha256)
+      - name: Check the lightweight preview
         env:
           VERBA_WEB_ROOT: web
         run: |
           node scripts/check-exam-browser.cjs
           node scripts/check-vocab-browser.cjs --direct-assets
           node scripts/check-responsive-browser.cjs --workbench-sections
+      - name: Check extracted archive, offline content and HTTPS upgrade and rollback
+        env:
+          VERBA_WEB_ROOT: ${{ runner.temp }}/bundle/site
+        run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update -qq
+            (cd "$RUNNER_TEMP" && apt-get download nginx && dpkg-deb -x nginx_*.deb nginx-tools)
+            export NGINX_BIN="$RUNNER_TEMP/nginx-tools/usr/sbin/nginx"
+          fi
+          node scripts/check-exam-browser.cjs
+          node scripts/check-vocab-browser.cjs --direct-assets
+          node scripts/check-responsive-browser.cjs --workbench-sections
+          node scripts/check-self-host-browser.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: VerbaFolio-Web-Preview

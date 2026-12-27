@@ -202,6 +202,35 @@ test("paper catalog requests only the selected paper, caches it and handles an a
   assert.deepEqual(await missing.loadIndex(), []);
 });
 
+test("self-host updates and rollback reuse only unchanged cached papers", async () => {
+  const saved = new Map(), requests = [];
+  const cache = async () => ({
+    match: async path => saved.get(path)?.clone(),
+    put: async (path, data) => saved.set(path, data),
+  });
+  async function release(version, disconnected = false) {
+    const rows = ["edited", "unchanged"].map((key, i) => ({
+      paper_key: key, exam: "cet6", count: 1, title: key, contentRevision: i ? "stable" : version,
+    }));
+    const store = VerbaWebContent.create({ enabled: true, indexRevision: version, cache, fetchAsset: async url => {
+      assert.ok(!disconnected);
+      requests.push(url);
+      if (url.includes("papers-index")) return Response.json(rows);
+      const row = rows.find(item => url.includes("/" + item.paper_key + ".json"));
+      return Response.json({ ...row, questions: [], tasks: [], sections: [], passage: row.contentRevision });
+    } });
+    assert.deepEqual(await store.loadIndex(), rows);
+    assert.equal((await store.loadPaper("edited", disconnected)).passage, version);
+    assert.equal((await store.loadPaper("unchanged", disconnected)).passage, "stable");
+  }
+  await release("a");
+  requests.length = 0;
+  await release("b");
+  assert.deepEqual(requests, ["./content/papers-index.json?v=b", "./content/papers/edited.json?v=b"]);
+  await release("b", true);
+  await release("a", true);
+});
+
 test("reviewing old cached questions does not prevent fetching their sectioned version", async () => {
   const row = { paper_key: "paper", title: "Test", exam: "cet6", count: 1 };
   const old = { ...row, passage: "", tasks: [], questions: [{ uid: "q" }] };

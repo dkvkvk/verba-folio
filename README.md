@@ -223,6 +223,8 @@ export default { async fetch(req, env) {
 
 ## 构建与自动化流水线
 
+**Web/PWA 自托管**支持把完整静态包放在 HTTPS 站点根目录或 `/verba-folio/` 子目录。包内包含 168 套试卷、题图、76 条同源听力、12 本词书和 18 个插件，无需运行后端。详见[打包、部署、离线验收和回退说明](docs/web-self-host.md)。不同域名的浏览器档案相互独立，换站前请先导出加密备份。
+
 在已安装 Qt 依赖、JDK 17 和 Android SDK 36 的环境中，从仓库根目录执行 `node scripts/v41-interop.cjs` 和 `node scripts/v42-interop.cjs`，可复核旧版档案、三端明文与加密往返、导入预览和双向合并。脚本使用临时测试数据。
 
 - [Web 预览验收](.github/workflows/web-preview.yml)运行脚本单测与 Playwright 桌面、移动端及离线场景。部署由 [Pages](.github/workflows/pages.yml) 单独执行。

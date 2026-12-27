@@ -15,13 +15,13 @@ function silentWav() {
 }
 
 (async () => {
-  const base = path.resolve("web");
-  require("../web/exam-kit.js");
+  const base = path.resolve(process.env.VERBA_WEB_ROOT || "web");
+  require(path.join(base, "exam-kit.js"));
   const folder = path.join(base,"content","papers");
   const papers = (await fs.readdir(folder)).filter(p=>p.endsWith(".json"));
   assert.equal(papers.length,168);
   const complete = {cet4:0,cet6:0,kaoyan:0};
-  const entries = Object.values(require("../web/exam-freq.json")).flat();
+  const entries = Object.values(require(path.join(base, "exam-freq.json"))).flat();
   let sources = 0;
   for (const file of papers) {
     const p = JSON.parse(await fs.readFile(path.join(folder,file),"utf8"));

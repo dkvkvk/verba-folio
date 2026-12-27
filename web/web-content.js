@@ -6,7 +6,7 @@
   const imagePath = /^\.\/content\/images\/[\w.-]+\.(?:png|jpe?g|gif|webp)$/i;
   const validEntry = (row) => row && paperId.test(row.paper_key || "") && examIds.has(row.exam) && typeof row.title === "string";
 
-  function create({ enabled, revision, fetchAsset = (path) => fetch(path, { signal: AbortSignal.timeout(12000) }), cache = async () =>
+  function create({ enabled, revision: defaultRevision, indexRevision, fetchAsset = (path) => fetch(path, { signal: AbortSignal.timeout(12000) }), cache = async () =>
     root.caches && root.VerbaCache.open("content", new URL("./", location.href).href) } = {}) {
     const catalog = new Map();
     const loaded = new Map();
@@ -31,7 +31,8 @@
 
     function loadIndex() {
       if (!enabled) return Promise.resolve([]);
-      index ||= request("./content/papers-index.json", (data) =>
+      const path = "./content/papers-index.json" + (indexRevision ? "?v=" + encodeURIComponent(indexRevision) : "");
+      index ||= request(path, (data) =>
         Array.isArray(data) && data.every((row) => validEntry(row) && Number.isInteger(row.count))).then((rows) => {
         for (const row of rows) catalog.set(row.paper_key, { ...row, online: true, questions: [] });
         return rows;
@@ -43,6 +44,7 @@
       if (loaded.has(key)) return Promise.resolve(loaded.get(key));
       if (!catalog.has(key)) return Promise.reject(new Error("找不到这套真题。"));
       if (!cachedOnly && pending.has(key)) return pending.get(key);
+      const revision = catalog.get(key).contentRevision || defaultRevision;
       const path = "./content/papers/" + key + ".json";
       const valid = (data) =>
         validEntry(data) && data.paper_key === key && typeof data.passage === "string" &&
