@@ -46,7 +46,9 @@
     const addressKey = "vf-remembered-service";
     const autoKey = "vf-server-auto";
     let restoring = false, rememberLogin = true;
-    let binding = "", clearPanel = () => {}, activeDialog;
+    const channel = typeof root.BroadcastChannel === "function" ? new root.BroadcastChannel("vf-cloud-login") : null;
+    channel?.unref?.();
+    let binding = "", sessionEpoch = "", clearPanel = () => {}, activeDialog;
     function preferred(key) {
       try { return localStorage.getItem(key) || ""; } catch { return ""; }
     }
@@ -60,6 +62,9 @@
       // Support the original origin-only preference. The marker also distinguishes
       // two logins on the same server, without storing account or device identifiers.
       try { return JSON.parse(raw)?.origin || ""; } catch { return raw; }
+    }
+    function markerId(raw) {
+      try { return JSON.parse(raw)?.change || raw; } catch { return raw; }
     }
     async function dialog(show) {
       if (document.querySelector("dialog[open]")) return null;
@@ -101,18 +106,39 @@
     }
     function disconnect() {
       const old = api;
-      api = null; pass = ""; binding = ""; synchronizedRevision = undefined; retryAt = 0;
+      api = null; pass = ""; binding = ""; sessionEpoch = ""; synchronizedRevision = undefined; retryAt = 0;
       stopAuto();
       activeDialog?.close();
       clearPanel();
       return old;
     }
-    function checkLogin() {
-      if (!api || preferred(addressKey) === binding) return true;
+    function dropOtherTab(changed, remembered = Boolean(service(preferred(addressKey)))) {
+      const hint = changed ? (remembered ? "另一标签页已更换登录，请刷新后重新解锁。" : "另一标签页已更换登录，本机学习记录已保留。") :
+        "另一标签页已退出，本机学习记录已保留。";
+      if (!api) {
+        if (!status && detail.startsWith("另一标签页已更换登录")) report("", hint);
+        return false;
+      }
       disconnect().close();
-      report("", preferred(addressKey) ? "另一标签页已更换登录，请刷新后重新解锁。" : "另一标签页已退出，本机学习记录已保留。");
+      report("", hint);
       return false;
     }
+    function checkLogin() {
+      const saved = preferred(addressKey);
+      if (!api || saved === binding) return true;
+      return dropOtherTab(Boolean(saved), Boolean(service(saved)));
+    }
+    function publishLogin(origin) {
+      sessionEpoch = origin === null ? "" : crypto.randomUUID();
+      const marker = origin === null ? "" : JSON.stringify(origin ? { origin, change: sessionEpoch } : { change: sessionEpoch });
+      const stored = prefer(addressKey, marker);
+      if (origin !== null) binding = stored ? marker : preferred(addressKey);
+      channel?.postMessage({ epoch: sessionEpoch, changed: origin !== null, remembered: Boolean(origin) });
+      return stored;
+    }
+    if (channel) channel.onmessage = ({ data }) => {
+      if (data?.epoch !== sessionEpoch) dropOtherTab(Boolean(data?.changed), Boolean(data?.remembered));
+    };
     root.addEventListener("storage", event => {
       if (event.key === addressKey || event.key === null) checkLogin();
       if (event.key === autoKey && event.newValue === "off") stopAuto();
@@ -198,19 +224,17 @@
       }
     }
 
-    async function remember(client) {
+    async function remember(client, tempStored) {
       if (api !== client || !checkLogin()) return "";
       if (!rememberLogin) {
-        if (prefer(addressKey, "")) { binding = ""; return "本次临时登录。"; }
-        return "未能清除原登录偏好，请检查浏览器存储。";
+        return tempStored ? "本次临时登录。" : "未能清除原登录偏好，请检查浏览器存储。";
       }
       try {
         await client.remember();
         if (api !== client || !checkLogin()) return "";
-        const next = JSON.stringify({ origin: new URL(client.base).origin, change: crypto.randomUUID() });
-        if (prefer(addressKey, next)) { binding = next; return "已保持登录。"; }
+        if (publishLogin(new URL(client.base).origin)) return "已保持登录。";
       } catch { /* Sign-in succeeded. Keep the current access token until it expires. */ }
-      if (api === client && checkLogin() && prefer(addressKey, "")) binding = "";
+      if (api === client && checkLogin()) publishLogin("");
       return "浏览器未能保持登录，关闭后请重新登录。";
     }
     async function resume() {
@@ -223,11 +247,12 @@
         await client.remember();
         if (api || preferred(addressKey) !== saved) { client.close(); return; }
         binding = saved;
+        sessionEpoch = markerId(saved);
         api = client;
         report("待同步", "登录已恢复。请用同步口令解锁档案。");
       } catch (error) {
         if (api || preferred(addressKey) !== saved) return;
-        if (error.code === 401) prefer(addressKey, "");
+        if (error.code === 401) publishLogin(null);
         report("", error.code === 401 ? "登录已过期，请重新登录。" : "暂时无法恢复登录，本机可继续学习。");
       } finally {
         restoring = false;
@@ -326,23 +351,28 @@
           message: "将撤销旧设备和旧登录密码。重设密码请使用注册入口和原用户名。仍需原同步口令才能解密。", confirmLabel: "恢复设备访问" })) return;
         const recovery = method === "pair" ? await client.join(code, name) : await client.signIn(username, password, name, code);
         api = client;
-        binding = preferred(addressKey);
+        let tempStored = true;
+        if (client.awaiting) { binding = preferred(addressKey); sessionEpoch = markerId(binding); }
+        else tempStored = publishLogin("");
         get("#vf-code").value = get("#vf-user").value = "";
         if (recovery) await ask({ title: "请单独保存恢复码",
           message: "只显示一次。它可以找回设备访问权，无法找回口令。", details: [["恢复码", recovery]], confirmLabel: "已妥善保存" });
+        if (api !== client || !checkLogin()) return;
         const message = client.awaiting ? "请在原设备「设备与申请」中批准，再点完成配对。" :
-          await remember(client) + "输入口令以预览合并。";
+          await remember(client, tempStored) + "输入口令以预览合并。";
         if (api === client) report("待同步", message);
       });
       get("#vf-complete").onclick = handle(async () => {
         const client = api;
         await client.complete();
-        const message = await remember(client);
+        if (api !== client) return;
+        const tempStored = publishLogin("");
+        const message = await remember(client, tempStored);
         if (api === client) report("待同步", "配对完成，请输入口令。" + message);
       });
       get("#vf-leave").onclick = handle(async () => {
         const old = disconnect();
-        if (!old.awaiting) prefer(addressKey, "");
+        if (!old.awaiting) publishLogin(null);
         try { await old.logout(); report("", "已退出，本机学习记录已保留。"); }
         catch { report("", "本机已退出。服务未确认撤销，请从另一台设备撤销。"); }
       });
