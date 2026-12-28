@@ -35,10 +35,12 @@
     });
   }
 
-  function createController(state, { saveState, applyAppearance, updateSyncBadge }) {
+  function createController(state, { saveState, applyAppearance, updateSyncBadge, mergeSavedProgress, canSync }) {
     const sync = window.VerbaSync;
     const c = state.cloud;
     const gate = sync.createSyncGate();
+    const verba = root.VerbaCloudPanel.create(state, { gate, saveState, mergeSavedProgress, applyAppearance,
+      updateSyncBadge, refreshOverview, canSync });
     let timer;
 
     function applyRemote(remote) {
@@ -73,6 +75,7 @@
 
     function schedule() {
       clearTimeout(timer);
+      verba.schedule();
       if (!c.autoSync || gate.busy || !navigator.onLine || document.hidden) return;
       timer = setTimeout(automatic, Math.max(750, gate.delay()));
     }
@@ -101,7 +104,7 @@
       }
       if (completed && sync.hasUnsynced(c, sync.cloudTarget(sync.cloudConfig(c)))) schedule();
     }
-    return { gate, schedule, applyRemote, synchronize };
+    return { gate, schedule, applyRemote, synchronize, verba };
   }
 
   function render(root, { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController, progressVersion }) {
@@ -110,13 +113,14 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">云端互通</h1>
-          <p class="page-sub">选择云端存储通道，在网页和桌面端合并学习记录。</p>
+          <p class="page-sub">登录后加密保存到服务器。断网时照常学习，联网后再同步。</p>
         </div>
         <div class="row">
           <button id="open-sync-help-page-btn" class="btn-secondary" type="button">数据互传教程</button>
         </div>
       </div>
 
+      <details open class="card vf-cloud" id="vf-cloud"></details>
       <section id="archive-overview" class="card" aria-label="本机学习档案概览">
         <h2 class="card-title">本机学习档案概览</h2>
         <dl class="archive-counts">
@@ -125,6 +129,7 @@
         </dl>
         <small class="muted">最近同步 <time data-last></time> · 体积不含题库和音频缓存</small>
       </section>
+      <details class="card vf-other" id="other-sync"><summary>更多备份方式</summary>
       <div class="sync-guide-strip">
         <div>
           <strong>第一次在多端同步？</strong>
@@ -137,7 +142,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">云端存储设置</h2>
+        <h2 class="card-title">其他存储设置</h2>
         <div class="form-grid cloud-form">
           <label for="cloud-mode">存储后端</label>
           <select id="cloud-mode" class="select-control">
@@ -165,17 +170,18 @@
           <input id="cloud-passphrase" class="input-control" type="password" autocomplete="new-password">
         </div>
         <label class="cloud-auto-sync"><input id="cloud-auto-sync" type="checkbox"> 自动静默同步（仅此设备）</label>
-        <p id="cloud-status-line" class="muted" role="status"></p>
 
         <div class="row cloud-actions">
           <button id="cloud-verify-btn" class="btn-secondary">登录验证</button>
-          <button id="cloud-sync-btn" class="btn-primary">双向同步（推荐）</button>
+          <button id="cloud-sync-btn" class="btn-primary">双向同步</button>
           <button id="cloud-preview-btn" class="btn-secondary">预览合并差异</button>
           <button id="cloud-pull-btn" class="btn-secondary">仅拉取云端</button>
           <button id="cloud-push-btn" class="btn-secondary">仅上传网页端</button>
         </div>
       </div>
 
+      </details>
+      <p id="cloud-status-line" class="muted" role="status"></p>
       <section id="cloud-preview" class="card" aria-label="云同步差异" hidden>
         <h2 class="card-title">合并差异</h2>
         <div id="cloud-preview-summary" role="status"></div>
@@ -210,6 +216,7 @@
 
     const find = (id) => root.querySelector(`#${id}`);
     const modeField = find("cloud-mode");
+    syncController.verba.mount(find("vf-cloud"));
     const fields = {
       token: "cloud-token", passphrase: "cloud-passphrase", gistId: "cloud-gist-id", repo: "cloud-repo", branch: "cloud-branch",
       url: "cloud-url", username: "cloud-username", path: "cloud-path",
@@ -224,6 +231,7 @@
     find("cloud-cancel-btn").onclick = cancelPreview;
     find("cloud-auto-sync").checked = c.autoSync === true;
     find("cloud-auto-sync").onchange = (event) => {
+      if (event.target.checked) syncController.verba.stopAuto();
       c.autoSync = event.target.checked;
       saveState();
       syncController.schedule();

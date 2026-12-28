@@ -242,7 +242,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Start headless Android device and test native PDF export
+      - name: Test native PDF, cloud controls and Android Keystore on a headless device
         shell: bash
         run: |
           set -euo pipefail
@@ -266,14 +266,17 @@ jobs:
           emulator_pid=$!
           timeout 240 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do kill -0 "$1" || exit 1; sleep 3; done' _ "$emulator_pid" ||
             { tail -100 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell wm dismiss-keyguard
           ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
           reports = Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
-          tests = [t for f in reports for t in ET.parse(f).iter("testcase") if "NativeBookletTest" in t.get("classname", "")]
-          assert tests and all(not list(t) for t in tests), "Native PDF tests missing or skipped"
-          print("Verified native PDF in an Android system image")
+          tests = [t for f in reports for t in ET.parse(f).iter("testcase")]
+          for suite in ("NativeBookletTest", "CloudPanelTest"):
+              group = [t for t in tests if suite in t.get("classname", "")]
+              assert group and all(not list(t) for t in group), f"{suite} tests missing or skipped"
+          print("Verified native PDF, cloud controls and Android Keystore in an Android system image")
           PY
       - uses: actions/upload-artifact@v4
         if: always()

@@ -29,7 +29,7 @@ const coreViews = [
   { name: "spelling", route: "vocab", mode: "spelling", panel: "#vocab-input", localScope: ".vocab-card" },
   { name: "listening", route: "workbench", click: "button:has-text('逐句听写')", panel: ".listening-dictation", localScope: ".listening-panel" },
   { name: "notebook", route: "mistakes", click: '[data-mistakes-tab="phrases"]', panel: ".phrasebook-card", localScope: "#phrase-results" },
-  { name: "sync", route: "sync", panel: "#cloud-mode" },
+  { name: "sync", route: "sync", panel: "#vf-mode" },
   { name: "workbench", route: "workbench", click: "#workshop-toggle", panel: "#workshop-draft", localScope: ".workshop-grid" },
 ];
 const extraViews = [
@@ -163,7 +163,7 @@ async function verifyFirstPaint(context, base, preset, scheme) {
 
 async function verifyKeyboard(page, base, width) {
   await page.goto(base + "?page=sync");
-  const token = page.locator("#cloud-token");
+  const token = page.locator("#vf-password");
   const commands = page.locator("#commands");
   const shortcuts = page.locator("#shortcuts");
   await token.press("Control+k");

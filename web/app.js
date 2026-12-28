@@ -113,7 +113,9 @@
   const { renderAnalytics } = window.VerbaAppAnalytics.create({
     state, tools, statsSummary, currentMistakes, focusSummary, openReviewQueue,
   });
-  const syncController = window.VerbaSyncPage.createController(state, { saveState, applyAppearance, updateSyncBadge });
+  const syncController = window.VerbaSyncPage.createController(state, { saveState, applyAppearance, updateSyncBadge,
+    mergeSavedProgress, canSync: () => reviewAllowed() && !window.ExamRoom.read() &&
+      !document.querySelector("#ws-editor, .composition-editor") });
   const vocabularyPage = new window.VerbaVocabPage.VocabularyPage({
     exam: () => state.exam,
     anki: rows => window.ExamTools.anki(rows, state),
@@ -396,13 +398,14 @@
   function updateSyncBadge() {
     const sync = window.VerbaSync;
     const target = sync.cloudTarget(sync.cloudConfig(state.cloud));
-    const pending = sync.hasUnsynced(state.cloud, target);
+    const live = syncController.verba.status;
+    const pending = live ? live === "待同步" || live === "需要处理" : sync.hasUnsynced(state.cloud, target);
     const offline = !navigator.onLine;
     const connection = navigator.connection;
     const weak = !offline && (["slow-2g", "2g"].includes(connection?.effectiveType) || connection?.rtt >= 800);
     const failed = Boolean(target && state.cloud.autoSync && state.cloud.autoError === target);
-    const text = offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
-      : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本地学习 · 未配置云端";
+    const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
+      : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本地学习 · 未配置云端");
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
       const badge = document.getElementById(id);
       if (badge.textContent !== text) badge.textContent = text;
@@ -1064,7 +1067,9 @@
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       navigate("sync");
       const sync = window.VerbaSync;
-      if (navigator.onLine && sync.cloudTarget(sync.cloudConfig(state.cloud))) {
+      if (syncController.verba.status) {
+        document.getElementById("vf-cloud").open = true;
+      } else if (navigator.onLine && sync.cloudTarget(sync.cloudConfig(state.cloud))) {
         document.getElementById("cloud-sync-btn").click();
       }
     };

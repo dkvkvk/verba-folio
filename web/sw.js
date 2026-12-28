@@ -9,6 +9,7 @@ const shellFiles = [
   "app-icon-32.png", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png",
   "sample-papers.js", "paper.schema.json", "vocab-core.js", "study-tools.js", "paper-builder.js", "vocab-study.js", "dicts-store.js", "dicts-catalog.json",
   "writing.js", "writing-guide.json", "writing-tasks.json", "assets-config.js", "cache-lru.js", "web-content.js", "date-field.js", "listening-manifest.json",
+  "verba-cloud.js", "verba-cloud-panel.js",
   "vocab-audio.js", "ambient-audio.js", "experience.js", "focus-timer.js", "palette.js", "listening.js", "assistant.js",
   "video-guides.js", "video-panel.js", "mistake-tags.js", "collocations.js", "sync-envelope.js", "sync-merge.js", "sync-providers.js", "sync.js", "sync-page.js", "state-storage.js",
   "highlights.js", "word-collector.js", "vocab-library.js", "vocab-quick.js", "workbench-reading.js", "workbench-writing.js", "workbench-page.js",
@@ -55,8 +56,9 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET" || request.headers.has("Range")) return;
+  if (request.method !== "GET" || request.headers.has("Range") || request.headers.has("Authorization")) return;
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/v1/")) return;
   if (url.href === urlFor("exam-freq.json") || url.href === urlFor("collocations.json")) {
     event.respondWith((async () => {
       const cache = await caches.open(cacheName).catch(() => null);

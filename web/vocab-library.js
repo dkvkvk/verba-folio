@@ -84,7 +84,7 @@
           this.libraryPage = 0;
           clearTimeout(this.librarySearchTimer);
           this.librarySearchTimer = setTimeout(() => {
-            if (this.el("vocab-library-search") === search) this.renderLibraryRows();
+            if (this.el("vocab-library-search") === search) this.renderLibraryRows(true);
           }, 170);
         };
         this.el("vocab-library-tag").onchange = (event) => {
@@ -294,7 +294,8 @@
         for (const id of ["vocab-tag-dictate", "vocab-tag-quick"]) this.el(id).disabled = !rows.length || !this.libraryTag;
       },
 
-      renderLibraryRows() {
+      renderLibraryRows(keepActions = false) {
+        clearTimeout(this.librarySearchTimer);
         const tagPicker = this.el("vocab-library-tag");
         const { tags } = this.personalIndex();
         if (!tags.includes(this.libraryTag)) this.libraryTag = "";
@@ -310,7 +311,14 @@
         const offset = this.libraryPage * LIBRARY_PAGE_SIZE;
         const e = this.escape;
         const now = Date.now();
-        this.el("vocab-library-results").innerHTML = rows.length ? rows.slice(offset, offset + LIBRARY_PAGE_SIZE).map((card) => {
+        const list = this.el("vocab-library-results");
+        // Filtering may finish after the learner has already opened a matching card's menu.
+        const expanded = keepActions ? new Set(Array.from(list.querySelectorAll(".word-actions[open] [data-vocab-card]"),
+          node => node.dataset.vocabCard)) : null;
+        const active = document.activeElement;
+        const focused = keepActions && list.contains(active)
+          ? active.closest(".word-actions")?.querySelector("[data-vocab-card]")?.dataset.vocabCard : null;
+        list.innerHTML = rows.length ? rows.slice(offset, offset + LIBRARY_PAGE_SIZE).map((card) => {
           const due = Number(card.due || 0) * 1000;
           const when = !Number.isFinite(due) || due <= now ? "可复习" : dueFormat.format(due);
           const wrong = scores.projectWord(this.study, card).wrong_count || 0;
@@ -320,11 +328,16 @@
             <p>${e(card.meaning || "待补释义")}</p>
             ${card.tags?.length ? `<p class="vocab-card-tags">${card.tags.map(e).join(" · ")}</p>` : ""}
             <span class="muted">错 ${wrong} 次 · 下次复习 ${e(when)}</span></div>
-            <details class="word-actions"><summary aria-label="${e(card.term)} 的操作">•••</summary>
+            <details class="word-actions"${expanded?.has(core.wordKey(card.term)) ? " open" : ""}><summary aria-label="${e(card.term)} 的操作">•••</summary>
             <div class="row"><button class="btn-quiet" data-action="edit" data-vocab-card="${key}">编辑</button>
             <button class="btn-quiet" data-action="delete" data-vocab-card="${key}">删除</button></div></details></li>`;
         }).join("") : '<li class="muted">没有匹配的词条。清除筛选，或在原文中选词加入词本。</li>';
         this.el("vocab-library-count").textContent = `共 ${rows.length} 词 · 第 ${this.libraryPage + 1} / ${pages} 页`;
+        if (focused) {
+          const button = Array.from(list.querySelectorAll("[data-vocab-card]")).find(node =>
+            node.dataset.vocabCard === focused && node.dataset.action === (active.dataset.action || "edit"));
+          (active.dataset.action ? button : button?.closest("details")?.querySelector("summary"))?.focus({ preventScroll: true });
+        }
         this.el("vocab-library-prev").disabled = this.libraryPage === 0;
         this.el("vocab-library-next").disabled = this.libraryPage >= pages - 1;
       },

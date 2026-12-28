@@ -4,6 +4,10 @@ import android.content.Context
 import io.github.dkvkvk.verbafolio.data.LearningStore
 import io.github.dkvkvk.verbafolio.domain.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,6 +23,32 @@ class StoreTest {
     private val db = lazy { LearningStore(context) }
     private val store get() = db.value
     @org.junit.After fun close() { if (db.isInitialized()) store.close() }
+
+    @Test fun foregroundObservesWorkerCommitEvenBeforeUploadFinishes() = runBlocking {
+        val before = store.snapshot()
+        val ready = CompletableDeferred<Unit>()
+        val observed = async {
+            store.data.first { row -> ready.complete(Unit); row != before }
+        }
+        withTimeout(10_000L) { ready.await() }
+        val next = JsonObject(before + ("updated_at" to JsonPrimitive(7)))
+        LearningStore(context).use { worker ->
+            assertTrue(worker.commitCloud(before, next) { true })
+        }
+        assertEquals(next, withTimeout(10_000L) { observed.await() })
+    }
+
+    @Test fun cloudCommitGuardsBothAccountAndRoomRevision() = runBlocking {
+        val initial = store.snapshot()
+        store.mistakeTag("q", listOf("location"), "local")
+        val saved = store.snapshot()
+        assertNotEquals(initial, saved)
+        assertFalse(store.commitCloud(initial, SyncMerge.empty) { true })
+        assertFalse(store.commitCloud(saved, SyncMerge.empty) { false })
+        var checks = 0
+        assertTrue(runCatching { store.commitCloud(saved, SyncMerge.empty) { ++checks == 1 } }.isFailure)
+        assertEquals(saved, store.snapshot())
+    }
 
     @Test fun optionalTagsAndChunkContextPersistInRoom() = runBlocking {
         val uid = "test:reading:1"

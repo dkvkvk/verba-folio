@@ -24,6 +24,16 @@ class MainActivity : ComponentActivity() {
         setContent { FolioApp(model) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        model.cloud.resume()
+    }
+
+    override fun onPause() {
+        model.cloud.pause()
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == TODAY) {

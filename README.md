@@ -8,7 +8,7 @@
   · <a href="#界面预览">界面预览</a>
 </p>
 
-支持**大学英语四级（46 套）**、**六级（76 套）**与**考研英语（46 套）**真题，集**分大题精读作答、写译工坊、三色荧光标注与摘抄本、听力 A–B 复读与逐句听写、离线 SRS 间隔复习词卡、错题重做、AI 研习助教与端到端加密（E2EE）多端同步**于一体。零自建服务器、无账号绑定、无付费订阅，所有素材按需缓存，断网也可全程练习。
+支持**大学英语四级（46 套）**、**六级（76 套）**与**考研英语（46 套）**真题，集**分大题精读作答、写译工坊、三色荧光标注与摘抄本、听力 A–B 复读与逐句听写、离线 SRS 间隔复习词卡、错题重做、AI 研习助教与端到端加密（E2EE）多端同步**于一体。无需登录即可学习，素材缓存后可离线练习。开发分支提供可自建的账号同步服务，尚未配置公共服务地址。
 
 ![素笺研习案台：听力精听、期刊排版原文与即时判分](docs/screenshots/workbench-light.png)
 
@@ -132,7 +132,7 @@
 ### 4. 多端加密同步与数据主权
 - **模考同步**沿用 `verba-folio-sync-1` 和 `verba-folio-encrypted-1`。未交卷的断点只在本机保存。交卷后，`web_records.examSims` 按场次 `id` 合并，`updated_at` 较新的自评优先，时间相同按固定顺序决胜。未自评时省略 `total`，旧档案可不含此列表。批量入本的高频词、例句、标签和进度走已有词卡同步。旧客户端可能忽略新增字段，建议在支持模考的客户端间同步成绩。
 - **本地加密备份**：三端均支持导出/导入明文或 **`PBKDF2-SHA256 + AES-256-GCM`** 加密备份 JSON，文件跨端完全互通。
-- **端到端加密云同步**：支持 **GitHub 私密 Gist**、**WebDAV**（三端通用），桌面与网页端还支持 **GitHub 私有仓库 / Gitee 私有仓库 / 自定义 HTTP**，以及 Windows 局域网配对直传。口令与令牌仅保存在本机，云端只存密文。
+- **[Verba 云同步](docs/cloud-sync.md)** 已在开发分支接入三端。用邀请码注册或登录已有账号，单独输入档案同步口令。首次核对并确认合并后，默认自动加密保存到服务器。断网时先保存在本机，恢复连接后重试。可查看最近 10 版并找回单条记录。文件备份和原有渠道仍可使用。
 - **内置安全检查更新**：Windows 桌面端与 Android 原生端均支持在设置页一键「检查更新」，下载前强制校验官方发布域、文件体积与 `SHA256SUMS.txt` 后覆盖升级，保留全部学习记录。
 
 ---
@@ -169,14 +169,16 @@
 
 ## 进阶配置（可选）
 
+「备份与同步」优先显示账号登录。开发者可在本机启动 [独立同步服务](docs/cloud-sync.md)，与[完整 Web/PWA 静态包](docs/web-self-host.md) 分开运行。已启用其他自动同步渠道时，请先备份并确认切换目标。GitHub、WebDAV 等选项收在「更多备份方式」中。
+
 <details>
-<summary><strong>多通道云端同步配置与 Cloudflare Worker 示例</strong></summary>
+<summary><strong>更多备份方式与自定义 HTTP 示例</strong></summary>
 
 各端配置同一同步目标与相同「同步口令」即可双向合并 `verba-folio-sync.json`：
 
 | 通道 | 配置说明 |
 | :--- | :--- |
-| **GitHub 私密 Gist（推荐）** | 填写带 `gist` 权限的 Token，Gist ID 可留空自动创建（[生成 Token](https://github.com/settings/tokens/new?scopes=gist&description=Verba%20Folio%20Sync)）。 |
+| **GitHub 私密 Gist** | 填写带 `gist` 权限的 Token，Gist ID 可留空自动创建（[生成 Token](https://github.com/settings/tokens/new?scopes=gist&description=Verba%20Folio%20Sync)）。 |
 | **WebDAV** | 填写 HTTPS 目录（如 Alist / Nextcloud / 坚果云）、用户名与应用密码。 |
 | **GitHub / Gitee 私有仓库** | 填写仓库 Token、`owner/repo`、分支与文件路径。 |
 | **自定义 HTTP** | 填写 HTTPS 端点与可选 Bearer Token（支持 `ETag` / `If-Match` 冲突检测）。 |

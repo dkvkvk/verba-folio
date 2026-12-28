@@ -53,7 +53,7 @@ internal object ArchiveHealth {
         (if (label == "错题") "待攻克错题" else label) to count
     }
 
-    private fun localBackup(raw: JsonObject): JsonObject {
+    internal fun localBackup(raw: JsonObject): JsonObject {
         val incoming = when (raw.str("format")) {
             "cet6-backup" -> buildJsonObject {
                 put("format", SyncMerge.SNAPSHOT)

@@ -100,6 +100,49 @@ class PhoneTest {
     }
 
     @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun cloudLoginPreviewAndCancelOnSmallPhone() {
+        compose.runOnIdle { model.page.value = Destination.Settings }
+        compose.onNodeWithText("备份与跨端同步").performScrollTo().performClick()
+        compose.onNodeWithText("GitHub Gist").assertDoesNotExist()
+        compose.onNodeWithText("更多备份方式").performScrollTo().performClick()
+        compose.onNodeWithText("GitHub Gist").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("登录 / 注册或配对").performScrollTo().performClick()
+        compose.onNodeWithText("注册 / 重设").performScrollTo().performClick()
+        compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("注册或重设密码").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("账号登录").performScrollTo().performClick()
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            server.start()
+            val grant = buildJsonObject {
+                put("access", "a".repeat(43)); put("refresh", "b".repeat(43)); put("expires_in", 900)
+                put("device", "c".repeat(32)); put("archive", "d".repeat(32))
+            }
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json").setBody(grant.toString()))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json")
+                .setHeader("ETag", "\"" + "e".repeat(32) + "\"")
+                .setBody(Crypto.encrypt(roundArchive(), "fresh-secret").toString()))
+            val original = model.archive.value
+            fun fill(label: String, text: String) {
+                compose.onNodeWithText(label).performScrollTo().performTextReplacement(text)
+            }
+            fill("服务地址", server.url("/").toString())
+            fill("用户名", "device-test")
+            fill("登录密码（15–128 位）", "temporary-login-password")
+            compose.onNodeWithText("登录").performScrollTo().performClick()
+            compose.waitUntil(15000) { !model.cloud.view.value.busy }
+            Assert.assertTrue(model.cloud.view.value.report, model.cloud.view.value.account.isNotEmpty())
+            fill("同步口令（仅在本机解密）", "fresh-secret")
+            compose.onNodeWithText("预览并同步").performScrollTo().performClick()
+            compose.waitUntil(15000) { model.cloud.prompt.value != null || !model.cloud.view.value.busy }
+            compose.onNodeWithText("Verba 云同步预览").assertIsDisplayed()
+            compose.onNodeWithText("取消").performClick()
+            compose.waitUntil(15000) { !model.cloud.view.value.busy }
+            Assert.assertEquals(original, model.archive.value)
+            Assert.assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
     fun previewRequiresConfirmationAndRejectsStaleStateAndWrongPassword() {
         compose.runOnIdle { model.page.value = Destination.Settings }
         compose.onNodeWithTag("touch-feedback").performScrollTo().assertIsOn().performClick().assertIsOff()

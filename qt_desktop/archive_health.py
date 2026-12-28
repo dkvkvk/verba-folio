@@ -46,7 +46,7 @@ def overview(payload):
 def overview_text(window):
     values = overview(build_sync_payload(window, include_manual_fixes=True))
     stamps = [entry.get("at", 0) for entry in window.prefs.get("cloud_checkpoints", {}).values()]
-    last = max([window.prefs.get("last_lan_sync", 0), *stamps])
+    last = max([window.prefs.get("last_lan_sync", 0), window.prefs.get("verba_last_sync", 0), *stamps])
     when = datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M") if last else "暂无记录"
     metrics = [("待攻克错题" if k == "wrong" else name) + " " + str(values[k]) for k, name in LABELS.items()]
     return "　·　".join(metrics[:4]) + "\n" + "　·　".join(metrics[4:]) + (

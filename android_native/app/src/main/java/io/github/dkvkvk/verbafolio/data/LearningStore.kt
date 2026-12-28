@@ -9,6 +9,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dkvkvk.verbafolio.BuildConfig
 import io.github.dkvkvk.verbafolio.domain.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +42,9 @@ interface SnapshotDao {
 abstract class LearningDatabase : RoomDatabase() { abstract fun snapshots(): SnapshotDao }
 
 class LearningStore(context: Context) : java.io.Closeable {
+    // A worker opens a separate Room instance. Invalidate observers as soon as the
+    // transaction commits, even if the subsequent upload fails or gets cancelled.
+    private companion object { val cloudCommits = MutableStateFlow(0L) }
     private val database = Room.databaseBuilder(context, LearningDatabase::class.java, "folio-learning.db")
         .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
         .addCallback(object : RoomDatabase.Callback() {
@@ -57,7 +63,8 @@ class LearningStore(context: Context) : java.io.Closeable {
     private val device = prefs.getString("replica", null) ?: ("a-" + UUID.randomUUID().toString().replace("-", "").take(22))
         .also { prefs.edit { putString("replica", it) } }
     val exercises = dao.exercises()
-    val data = dao.observe().map(::decode).flowOn(Dispatchers.Default)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val data = cloudCommits.flatMapLatest { dao.observe() }.map(::decode).flowOn(Dispatchers.Default)
     private fun decode(row: SnapshotRow?) = row?.let { Json.parseToJsonElement(it.payload).jsonObject } ?: SyncMerge.empty
     suspend fun snapshot() = decode(dao.read())
     private suspend fun mutate(change: (JsonObject) -> JsonObject) = database.withTransaction {
@@ -71,6 +78,13 @@ class LearningStore(context: Context) : java.io.Closeable {
         check(current == preview.before) { "预览后本机档案已变化，请重新选择文件。" }
         preview.merged
     }
+    internal suspend fun commitCloud(before: JsonObject, next: JsonObject, active: () -> Boolean): Boolean =
+        database.withTransaction {
+            if (!active() || decode(dao.read()) != before) return@withTransaction false
+            if (before != next) dao.write(SnapshotRow(payload = next.toString()))
+            check(active()) { "同步任务已取消。" }
+            true
+        }.also { committed -> if (committed && before != next) cloudCommits.update { it + 1 } }
     fun wire(payload: JsonObject) = JsonObject(payload + mapOf(
         "lan_format" to JsonPrimitive(SyncMerge.SNAPSHOT), "client" to JsonPrimitive("android"),
         "version" to JsonPrimitive(BuildConfig.VERSION_NAME), "user" to JsonPrimitive(""), "updated_at" to JsonPrimitive(System.currentTimeMillis() / 1000)))

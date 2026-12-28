@@ -1,0 +1,359 @@
+"""Synthetic, entirely offline Qt/transport tests. See scripts/cloud-interop.cjs for the real API."""
+import copy
+import json
+import os
+from pathlib import Path
+import threading
+import time
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import httpx
+from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtWidgets import QPushButton, QScrollArea
+
+from cloud_sync import LAN_FORMAT, SYNC_FORMAT, decrypt_payload, encrypt_payload, loaded_web_records
+from desktop_main import Window, create_application
+from verba_cloud import CloudError, VerbaClient, endpoint, synchronize
+from verba_merge import business, merge, recover, recoverable, validate
+from verba_panel import CloudPanel
+
+SECRET = "a local test passphrase"
+GRANT = dict(archive="a"*32, device="b"*32, access="c"*43, refresh="d"*43, expires_in=900)
+TAG = '"' + "c"*32 + '"'
+SECOND = '"' + "e"*32 + '"'
+
+
+def sample(word="paper", note="first", stamp=4, deleted=False):
+    return validate(dict(format=SYNC_FORMAT, snapshot=dict(format=LAN_FORMAT, study=None,
+                         vocabulary=[dict(term=word, meaning="test", updated_at=stamp)]),
+                         web_records=dict(notes=[dict(uid="q", note=note, updated_at=stamp, deleted=deleted)])))
+
+
+def client(handler):
+    api = VerbaClient("http://127.0.0.1:8787", transport=httpx.MockTransport(handler))
+    api.accept(GRANT)
+    return api
+
+
+class Transport(unittest.TestCase):
+    def setUp(self):
+        self.local = sample()
+        self.puts = []
+        self.options = dict(read=lambda: copy.deepcopy(self.local), commit=self.commit, confirm=lambda _: True,
+                            repeat=SECRET)
+
+    def commit(self, before, value):
+        self.assertEqual(business(self.local), before)
+        self.local = value
+        return True
+
+    def test_origin_envelope_and_ambiguous_errors(self):
+        for bad in ("http://not-local.test", "https://u@test", "https://host/path", "https://host#test",
+                    "http://127.0.0.1:8000?x=y"):
+            with self.assertRaises(ValueError):
+                endpoint(bad)
+        for response in (httpx.Response(404), httpx.Response(302, headers={"Location": "https://example.invalid"}),
+                         httpx.Response(204), httpx.Response(200, json=self.local, headers={"ETag": TAG}),
+                         httpx.Response(200, json={}, headers={"ETag": "W/"+TAG}), httpx.Response(304)):
+            with self.assertRaises((CloudError, ValueError)):
+                client(lambda r: response).pull(SECRET)
+        for doc in (dict(self.local, version="12.0.0"), dict(self.local, future=1),
+                    dict(self.local, web_records={"vocabulary": []}), dict(self.local, web_records={"v6": []})):
+            with self.assertRaises(ValueError):
+                validate(doc)
+        api = client(lambda r: httpx.Response(429, headers={"Retry-After": "95"}))
+        with self.assertRaises(CloudError) as error:
+            api.pull(SECRET)
+        self.assertGreaterEqual(error.exception.delay, 95)
+        with self.assertRaises(CloudError):
+            api.pull(SECRET)
+
+    def test_offline_replay_and_no_duplicate_versions(self):
+        remote = {}
+        def serve(req):
+            self.assertNotIn(SECRET.encode(), req.content)
+            if req.method == "GET":
+                if remote:
+                    self.assertEqual(req.headers["If-None-Match"], TAG)
+                    return httpx.Response(304, headers={"ETag": TAG})
+                return httpx.Response(204, headers={"X-Archive-State": "empty"})
+            self.puts.append((req.headers["Idempotency-Key"], req.content))
+            if len(self.puts) == 1:
+                raise httpx.ReadTimeout("offline")
+            self.assertEqual(req.headers["If-None-Match"], "*")
+            remote.update(json.loads(req.content))
+            return httpx.Response(200, json={"version": 1}, headers={"ETag": TAG})
+        api = client(serve)
+        with self.assertRaises(CloudError):
+            synchronize(api, SECRET, **self.options)
+        self.assertTrue(synchronize(api, SECRET, **self.options)["clean"])
+        self.assertEqual(self.puts[0], self.puts[1])
+        with self.assertRaises(ValueError):
+            api.pull("not the passphrase")
+        self.assertFalse(synchronize(api, SECRET, **self.options)["sent"])
+        self.assertEqual(len(self.puts), 2)
+
+    def test_cas_edits_storage_failure_and_approval(self):
+        remote = encrypt_payload(sample("river", "remote", 7), SECRET)
+        updated = encrypt_payload(sample("third", "parallel", 9), SECRET)
+        def serve(req):
+            second = len(self.puts) > 0
+            if req.method == "GET":
+                return httpx.Response(200, json=updated if second else remote,
+                                      headers={"ETag": SECOND if second else TAG})
+            self.puts.append(json.loads(req.content))
+            self.assertEqual(req.headers["If-Match"], SECOND if second else TAG)
+            if not second:
+                return httpx.Response(412)
+            self.local["web_records"]["notes"][0].update(note="newer", updated_at=11)
+            return httpx.Response(200, json={"version": 3}, headers={"ETag": '"'+"f"*32+'"'})
+        api = client(serve)
+        with self.assertRaises(OSError):
+            synchronize(api, SECRET, **dict(self.options, commit=lambda *_: (_ for _ in ()).throw(OSError())))
+        self.assertIsNone(synchronize(api, SECRET, **dict(self.options, confirm=lambda _: False)))
+        self.assertFalse(self.puts)
+        result = synchronize(api, SECRET, **self.options)
+        self.assertFalse(result["clean"])
+        saved = decrypt_payload(self.puts[-1], SECRET)
+        self.assertEqual(saved["web_records"]["notes"][0]["note"], "parallel")
+        self.assertEqual({w["term"] for w in saved["snapshot"]["vocabulary"]}, {"paper", "river", "third"})
+        self.assertEqual(self.local["web_records"]["notes"][0]["note"], "newer")
+
+    def test_deletions_in_either_direction_require_explicit_preview(self):
+        live, deleted = sample(), sample(stamp=99, deleted=True)
+        for self.local, other, key in ((live, deleted, "deleted"), (deleted, live, "remote_deleted")):
+            remote = encrypt_payload(other, SECRET)
+            def serve(req):
+                self.assertEqual(req.method, "GET")
+                return httpx.Response(200, json=remote, headers={"ETag": TAG})
+            api = client(serve)
+            with self.assertRaisesRegex(ValueError, "删除"):
+                synchronize(api, SECRET, automatic=True, **self.options)
+            previews = []
+            self.assertIsNone(synchronize(api, SECRET, **dict(self.options, confirm=previews.append)))
+            self.assertEqual(previews[0][key], 1)
+
+    def test_history_restores_one_newer_than_tombstone(self):
+        old = sample()
+        # Older clients omitted this flag on live records.
+        old["web_records"]["notes"][0].pop("deleted")
+        current = sample("later", "", 100, True)
+        choices = recoverable(old, current)
+        selected = next(c for c in choices if c[0] == "notes")
+        result = recover(current, selected)
+        self.assertEqual(result["web_records"]["notes"][0]["note"], "first")
+        self.assertFalse(result["web_records"]["notes"][0].get("deleted"))
+        self.assertEqual([r["term"] for r in result["snapshot"]["vocabulary"]], ["later"])
+        self.assertEqual(business(merge(result, current)), business(result))
+        self.assertEqual(business(merge(current, result)), business(result))
+
+    def test_edit_during_commit_is_included_before_upload(self):
+        remote = encrypt_payload(sample("river", "remote", 7), SECRET)
+        def serve(req):
+            if req.method == "GET":
+                return httpx.Response(200, json=remote, headers={"ETag": TAG})
+            self.puts.append(decrypt_payload(json.loads(req.content), SECRET))
+            return httpx.Response(200, json={"version": 2}, headers={"ETag": SECOND})
+        def commit(before, result):
+            self.commit(before, copy.deepcopy(result))
+            self.local["web_records"]["notes"][0].update(note="new edit", updated_at=10)
+            return business(self.local)
+        result = synchronize(client(serve), SECRET, **dict(self.options, commit=commit))
+        self.assertTrue(result["clean"])
+        self.assertEqual(len(self.puts), 1)
+        self.assertEqual(self.puts[0]["web_records"]["notes"][0]["note"], "new edit")
+
+
+class Gui(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_application()
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        self.window = Window(self.path)
+        self.window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        self.window.resize(1024, 700)
+        self.window.show()
+        self.app.processEvents()
+        self.c = self.window.verba
+
+    def tearDown(self):
+        self.window.close()
+        self.wait(lambda: not self.c.job)
+        self.assertFalse(any(t.isActive() for t in self.window.findChildren(QTimer)))
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def wait(self, check):
+        deadline = time.monotonic() + 18
+        while time.monotonic() < deadline:
+            self.app.processEvents()
+            if check():
+                return
+            time.sleep(.01)
+        self.fail(self.c.message)
+
+    def test_interruption_replays_without_overwriting_later_edits(self):
+        p = self.c.profile
+        local = p.read()
+        merged = merge(local, sample("interruptedword"))
+        with patch("cloud_sync.write_json", side_effect=OSError("fail after wordbook")):
+            with self.assertRaises(OSError):
+                p.commit(business(local), merged)
+        self.assertTrue(p.journal.exists())
+        self.window.book.merge([dict(term="lateredit", meaning="kept")])
+        reopened = Window(self.path)
+        try:
+            self.assertFalse(p.journal.exists())
+            self.assertIn("lateredit", reopened.book.items)
+            self.assertIn("interruptedword", reopened.book.items)
+            self.assertEqual(loaded_web_records(reopened)["notes"][0]["note"], "first")
+            reopened.verba.profile.resume()
+            self.assertEqual(len(loaded_web_records(reopened)["notes"]), 1)
+        finally:
+            reopened.close()
+            reopened.deleteLater()
+
+    def test_pending_study_replays_once_when_bank_opens_and_retries_failure(self):
+        p, api = self.c.profile, self.window.api
+        study = dict(format="cet6-backup", version=1, sessions=[], wrong_book=[], favorites=[],
+                     text_marks=[], manual_fixes=[], notes=[dict(uid="q", text="saved", updated_at="2026-01-01")])
+        local = p.read()
+        remote = sample("stagedword")
+        remote["snapshot"]["study"] = study
+        self.assertTrue(p.commit(business(local), merge(local, remote)))
+        self.assertIn("stagedword", self.window.book.items)
+        self.assertEqual(p.read()["snapshot"]["study"], study)
+        self.assertFalse(p.journal.exists())
+        imports = []
+        def request(route, *args, **kwargs):
+            if route == "backup/export":
+                return copy.deepcopy(study)
+            self.assertEqual(route, "backup/import")
+            imports.append(kwargs["data"]["data"])
+            if len(imports) == 1:
+                raise RuntimeError("待导入试卷尚未就绪")
+            return {"imported": {"sessions": 0}}
+        with (patch.object(api, "client", object()), patch.object(api, "request", side_effect=request),
+              patch.object(self.window, "refresh_synced_theme")):
+            with self.assertRaises(RuntimeError):
+                p.read()
+            self.assertTrue(p.staged.is_file())
+            self.assertEqual(p.read()["snapshot"]["study"], study)
+            p.resume()
+            self.assertFalse(p.staged.exists())
+            self.assertEqual(imports, [study, study])
+            p.staged.write_text("null", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                p.resume()
+            self.assertTrue(p.staged.exists())
+
+    def test_switched_account_discards_queued_actions_and_logout_results(self):
+        c = self.c
+        for logout in (False, True):
+            original = c.client = client(lambda _: None)
+            replacement = client(lambda _: None)
+            called, started, pause = [], threading.Event(), threading.Event()
+            def work(main):
+                started.set()
+                pause.wait(5)
+                main(lambda: called.append("old write"))
+            self.assertTrue(c.perform(original, work, lambda _: called.append("old result"), logout=logout))
+            self.wait(started.is_set)
+            c.client = replacement
+            c.message = "new account"
+            pause.set()
+            self.wait(lambda: not c.job)
+            self.assertIs(c.client, replacement)
+            self.assertEqual(c.message, "new account")
+            self.assertEqual(called, [])
+            self.assertFalse(self.window.cloud_gate.busy)
+
+    def test_controller_runs_off_gui_and_discards_closed_or_switched_results(self):
+        for switch in (False, True):
+            c = self.c
+            panel = CloudPanel(self.window)
+            panel.show()
+            log = []
+            pause = threading.Event()
+            original = self.window.book.path
+            def work(main):
+                worker = QThread.currentThread() != self.app.thread()
+                main(lambda: log.append(worker and QThread.currentThread() == self.app.thread()))
+                pause.wait(5)
+                main(lambda: log.append(False))
+            self.assertTrue(c.perform(client(lambda _: None), work, lambda _: log.append(False), owner=panel))
+            self.wait(lambda: log)
+            if switch:
+                self.window.book.path = original.parent / "another" / original.name
+            else:
+                panel.reject()
+            pause.set()
+            self.wait(lambda: not c.job)
+            self.window.book.path = original
+            self.assertEqual(log, [True])
+            self.assertFalse(self.window.cloud_gate.busy)
+            panel.close()
+            panel.deleteLater()
+
+    def test_narrow_sign_in_and_sync(self):
+        c = self.c
+        panel = CloudPanel(self.window)
+        panel.resize(508, 470)
+        panel.show()
+        def check():
+            self.app.processEvents()
+            scroll = panel.findChild(QScrollArea)
+            self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+            for b in panel.findChildren(QPushButton):
+                if b.isVisibleTo(panel):
+                    self.assertGreaterEqual(b.width(), b.fontMetrics().horizontalAdvance(b.text()))
+        for mode in (1, 2, 0):
+            panel.mode.setCurrentIndex(mode)
+            check()
+        payload = encrypt_payload(sample("extra"), SECRET)
+        def service(req):
+            if req.url.path.endswith("/login"):
+                return httpx.Response(200, json=GRANT)
+            if req.method == "PUT":
+                return httpx.Response(200, json={"version": 2}, headers={"ETag": SECOND})
+            return httpx.Response(200, json=payload, headers={"ETag": TAG})
+        api = VerbaClient("http://127.0.0.1:8787", transport=httpx.MockTransport(service))
+        panel.url.setText(api.base)
+        panel.username.setText("sample")
+        panel.password.setText("Synthetic-login-only")
+        with patch("verba_panel.VerbaClient", return_value=api):
+            panel.submit.click()
+            self.wait(lambda: not c.job)
+        self.assertTrue(c.linked, c.message)
+        self.assertFalse(panel.password.text())
+        check()
+        panel.secret.setText(SECRET)
+        with patch.object(panel, "confirm", return_value=True):
+            panel.sync_button.click()
+            self.wait(lambda: not c.job)
+        self.assertIn("extra", self.window.book.items, c.message)
+        self.assertFalse(c.dirty, c.message)
+        self.assertTrue(c.automatic)
+        self.assertEqual(c.profile.device.exists(), os.name == "nt")
+        if os.name == "nt":
+            protected = c.profile.device.read_text(encoding="utf-8")
+            self.assertNotIn(SECRET, protected)
+            self.assertNotIn(GRANT["refresh"], protected)
+            from assistant import protect
+            stored = json.loads(protect(json.loads(protected), decrypt=True))
+            self.assertEqual(stored["secret"], "")
+            self.assertEqual(stored["grant"]["device"], GRANT["device"])
+        self.assertNotIn(SECRET, self.window.settings.read_text(encoding="utf-8"))
+        panel.close()
+        panel.deleteLater()
+
+
+if __name__ == "__main__":
+    unittest.main()

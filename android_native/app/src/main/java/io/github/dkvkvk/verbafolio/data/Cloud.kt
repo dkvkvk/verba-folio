@@ -25,7 +25,7 @@ private const val FILENAME = "verba-folio-sync.json"
 private val jsonType = "application/json; charset=utf-8".toMediaType()
 private val network = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
     .callTimeout(35, TimeUnit.SECONDS).build()
-private fun Response.data(limit: Int = Crypto.CLOUD_LIMIT): ByteArray = ByteArrayOutputStream().use { target ->
+internal fun Response.data(limit: Int = Crypto.CLOUD_LIMIT): ByteArray = ByteArrayOutputStream().use { target ->
     body?.byteStream()?.copyBounded(target, limit.toLong())
     target.toByteArray()
 }

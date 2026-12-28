@@ -31,6 +31,8 @@ from ui import (AppStyle, ChoiceBox, reading_scale_choice, FONT_OPTIONS, Job, TH
                 label, menu_button, metric_strip, navigation_icon, opened_file, reader, resolved_fonts, scroll_body,
                 set_rows, stylesheet, table, theme_colors, toolbar)
 from tools_dialogs import CloudSyncDialog, LanDialog, UpdateDialog
+from verba_profile import Controller as VerbaController
+from verba_panel import CloudPanel
 from study_plans import MockSetup, StudyReport, TodayPage, coach_snapshot
 from study_tools import mistake_export
 from sprint import wrong_rows
@@ -932,12 +934,13 @@ class Preferences(QWidget):
         details.addWidget(self.archive_summary)
         content.addWidget(archive)
         content.addWidget(label("学习记录", "Heading"))
-        content.addWidget(label("导出练习进度、错题、收藏、笔记、标记和词卡，或通过 GitHub 私密仓库/Gist 与网页版互通。", "Muted"))
+        content.addLayout(toolbar(button("登录与云同步", window.show_verba_cloud, "Primary"),
+                                  label("自动加密保存到服务器，可离线学习。", "Muted"), None))
         content.addLayout(toolbar(button("导出本地备份 JSON", self.export_backup, "Primary"),
                                   button("加密导出备份 JSON", self.export_encrypted_backup),
                                   button("预览并导入备份", self.import_backup), None))
         content.addLayout(toolbar(button("局域网同步", window.show_lan),
-                                  button("云端同步（网页互通）", window.show_cloud_sync, "Primary"),
+                                  button("更多备份方式", window.show_cloud_sync),
                                   button("打开网页版 ↗", lambda: QDesktopServices.openUrl(QUrl(WEB_SYNC_URL))),
                                   button("数据互传帮助", lambda: window.show_sync_help("overview"), "Quiet"), None))
         content.addStretch(1)
@@ -1337,6 +1340,7 @@ class Window(QMainWindow):
         self.cloud_job = None
         self.cloud_closing = False
         self.cloud_auto_error = ""
+        self.verba = VerbaController(self)
         self.auto_sync_requested = True
         self.auto_sync_after = time.monotonic() + .75
         sync_timer = QTimer(self)
@@ -1392,6 +1396,7 @@ class Window(QMainWindow):
         )
         self.apply_module_visibility()
         self.rebuild_plugin_navigation()
+        self.verba.recover()
         self.go("today")
         self.refresh_cloud_badge()
         QTimer.singleShot(0, self.setFocus)
@@ -1405,6 +1410,7 @@ class Window(QMainWindow):
         if self.cloud_closing:
             return
         self.api.start(allow_empty=True)
+        self.verba.recover()
         self.go(self.current)
 
     def save_prefs(self):
@@ -1494,7 +1500,21 @@ class Window(QMainWindow):
         LanDialog(self).exec()
         self.go(self.current)
 
+    def show_verba_cloud(self):
+        if self.cloud_gate.busy:
+            self.status.setText("正在同步，请稍候。")
+            return
+        dialog = CloudPanel(self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+        self.refresh_cloud_badge()
+        self.go(self.current)
+
     def show_cloud_sync(self, *, quick=False):
+        if quick and self.verba.linked and not self.prefs.get("auto_sync"):
+            return self.show_verba_cloud()
         if not self.cloud_gate.begin():
             self.status.setText("正在同步，请稍候。")
             return
@@ -1510,6 +1530,13 @@ class Window(QMainWindow):
         self.refresh_cloud_badge()
 
     def refresh_cloud_badge(self):
+        c = self.verba
+        if c.linked and not self.prefs.get("auto_sync"):
+            self.cloud_badge.setText("同步中…" if c.job else "同步待处理" if c.failed else "待同步" if c.dirty else "已同步")
+            self.cloud_badge.setToolTip(c.message)
+            self.cloud_quick.setVisible(not c.job and (c.dirty or c.failed))
+            return
+        self.cloud_badge.setToolTip("")
         target = cloud_target(cloud_profile(self.prefs))
         checkpoint = self.prefs.get("cloud_checkpoints", {}).get(target)
         pending = False
@@ -1549,6 +1576,10 @@ class Window(QMainWindow):
             self.preferences.refresh_archive()
 
     def poll_cloud_sync(self):
+        if self.verba.linked and not self.prefs.get("auto_sync"):
+            self.verba.poll()
+            self.refresh_cloud_badge()
+            return
         old_digest = self._cloud_digest
         self.refresh_cloud_badge()
         if old_digest != self._cloud_digest:
@@ -1665,7 +1696,8 @@ class Window(QMainWindow):
         tools_menu.addAction("番茄专注钟", self.open_focus)
         tools_menu.addAction("专注白噪音", self.open_ambient)
         tools_menu.addSeparator()
-        tools_menu.addAction("云端同步", self.show_cloud_sync)
+        tools_menu.addAction("登录与云同步", self.show_verba_cloud)
+        tools_menu.addAction("更多备份方式", self.show_cloud_sync)
         tools_menu.addAction("局域网同步", self.show_lan)
 
         help_menu = bar.addMenu("帮助(&H)")
@@ -1987,7 +2019,8 @@ class Window(QMainWindow):
         pages = [Command(nav.text(), "插件" if key.startswith("plugin:") else "栏目", lambda name=key: self.go(name),
                          f"{key} {'研习案台' if key == 'papers' else 'plugin 扩展 商店' if key == 'plugins' else ''}")
                  for key, nav in self.navigation.items() if not nav.isHidden()]
-        pages.append(Command("云端互通", "栏目", self.show_cloud_sync, "sync"))
+        pages.append(Command("云端互通", "栏目", self.show_verba_cloud, "sync login"))
+        pages.append(Command("更多备份方式", "栏目", self.show_cloud_sync, "backup"))
         for row in self.plugins.list_plugins():
             if not row["enabled"]:
                 pages.append(Command(f"安装插件：{row['name']}", "插件库", lambda: self.go("plugins"),
@@ -2327,6 +2360,7 @@ class Window(QMainWindow):
         self.papers.local_archive.setEnabled(True)
         self.papers.download.setText("下载题库")
         self.status.setText("题库已就绪" if self.api.client else "词卡可离线使用")
+        self.verba.recover()
         self.go(self.current)
 
     def bank_error(self, message):
@@ -2352,6 +2386,7 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.cloud_closing = True
+        self.verba.cancel()
         try:
             maximized = bool(self.isMaximized())
             geom = self.normalGeometry() if maximized else self.geometry()

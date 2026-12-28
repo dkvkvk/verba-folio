@@ -178,6 +178,11 @@
   .merge-preview .highlight-editor-form { grid-template-rows: auto auto minmax(0,1fr) auto; min-height: 0; }
   .merge-details { overflow-y: auto; margin: 4px 0; }
   .merge-preview p { max-height: 22dvh; overflow-y: auto; }
+  .vf-cloud .row button { flex: 1 1 120px; min-height: 44px; }
+  .vf-cloud input { font-size: 16px; scroll-margin-block: 110px; }
+  .vf-cloud summary small { display: block; margin: 6px 0 0; }
+  .vf-cloud .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .vf-history .vf-list button { min-height: 44px; }
   .page-root > .card, .workbench-grid .card { padding: 14px; }
   .listening-panel :is(button, select), .phrasebook-card button { min-height: 40px; }
   .sprint-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; }

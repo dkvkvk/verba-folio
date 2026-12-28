@@ -1,3 +1,7 @@
 /web/content/
 /node_modules/
+/.venv/
 __pycache__/
+/.verba-cloud/
+/cloud_server/*.sqlite*
+/cloud_server/*.db*

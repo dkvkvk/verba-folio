@@ -27,7 +27,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     private val store = LearningStore(app)
     internal val prefs = store.prefs
     val assets = Assets(app)
-    val archive = store.data.stateIn(viewModelScope, SharingStarted.Eagerly, SyncMerge.empty)
+    val archive = store.data
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SyncMerge.empty)
     internal val drill = MutableStateFlow<DrillRound?>(null)
     private var drillTimer: Job? = null
     internal fun startDrill(round: DrillRound) {
@@ -61,6 +62,9 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val loading = MutableStateFlow(false)
     internal val preview = MutableStateFlow<ImportPreview?>(null)
     internal val lastSyncAt = MutableStateFlow(prefs.getLong("last-sync-at", 0))
+    internal val cloud = CloudSession(app, viewModelScope, store, lastSyncAt) {
+        !loading.value && preview.value == null
+    }
     internal val haptics = MutableStateFlow(prefs.getBoolean("touch-feedback", true))
     internal fun touchFeedback(enabled: Boolean) {
         haptics.value = enabled
@@ -172,6 +176,15 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     init {
         refreshList()
         hall.restore()
+        viewModelScope.launch {
+            archive.drop(1).collect { cloud.changed() }
+        }
+        viewModelScope.launch {
+            CloudDevice.backgroundChanges.filter { it > 0 }.collect {
+                lastSyncAt.value = prefs.getLong("last-sync-at", 0)
+                cloud.backgroundChanged()
+            }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             combine(archive, exam, countdown, goal) { payload, _, _, _ -> payload }.collect {
                 VerbaStatusWidgetProvider.refresh(app, it)
@@ -651,7 +664,7 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun sync(mode: String, target: String, user: String, token: String, passphrase: String) {
-        if (loading.value || preview.value != null) return
+        if (loading.value || preview.value != null || cloud.view.value.busy) return
         if (passphrase.isBlank()) { messages.tryEmit("请填写与其他设备相同的同步口令。"); return }
         loading.value = true
         run {

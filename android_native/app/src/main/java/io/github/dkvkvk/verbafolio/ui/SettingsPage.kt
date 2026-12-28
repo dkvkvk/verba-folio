@@ -62,6 +62,7 @@ internal fun SettingsPage(model: FolioModel) {
     var cloudPhrase by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var cloudMode by rememberSaveable { mutableStateOf("gist") }
+    var otherBackup by rememberSaveable { mutableStateOf(false) }
     var target by rememberSaveable(cloudMode, gist) { mutableStateOf(if (cloudMode == "gist") gist else "") }
     var username by rememberSaveable { mutableStateOf("") }
     var optionalAudio by rememberSaveable(audioBase) { mutableStateOf(audioBase) }
@@ -129,6 +130,7 @@ internal fun SettingsPage(model: FolioModel) {
                     }
 
                     "sync" -> {
+                        VerbaCloudCard(model.cloud, !loading && preview == null)
                         StudyCard {
                             Text("文件备份", style = MaterialTheme.typography.titleLarge)
                             Text("填写口令可导出加密备份。导入前请输入原口令，预览并确认后才合并。",
@@ -149,8 +151,11 @@ internal fun SettingsPage(model: FolioModel) {
                                 ) { Text("导入备份") }
                             }
                         }
-                        StudyCard {
-                            Text("跨端加密同步", style = MaterialTheme.typography.titleLarge)
+                        OutlinedButton({ otherBackup = !otherBackup }, Modifier.fillMaxWidth()) {
+                            Text(if (otherBackup) "收起更多备份方式" else "更多备份方式")
+                        }
+                        if (otherBackup) StudyCard {
+                            Text("其他加密同步渠道", style = MaterialTheme.typography.titleLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 FilterChip(cloudMode == "gist", { cloudMode = "gist" }, { Text("GitHub Gist") })
                                 FilterChip(cloudMode == "webdav", { cloudMode = "webdav" }, { Text("WebDAV") })
@@ -384,7 +389,7 @@ internal fun SettingsPage(model: FolioModel) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingsRow(
                 title = "备份与跨端同步",
-                subtitle = "加密 JSON 导入导出 · GitHub Gist / WebDAV",
+                subtitle = "账号登录 · 云端自动保存 · 文件备份",
                 onClick = { subpage = "sync" },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -475,9 +475,9 @@
           <div class="guide-grid">
             <div class="guide-card">
               <strong>方式一 · 云端双向同步</strong>
-              <p class="muted">桌面版与网页版可通过 GitHub、WebDAV、Gitee 或自建 HTTP 端点合并记录。</p>
+              <p class="muted">登录 Verba 账号并设置单独的同步口令。第一次确认合并后，三端默认加密保存到服务器。</p>
               <div class="row" style="margin-top:8px;">
-                <button type="button" class="guide-inline-link jump-tab" data-topic="cloud">查看 5 步配置 →</button>
+                <button type="button" class="guide-inline-link jump-tab" data-topic="cloud">其他通道配置 →</button>
                 <button type="button" class="guide-inline-link jump-sync" data-go="sync">前往云端互通 →</button>
               </div>
             </div>

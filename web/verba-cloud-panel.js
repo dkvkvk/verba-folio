@@ -1,0 +1,403 @@
+// Only the origin, a non-secret login change marker and the sync preference are stored.
+(function (root) {
+  "use strict";
+  const cloud = root.VerbaCloud;
+  const labels = { vocabulary: "词卡", compositions: "写译", highlights: "高亮", notes: "笔记",
+    videoLinks: "视频", mastery: "掌握状态", examSims: "模考", mistakeTags: "错因", bookmarks: "收藏", attempts: "作答" };
+
+  async function choose(options) {
+    if (!options.length) throw Error("这份历史中没有可单独找回的差异记录。");
+    const sheet = document.createElement("dialog");
+    sheet.className = "quick-dialog vf-history";
+    sheet.setAttribute("aria-label", "选择要找回的记录");
+    sheet.innerHTML = '<form method="dialog" class="highlight-editor-form"><h2 class="card-title">选择要找回的记录</h2>' +
+      '<input class="input-control" type="search" aria-label="筛选记录" placeholder="输入关键词筛选">' +
+      '<div class="vf-list"></div><button class="btn-quiet" value="">取消</button></form>';
+    const filter = sheet.querySelector("input"), list = sheet.querySelector(".vf-list");
+    const rows = options.map(({ field, row }, n) => [n, labels[field] + " · " +
+      [row.term, row.meaning, row.paper_key, row.uid || row.key, row.draft || row.text || row.note || row.bvid || row.id,
+        row.tags?.join(" ")].filter(Boolean).join(" · ").slice(0, 240)]);
+    filter.oninput = () => {
+      list.replaceChildren();
+      for (const [n, label] of rows) {
+        if (!label.toLowerCase().includes(filter.value.trim().toLowerCase())) continue;
+        const button = document.createElement("button");
+        button.value = String(n);
+        button.type = "button";
+        button.className = "btn-secondary";
+        button.textContent = label;
+        button.onclick = () => sheet.close(button.value);
+        list.append(button);
+        if (list.children.length >= 100) { list.append("输入关键词可缩小范围。"); break; }
+      }
+    };
+    filter.oninput();
+    document.body.append(sheet);
+    return new Promise(resolve => {
+      sheet.onclose = () => { sheet.remove(); resolve(sheet.returnValue ? options[Number(sheet.returnValue)] : null); };
+      root.VerbaExperience.openDialog(sheet, "input");
+    });
+  }
+
+  function create(state, { gate, saveState, mergeSavedProgress, applyAppearance, updateSyncBadge, refreshOverview, canSync }) {
+    const c = state.cloud;
+    let api, pass = "", automatic = false, timer, retryAt = 0, renderStatus = () => {};
+    let status = "", detail = "", synchronizedRevision, autoPending = false;
+    const addressKey = "vf-remembered-service";
+    const autoKey = "vf-server-auto";
+    let restoring = false, rememberLogin = true;
+    let binding = "", clearPanel = () => {}, activeDialog;
+    function preferred(key) {
+      try { return localStorage.getItem(key) || ""; } catch { return ""; }
+    }
+    function prefer(key, value) {
+      try {
+        if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
+        return true;
+      } catch { return false; }
+    }
+    function service(raw) {
+      // Support the original origin-only preference. The marker also distinguishes
+      // two logins on the same server, without storing account or device identifiers.
+      try { return JSON.parse(raw)?.origin || ""; } catch { return raw; }
+    }
+    async function dialog(show) {
+      if (document.querySelector("dialog[open]")) return null;
+      const answer = show();
+      const opened = activeDialog = document.querySelector("dialog[open]");
+      try { return await answer; }
+      finally { if (activeDialog === opened) activeDialog = null; }
+    }
+    const ask = options => dialog(() => root.VerbaExperience.ask(options));
+    const report = (text, reason = "") => {
+      status = text; detail = reason;
+      renderStatus();
+      updateSyncBadge();
+    };
+    const currentStatus = () => !api?.account ? "" : !navigator.onLine ? "离线，已存本机" :
+      !pass && !gate.busy && status !== "需要处理" ? "已登录，待解锁" :
+      status === "需要处理" ? status : synchronizedRevision !== c.revision ? "待同步" : status;
+    const canRun = () => !document.hidden && !document.querySelector("dialog[open], #cloud-preview:not([hidden])") &&
+      !document.activeElement?.matches("textarea, input:not([type=checkbox]), [contenteditable=true]") && canSync();
+    const read = () => {
+      mergeSavedProgress(undefined, true);
+      return root.VerbaSync.buildPayload(state.snapshot, state.webRecords);
+    };
+    function schedule() {
+      clearTimeout(timer);
+      if (!api?.account || !automatic || !pass || c.autoSync || document.hidden || !navigator.onLine) return;
+      if (gate.busy) { autoPending = true; return; }
+      timer = setTimeout(() => {
+        if (!automatic || !api || c.autoSync || !navigator.onLine || document.hidden) return;
+        if (!canRun()) { retryAt = Date.now() + 10000; schedule(); return; }
+        run(true);
+      }, Math.max(1000, retryAt - Date.now()));
+    }
+    function stopAuto() {
+      automatic = false;
+      clearTimeout(timer);
+      autoPending = false;
+      renderStatus();
+    }
+    function disconnect() {
+      const old = api;
+      api = null; pass = ""; binding = ""; synchronizedRevision = undefined; retryAt = 0;
+      stopAuto();
+      activeDialog?.close();
+      clearPanel();
+      return old;
+    }
+    function checkLogin() {
+      if (!api || preferred(addressKey) === binding) return true;
+      disconnect().close();
+      report("", preferred(addressKey) ? "另一标签页已更换登录，请刷新后重新解锁。" : "另一标签页已退出，本机学习记录已保留。");
+      return false;
+    }
+    root.addEventListener("storage", event => {
+      if (event.key === addressKey || event.key === null) checkLogin();
+      if (event.key === autoKey && event.newValue === "off") stopAuto();
+    });
+    root.addEventListener("pageshow", checkLogin);
+    function commit(result) {
+      const previous = [state.snapshot, state.webRecords];
+      [state.snapshot, state.webRecords] = [result.snapshot, result.web_records];
+      try { saveState(); }
+      catch (error) {
+        [state.snapshot, state.webRecords] = previous;
+        throw error;
+      }
+      applyAppearance();
+      refreshOverview(state);
+    }
+    async function run(auto, version, entered = pass, repeat = "") {
+      if (!checkLogin() || !api?.account || (auto && !automatic)) return;
+      if (!navigator.onLine) { report("离线，已存本机"); return; }
+      if (!gate.begin()) { if (auto) schedule(); return; }
+      const active = api;
+      const current = () => api === active && checkLogin() && !!active.account && (!auto || (automatic && !c.autoSync));
+      try {
+        autoPending = false;
+        report("待同步", "正在核对档案…");
+        saveState();
+        const io = {
+          read, current, commit, choose: options => dialog(() => choose(options)), ready: canRun,
+          backup: text => root.VerbaStudyTools.download(text, "verba-before-restore-" + Date.now() + ".encrypted.json", "application/json"),
+          confirm: async (s, result, remote, retries) => {
+            const currentLocal = read();
+            const list = Object.entries(labels).map(([field, title]) => {
+              const count = doc => {
+                const rows = field === "vocabulary" ? doc?.snapshot.vocabulary : Object.values(doc?.web_records?.[field] || {});
+                return rows?.filter(row => !row.deleted).length || 0;
+              };
+              return [title, [currentLocal, remote, result].map(count).join(" → ")];
+            });
+            return ask({
+              title: version ? "历史恢复预览" : "Verba 云同步预览",
+              message: (retries ? "档案已变化，已重新计算。" : "") +
+                (version ? "会先下载当前本机加密备份，再把选中记录作为新修改合并。请保留备份。" :
+                  "本机会把当前学习档案合并到此账号。请确认这些记录属于你，确认前不会写入学习档案。"),
+              details: [["记录概览", "本机 → 云端 → 合并后"], ...list,
+                ["本机变化", "新增 " + s.added + " · 更新 " + s.updated + " · 移除 " + s.deleted],
+                ["云端移除", s.remoteDeleted + " 条"],
+                ["同一条内容不同", s.conflicts + " 条"]],
+              confirmLabel: version ? "备份并恢复" : "确认合并",
+            });
+          },
+        };
+        const execute = () => cloud.synchronize(active, entered, io, { automatic: auto, version, repeat });
+        const outcome = navigator.locks ? await navigator.locks.request("vf-cloud:" + active.account, execute) : await execute();
+        if (!current()) return;
+        if (!outcome) { report(currentStatus(), "已取消，未提交预览。"); return; }
+        if (auto && !canRun()) { autoPending = true; report("待同步", "编辑完成后将继续自动同步。"); return; }
+        if (!pass) automatic = !c.autoSync && preferred(autoKey) !== "off";
+        pass = entered;
+        const oldTime = c.lastSyncAt;
+        const revision = c.revision;
+        c.lastSyncAt = Math.floor(Date.now() / 1000);
+        try { saveState(); } catch (error) { c.lastSyncAt = oldTime; throw error; }
+        refreshOverview(state);
+        if (outcome.clean && c.revision === revision) {
+          synchronizedRevision = revision;
+          autoPending = false;
+          report("已同步", outcome.sent ? "已保存新的加密版本。" : "云端内容一致，无需重复上传。");
+        } else { autoPending = true; report("待同步"); }
+      } catch (error) {
+        if (!current()) return;
+        if (error.code === "editing" || error.code === 0 || error.code >= 500 || error.code === 429) {
+          retryAt = Date.now() + Math.max(10, error.retry || 0) * 1000;
+          autoPending = true;
+          report("待同步", error.message);
+        } else {
+          if (error.code === 401) stopAuto();
+          report("需要处理", error.name === "QuotaExceededError" ? "本机存储已满，请导出备份并腾出空间。" : error.message);
+        }
+      } finally {
+        gate.finish();
+        renderStatus();
+        if (autoPending) schedule();
+      }
+    }
+
+    async function remember(client) {
+      if (api !== client || !checkLogin()) return "";
+      if (!rememberLogin) {
+        if (prefer(addressKey, "")) { binding = ""; return "本次临时登录。"; }
+        return "未能清除原登录偏好，请检查浏览器存储。";
+      }
+      try {
+        await client.remember();
+        if (api !== client || !checkLogin()) return "";
+        const next = JSON.stringify({ origin: new URL(client.base).origin, change: crypto.randomUUID() });
+        if (prefer(addressKey, next)) { binding = next; return "已保持登录。"; }
+      } catch { /* Sign-in succeeded. Keep the current access token until it expires. */ }
+      if (api === client && checkLogin() && prefer(addressKey, "")) binding = "";
+      return "浏览器未能保持登录，关闭后请重新登录。";
+    }
+    async function resume() {
+      const saved = preferred(addressKey), address = service(saved);
+      if (!address || restoring || api || !navigator.onLine) return;
+      restoring = true;
+      renderStatus();
+      try {
+        const client = cloud.connect(address);
+        await client.remember();
+        if (api || preferred(addressKey) !== saved) { client.close(); return; }
+        binding = saved;
+        api = client;
+        report("待同步", "登录已恢复。请用同步口令解锁档案。");
+      } catch (error) {
+        if (api || preferred(addressKey) !== saved) return;
+        if (error.code === 401) prefer(addressKey, "");
+        report("", error.code === 401 ? "登录已过期，请重新登录。" : "暂时无法恢复登录，本机可继续学习。");
+      } finally {
+        restoring = false;
+        renderStatus();
+      }
+    }
+    root.addEventListener("online", resume);
+    queueMicrotask(resume);
+    function mount(panel) {
+      panel.innerHTML = '<summary>Verba 云同步 <small class="muted">服务器加密保存</small></summary>' +
+        '<p class="muted">仅连接你信任的服务。首次合并后默认自动同步。登录密码和同步口令请分开设置。</p>' +
+        '<div data-login class="form-grid"><label for="vf-url">服务地址</label>' +
+        '<input id="vf-url" class="input-control" type="url" autocomplete="off" placeholder="https://… 或本机回环地址">' +
+        '<label for="vf-name">设备名称</label><input id="vf-name" class="input-control" maxlength="48" value="网页浏览器">' +
+        '<label for="vf-mode">连接方式</label><select id="vf-mode" class="input-control">' +
+        '<option value="login">账号登录</option><option value="register">注册 / 重设密码</option><option value="pair">设备配对 / 仅用邀请码</option></select>' +
+        '<label for="vf-user">用户名</label><input id="vf-user" class="input-control" autocomplete="off" maxlength="32" placeholder="3–32 个字，支持中文">' +
+        '<label for="vf-password">登录密码</label><input id="vf-password" class="input-control" type="password" autocomplete="off" placeholder="15–128 个字符">' +
+        '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="off">' +
+        '<label for="vf-code">邀请、配对或恢复码</label><input id="vf-code" class="input-control" type="password" autocomplete="off"></div>' +
+        '<label class="cloud-auto-sync" data-remember><input id="vf-remember" type="checkbox" checked> 保持登录（公用设备请取消）</label>' +
+        '<div class="row"><button id="vf-join" class="btn-secondary">连接设备</button><button id="vf-complete" class="btn-primary" hidden>完成配对</button>' +
+        '<button id="vf-leave" class="btn-quiet" hidden>退出本机</button></div>' +
+        '<p class="muted" id="vf-detail" role="status"></p><div data-connected hidden>' +
+        '<p data-device></p><div class="form-grid"><label for="vf-secret">同步口令</label>' +
+        '<input id="vf-secret" class="input-control" type="password" autocomplete="new-password" placeholder="仅在本机解密">' +
+        '<label for="vf-repeat">首次创建请再次输入</label><input id="vf-repeat" class="input-control" type="password" autocomplete="new-password"></div>' +
+        '<label class="cloud-auto-sync"><input id="vf-auto" type="checkbox"> 自动同步（当前标签页，先确认一次合并）</label>' +
+        '<div class="row"><button id="vf-sync" class="btn-primary">预览并同步</button><button id="vf-history" class="btn-secondary">历史版本</button>' +
+        '<button id="vf-pair" class="btn-secondary">生成配对码</button><button id="vf-devices" class="btn-quiet">设备与申请</button></div>' +
+        '<div class="vf-list" data-list></div></div>';
+      const get = selector => panel.querySelector(selector);
+      const list = get("[data-list]");
+      const addButton = (title, task) => {
+        const button = document.createElement("button");
+        button.className = "btn-secondary";
+        button.textContent = title;
+        button.onclick = handle(task);
+        list.append(button);
+      };
+      let busy = false;
+      const mode = get("#vf-mode");
+      get("#vf-url").value = service(preferred(addressKey));
+      get("#vf-remember").checked = rememberLogin;
+      get("#vf-remember").onchange = e => { rememberLogin = e.target.checked; };
+      mode.onchange = () => {
+        const login = mode.value === "login", register = mode.value === "register";
+        for (const [id, hidden] of Object.entries({ user: !login && !register, password: !login && !register,
+          again: !register, code: login })) {
+          get("#vf-" + id).hidden = get('[for="vf-' + id + '"]').hidden = hidden;
+        }
+        get('[for="vf-code"]').textContent = register ? "邀请码或恢复码" : "邀请、配对或恢复码";
+        get("#vf-password").value = get("#vf-again").value = get("#vf-code").value = "";
+        get("#vf-join").textContent = login ? "登录" : register ? "注册或重设密码" : "连接设备";
+      };
+      mode.onchange();
+      clearPanel = () => {
+        mode.value = "login"; mode.onchange();
+        get("#vf-secret").value = get("#vf-repeat").value = get("#vf-user").value = "";
+        list.replaceChildren();
+      };
+      renderStatus = () => {
+        if (!panel.isConnected) return;
+        const linked = !!api?.account;
+        panel.open ||= linked || !!api?.awaiting;
+        get("[data-connected]").hidden = !linked;
+        get("[data-remember]").hidden = get("[data-login]").hidden = get("#vf-join").hidden = linked || !!api?.awaiting;
+        get("#vf-leave").hidden = !linked && !api?.awaiting;
+        get("#vf-complete").hidden = !api?.awaiting;
+        get("#vf-auto").checked = automatic;
+        get("#vf-auto").disabled = !pass || busy;
+        get("[data-device]").textContent = linked ? api.base + " · 档案 " + api.account.slice(0, 8) : "";
+        get("#vf-detail").textContent = [currentStatus(), detail].filter(Boolean).join(" · ");
+        get("#vf-secret").placeholder = pass ? "本次已解锁" : "仅在本机解密";
+        panel.querySelectorAll("button").forEach(b => { b.disabled = busy || gate.busy || restoring; });
+      };
+      function handle(fn) {
+        return async () => {
+          if (busy || gate.busy || restoring || !checkLogin()) return;
+          const active = api;
+          busy = true;
+          renderStatus();
+          try { await fn(); }
+          catch (error) { if (!active || api === active) report("需要处理", error.message); }
+          finally { busy = false; renderStatus(); }
+        };
+      }
+      get("#vf-join").onclick = handle(async () => {
+        const method = mode.value, code = method === "login" ? undefined : get("#vf-code").value.trim();
+        const name = get("#vf-name").value.trim(), username = get("#vf-user").value.trim();
+        const password = get("#vf-password").value;
+        if (method === "register" && password !== get("#vf-again").value) throw Error("两次登录密码不一致。");
+        const client = cloud.connect(get("#vf-url").value);
+        get("#vf-password").value = get("#vf-again").value = "";
+        if (code?.startsWith("recover-") && !await ask({ title: "使用恢复码",
+          message: "将撤销旧设备和旧登录密码。重设密码请使用注册入口和原用户名。仍需原同步口令才能解密。", confirmLabel: "恢复设备访问" })) return;
+        const recovery = method === "pair" ? await client.join(code, name) : await client.signIn(username, password, name, code);
+        api = client;
+        binding = preferred(addressKey);
+        get("#vf-code").value = get("#vf-user").value = "";
+        if (recovery) await ask({ title: "请单独保存恢复码",
+          message: "只显示一次。它可以找回设备访问权，无法找回口令。", details: [["恢复码", recovery]], confirmLabel: "已妥善保存" });
+        const message = client.awaiting ? "请在原设备「设备与申请」中批准，再点完成配对。" :
+          await remember(client) + "输入口令以预览合并。";
+        if (api === client) report("待同步", message);
+      });
+      get("#vf-complete").onclick = handle(async () => {
+        const client = api;
+        await client.complete();
+        const message = await remember(client);
+        if (api === client) report("待同步", "配对完成，请输入口令。" + message);
+      });
+      get("#vf-leave").onclick = handle(async () => {
+        const old = disconnect();
+        if (!old.awaiting) prefer(addressKey, "");
+        try { await old.logout(); report("", "已退出，本机学习记录已保留。"); }
+        catch { report("", "本机已退出。服务未确认撤销，请从另一台设备撤销。"); }
+      });
+      function manual(version) {
+        const entered = get("#vf-secret").value || pass, repeat = get("#vf-repeat").value;
+        get("#vf-secret").value = get("#vf-repeat").value = "";
+        return run(false, version, entered, repeat);
+      }
+      get("#vf-sync").onclick = handle(() => manual());
+      get("#vf-auto").onchange = async event => {
+        if (!event.target.checked) { prefer(autoKey, "off"); stopAuto(); return; }
+        if (c.autoSync) {
+          if (!await ask({ title: "切换自动同步通道", message: "将停用原通道的自动同步，保留其档案。",
+            confirmLabel: "切换到 Verba" })) { renderStatus(); return; }
+          c.autoSync = false;
+          try { saveState(); } catch { c.autoSync = true; renderStatus(); return; }
+          document.getElementById("cloud-auto-sync").checked = false;
+        }
+        automatic = true;
+        prefer(autoKey, "on");
+        schedule();
+      };
+      get("#vf-pair").onclick = handle(async () => {
+        const code = await api.pair();
+        list.textContent = "配对码 " + code + " · 5 分钟内有效。新设备输入后，点「设备与申请」核对名称。";
+      });
+      const devices = async () => {
+        const data = await api.devices();
+        list.replaceChildren();
+        for (const item of data.pending) addButton("批准配对 · " + item.name, async () => {
+          if (await ask({ title: "批准新设备", message: "确认是你的设备「" + item.name + "」？", confirmLabel: "批准" })) {
+            await api.approve(item.id); await devices();
+            list.prepend("已批准，请在新设备上点「完成配对」。");
+          }
+        });
+        for (const device of data.devices) {
+          if (device.id === api.device) continue;
+          addButton("撤销 · " + device.name + " · " + new Date(device.seen * 1000).toLocaleString(), async () => {
+            if (await ask({ title: "撤销设备", message: "停止「" + device.name + "」访问云档案。本机记录仍会保留。",
+              confirmLabel: "撤销" })) { await api.revoke(device.id); await devices(); }
+          });
+        }
+        if (!list.children.length) list.textContent = "暂无其他设备或待批准申请。";
+      };
+      get("#vf-devices").onclick = handle(devices);
+      get("#vf-history").onclick = handle(async () => {
+        const history = await api.history();
+        list.replaceChildren();
+        if (!history.length) list.textContent = "还没有历史版本。";
+        for (const row of history) addButton("查看第 " + row.version + " 版 · " + new Date(row.ts * 1000).toLocaleString() +
+          " · " + Math.ceil(row.size / 1024) + " KiB · " + row.device.slice(0, 8), () => manual(row.version));
+      });
+      renderStatus();
+    }
+    return { mount, schedule, stopAuto, get status() { return currentStatus(); }, get automatic() { return automatic; } };
+  }
+  root.VerbaCloudPanel = { create };
+})(window);

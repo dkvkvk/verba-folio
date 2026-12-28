@@ -450,6 +450,7 @@ async function run(browser, base, viewport, useMobile = false) {
     await checkLayout(page, [spellingCalendar, "[data-spelling-days]"]);
     assert.match(await page.locator("#page-root").innerText(), /拼对 2 词/);
     await nav("云端互通");
+    await page.locator("#other-sync summary").click();
     await page.locator("#cloud-token").fill("isolated-mock-token");
     await page.locator("#cloud-sync-btn").click();
     await page.getByText("双向互通完成", { exact: false }).first().waitFor();
@@ -496,6 +497,13 @@ async function run(browser, base, viewport, useMobile = false) {
     await page.locator(".library-transfer summary").click();
     await checkLayout(page, ["#vocab-library-search", "#vocab-library-import"]);
     await result.locator("summary").click();
+    // Simulate the pending debounce completing just after the card's actions were opened.
+    await search.evaluate(input => new Promise(resolve => {
+      const observer = new MutationObserver(() => { observer.disconnect(); resolve(); });
+      observer.observe(document.getElementById("vocab-library-results"), { childList: true });
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }));
+    assert.equal(await result.getByRole("button", { name: "编辑" }).isVisible(), true);
     await result.getByRole("button", { name: "编辑" }).click();
     await checkLayout(page, ["#vocab-edit-term", "#vocab-edit-meaning"]);
     await page.locator("#vocab-edit-term").fill("echo revised");
@@ -947,6 +955,7 @@ async function checkVersion29(browser, base, viewport, useMobile) {
     await button("目标近 30 天").click();
     assert.equal(await page.locator(".goal-calendar li").count(), 30);
     await nav("云端互通");
+    await page.locator("#other-sync summary").click();
     await checkLayout(page, ["#cloud-mode", "#cloud-token", "#export-json-btn"]);
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json-btn").click()]);
     assert.match(download.suggestedFilename(), /^verba-folio-backup-\d{4}-\d{2}-\d{2}\.json$/);
@@ -1492,6 +1501,7 @@ async function checkVersion32(browser, base, site, viewport, useMobile) {
       ["gitee_repo", `/mock-sync/gitee/api/v5/repos/student/study-${tag}/contents/notes/folio.json`, "gitee-secret"],
       ["custom_http", `/mock-sync/http/${tag}`, "http-secret"],
     ]) {
+      await page.locator("#other-sync summary").click();
       await find("#cloud-mode").selectOption(mode);
       assert.equal(await find("#cloud-token").inputValue(), "");
       await find("#cloud-token").fill(secret);
@@ -1657,6 +1667,7 @@ async function checkVersion33(browser, base, viewport, useMobile) {
     await checkLayout(page, [".listening-panel", ".listening-dictation", "[data-line-play]"]);
 
     await nav("云端互通");
+    await page.locator("#other-sync summary").click();
     await find("#cloud-mode").selectOption("custom_http");
     await find("#cloud-url").fill(base + "mock-sync/v33");
     const before = await stored();
@@ -1832,6 +1843,7 @@ async function checkVersion34(browser, base, viewport, useMobile) {
     await checkLayout(page, [".period-report-grid", "#period-report-export"]);
 
     await nav("云端互通");
+    await page.locator("#other-sync summary").click();
     await find("#cloud-mode").selectOption("custom_http");
     await find("#cloud-url").fill(base + "mock-sync/v34");
     await find("#cloud-passphrase").fill(phrase);
@@ -1840,6 +1852,7 @@ async function checkVersion34(browser, base, viewport, useMobile) {
     assert.equal(wire.format, "verba-folio-encrypted-1");
     assert.doesNotMatch(JSON.stringify(wire), /"from"|来自|研习口令/);
     await page.goto(base + "?page=sync");
+    await page.locator("#other-sync summary").click();
     assert.equal(await find("#cloud-passphrase").inputValue(), phrase);
     const localBefore = await page.evaluate(() => JSON.parse(localStorage.verba_folio_web_state_v1).snapshot);
     await find("#cloud-preview-btn").click();
@@ -1917,6 +1930,7 @@ async function checkStorageRecovery(browser, base) {
       format: "verba-folio-sync-1", snapshot: { format: "cet-lan-snapshot-1", study: null, vocabulary: [] },
     } }));
     await page.getByRole("button", { name: "云端互通", exact: true }).click();
+    await page.locator("#other-sync summary").click();
     await page.locator("#cloud-mode").selectOption("custom_http");
     await page.locator("#cloud-url").fill(base + "mock-sync/storage-preview");
     await page.locator("#cloud-preview-btn").click();
