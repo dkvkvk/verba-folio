@@ -262,20 +262,28 @@
     root.addEventListener("online", resume);
     queueMicrotask(resume);
     function mount(panel) {
-      panel.innerHTML = '<summary>Verba 云同步 <small class="muted">服务器加密保存</small></summary>' +
-        '<p class="muted">仅连接你信任的服务。首次合并后默认自动同步。登录密码和同步口令请分开设置。</p>' +
-        '<div data-login class="form-grid"><label for="vf-url">服务地址</label>' +
-        '<input id="vf-url" class="input-control" type="url" autocomplete="off" placeholder="https://… 或本机回环地址">' +
-        '<label for="vf-name">设备名称</label><input id="vf-name" class="input-control" maxlength="48" value="网页浏览器">' +
-        '<label for="vf-mode">连接方式</label><select id="vf-mode" class="input-control">' +
-        '<option value="login">账号登录</option><option value="register">注册 / 重设密码</option><option value="pair">设备配对 / 仅用邀请码</option></select>' +
-        '<label for="vf-user">用户名</label><input id="vf-user" class="input-control" autocomplete="off" maxlength="32" placeholder="3–32 个字，支持中文">' +
-        '<label for="vf-password">登录密码</label><input id="vf-password" class="input-control" type="password" autocomplete="off" placeholder="15–128 个字符">' +
-        '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="off">' +
+      panel.innerHTML = '<summary>Verba 云同步</summary>' +
+        '<form data-login method="post" novalidate>' +
+        '<div id="vf-mode" role="group" aria-label="账号操作">' +
+        '<button type="button" class="btn-quiet" data-mode="login">账号登录</button>' +
+        '<button type="button" class="btn-quiet" data-mode="register">注册 / 重设</button>' +
+        '<button type="button" class="btn-quiet" data-mode="pair">设备配对</button></div>' +
+        '<p class="muted" data-hint hidden></p><p data-target hidden></p>' +
+        '<div class="form-grid"><label for="vf-user">用户名</label>' +
+        '<input id="vf-user" class="input-control" autocapitalize="none" spellcheck="false" maxlength="32" enterkeyhint="next">' +
+        '<label for="vf-password">登录密码</label><input id="vf-password" class="input-control" type="password">' +
+        '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="new-password">' +
         '<label for="vf-code">邀请、配对或恢复码</label><input id="vf-code" class="input-control" type="password" autocomplete="off"></div>' +
         '<label class="cloud-auto-sync" data-remember><input id="vf-remember" type="checkbox" checked> 保持登录（公用设备请取消）</label>' +
         '<p data-temporary class="muted" hidden>备用站仅本次登录。需要保持登录时请使用 <a href="https://red2blue.xyz/" target="_blank" rel="noopener noreferrer">正式站</a>。两站的本机记录独立保存。</p>' +
-        '<div class="row"><button id="vf-join" class="btn-secondary">连接设备</button><button id="vf-complete" class="btn-primary" hidden>完成配对</button>' +
+        '<button type="submit" id="vf-join" class="btn-primary">登录</button>' +
+        '<details id="vf-advanced"><summary>高级设置</summary>' +
+        '<p class="muted">仅自建服务需要更改地址。更改地址会清空密码和验证码。</p>' +
+        '<div class="form-grid"><label for="vf-url">服务地址</label>' +
+        '<input id="vf-url" class="input-control" type="url" autocomplete="off" placeholder="https://… 或本机回环地址">' +
+        '<label for="vf-name">设备名称</label><input id="vf-name" class="input-control" maxlength="48" value="网页浏览器" autocomplete="off"></div>' +
+        '<button type="button" id="vf-reset" class="btn-quiet">恢复默认设置</button></details></form>' +
+        '<div class="row" data-actions hidden><button id="vf-complete" class="btn-primary" hidden>完成配对</button>' +
         '<button id="vf-leave" class="btn-quiet" hidden>退出本机</button></div>' +
         '<p class="muted" id="vf-detail" role="status"></p><div data-connected hidden>' +
         '<p data-device></p><div class="form-grid"><label for="vf-secret">同步口令</label>' +
@@ -294,31 +302,66 @@
         button.onclick = handle(task);
         list.append(button);
       };
-      let busy = false;
-      const mode = get("#vf-mode");
+      let busy = false, mode = "login";
       const url = get("#vf-url");
-      url.value = service(preferred(addressKey)) || cloud.defaultService(root.location);
+      const defaultService = cloud.defaultService(root.location);
+      const advanced = get("#vf-advanced");
+      url.value = service(preferred(addressKey)) || defaultService;
+      advanced.open = !url.value;
       function loginPreference() {
+        const standard = !!defaultService && url.value.trim() === defaultService;
         const temporary = cloud.temporaryLogin(root.location, url.value);
+        get("[data-remember]").hidden = temporary;
         get("#vf-remember").disabled = temporary;
         get("#vf-remember").checked = rememberLogin && !temporary;
         get("[data-temporary]").hidden = !temporary || !!api?.account || !!api?.awaiting;
+        get("#vf-user").autocomplete = standard ? "username" : "off";
+        get("#vf-password").autocomplete = !standard ? "off" : mode === "register" ? "new-password" : "current-password";
+        const target = get("[data-target]");
+        target.hidden = standard;
+        if (!standard) {
+          try { target.textContent = "自定义服务 · " + new URL(cloud.endpoint(url.value)).origin; }
+          catch { target.textContent = "请在高级设置中填写可信的同步服务地址。"; }
+        }
       }
-      url.oninput = loginPreference;
+      function clearCredentials() {
+        get("#vf-password").value = get("#vf-again").value = get("#vf-code").value = "";
+      }
+      url.oninput = () => { clearCredentials(); loginPreference(); };
+      get("#vf-reset").onclick = () => {
+        if (url.value !== defaultService) clearCredentials();
+        url.value = defaultService;
+        get("#vf-name").value = get("#vf-name").defaultValue;
+        advanced.open = !defaultService;
+        loginPreference();
+      };
       get("#vf-remember").onchange = e => { rememberLogin = e.target.checked; };
-      mode.onchange = () => {
-        const login = mode.value === "login", register = mode.value === "register";
+      function selectMode(value) {
+        mode = value;
+        const login = mode === "login", register = mode === "register";
+        for (const b of panel.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+        get("[data-hint]").hidden = login;
+        get("[data-hint]").textContent = register ? "新账号使用邀请码，重设密码使用恢复码。登录密码和同步口令请分开设置。" :
+          "在已登录的设备上生成配对码，或使用邀请码连接。";
+        get("#vf-user").placeholder = register ? "3–32 个字，支持中文" : "输入用户名";
+        get("#vf-password").placeholder = register ? "15–128 个字符" : "输入登录密码";
+        get("#vf-password").enterKeyHint = login ? "go" : "next";
         for (const [id, hidden] of Object.entries({ user: !login && !register, password: !login && !register,
           again: !register, code: login })) {
           get("#vf-" + id).hidden = get('[for="vf-' + id + '"]').hidden = hidden;
         }
         get('[for="vf-code"]').textContent = register ? "邀请码或恢复码" : "邀请、配对或恢复码";
-        get("#vf-password").value = get("#vf-again").value = get("#vf-code").value = "";
+        clearCredentials();
         get("#vf-join").textContent = login ? "登录" : register ? "注册或重设密码" : "连接设备";
-      };
-      mode.onchange();
+        loginPreference();
+      }
+      for (const b of panel.querySelectorAll("[data-mode]")) {
+        b.onclick = () => { if (mode !== b.dataset.mode) selectMode(b.dataset.mode); };
+      }
+      selectMode("login");
       clearPanel = () => {
-        mode.value = "login"; mode.onchange();
+        selectMode("login");
+        advanced.open = !url.value;
         get("#vf-secret").value = get("#vf-repeat").value = get("#vf-user").value = "";
         list.replaceChildren();
       };
@@ -328,15 +371,17 @@
         panel.open ||= linked || !!api?.awaiting;
         get("[data-connected]").hidden = !linked;
         loginPreference();
-        get("[data-remember]").hidden = get("[data-login]").hidden = get("#vf-join").hidden = linked || !!api?.awaiting;
+        get("[data-login]").hidden = linked || !!api?.awaiting;
+        get("[data-actions]").hidden = !linked && !api?.awaiting;
         get("#vf-leave").hidden = !linked && !api?.awaiting;
         get("#vf-complete").hidden = !api?.awaiting;
         get("#vf-auto").checked = automatic;
         get("#vf-auto").disabled = !pass || busy;
-        get("[data-device]").textContent = linked ? api.base + " · 档案 " + api.account.slice(0, 8) : "";
+        const origin = linked ? new URL(api.base).origin : "";
+        get("[data-device]").textContent = linked ? (origin === defaultService ? "已登录" : origin) + " · 档案 " + api.account.slice(0, 8) : "";
         get("#vf-detail").textContent = [currentStatus(), detail].filter(Boolean).join(" · ");
         get("#vf-secret").placeholder = pass ? "本次已解锁" : "仅在本机解密";
-        panel.querySelectorAll("button").forEach(b => { b.disabled = busy || gate.busy || restoring; });
+        panel.querySelectorAll("button, [data-login] input:not(#vf-remember)").forEach(b => { b.disabled = busy || gate.busy || restoring; });
       };
       function handle(fn) {
         return async () => {
@@ -349,12 +394,19 @@
           finally { busy = false; renderStatus(); }
         };
       }
-      get("#vf-join").onclick = handle(async () => {
-        const method = mode.value, code = method === "login" ? undefined : get("#vf-code").value.trim();
+      const join = handle(async () => {
+        if (api) return;
+        const method = mode, code = method === "login" ? undefined : get("#vf-code").value.trim();
         const name = get("#vf-name").value.trim(), username = get("#vf-user").value.trim();
         const password = get("#vf-password").value;
+        if (method !== "pair" && (!username || !password)) throw Error("请填写用户名和登录密码。");
+        if (method === "pair" && !code) throw Error("请输入配对码、邀请码或恢复码。");
         if (method === "register" && password !== get("#vf-again").value) throw Error("两次登录密码不一致。");
-        const client = cloud.connect(get("#vf-url").value);
+        let client;
+        try {
+          if (!name) throw Error("请在高级设置中填写设备名称。");
+          client = cloud.connect(url.value);
+        } catch (error) { advanced.open = true; throw error; }
         get("#vf-password").value = get("#vf-again").value = "";
         if (code?.startsWith("recover-") && !await ask({ title: "使用恢复码",
           message: "将撤销旧设备和旧登录密码。重设密码请使用注册入口和原用户名。仍需原同步口令才能解密。", confirmLabel: "恢复设备访问" })) return;
@@ -371,6 +423,11 @@
           await remember(client, tempStored) + "输入口令以预览合并。";
         if (api === client) report("待同步", message);
       });
+      get("[data-login]").onsubmit = async event => {
+        event.preventDefault();
+        await join();
+        if (!api && detail) get("#vf-detail").scrollIntoView({ block: "nearest" });
+      };
       get("#vf-complete").onclick = handle(async () => {
         const client = api;
         await client.complete();

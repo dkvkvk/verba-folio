@@ -8,9 +8,12 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QLi
                                QListWidgetItem, QVBoxLayout)
 
 from runtime import write_json
-from ui import ChoiceBox, box, button, choose, label, scroll_body, toolbar
+from ui import SegmentedOptions, box, button, choose, label, scroll_body, toolbar
 from verba_cloud import VerbaClient
 from verba_merge import LABELS
+
+DEFAULT_SERVICE = "https://red2blue.xyz"
+DEFAULT_DEVICE = "Windows 桌面"
 
 
 def field(placeholder="", *, secret=False):
@@ -39,32 +42,58 @@ class CloudPanel(QDialog):
         body.addWidget(label("Verba 云同步", "Heading"))
         self.login, login = box("Flat", 0, 8)
         body.addWidget(self.login)
-        login.addWidget(label("首次合并后默认自动保存到服务器。登录密码和档案同步口令请分开设置。", "Muted"))
+        self.mode = SegmentedOptions([("账号登录", 0), ("注册 / 重设", 1), ("设备配对", 2)])
+        login.addWidget(self.mode)
+        self.hint = label("", "Muted")
+        login.addWidget(self.hint)
+        self.target = label("")
+        login.addWidget(self.target)
         self.form = form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.url = field("HTTPS 服务地址或本机回环地址")
-        self.url.setText("https://red2blue.xyz")
+        self.url.setText(DEFAULT_SERVICE)
         self.name = field()
-        self.name.setText("Windows 桌面")
+        self.name.setText(DEFAULT_DEVICE)
         self.name.setMaxLength(48)
-        self.mode = ChoiceBox()
-        self.mode.addItems(["账号登录", "注册 / 重设密码", "设备配对 / 仅用邀请码"])
         self.username = field("3–32 个字，支持中文")
         self.username.setMaxLength(32)
         self.password = field("15–128 个字符", secret=True)
         self.again = field(secret=True)
         self.code = field(secret=True)
-        for text, edit in (("服务地址", self.url), ("设备名称", self.name), ("连接方式", self.mode),
-                           ("用户名", self.username), ("登录密码", self.password), ("确认登录密码", self.again),
+        for text, edit in (("用户名", self.username), ("登录密码", self.password), ("确认登录密码", self.again),
                            ("邀请或恢复码", self.code)):
             form.addRow(text, edit)
+            edit.setAccessibleName(text)
         login.addLayout(form)
         self.stay = QCheckBox("保持登录（公用设备请取消）")
         self.stay.setChecked(os.name == "nt")
         self.stay.setEnabled(os.name == "nt")
         login.addWidget(self.stay)
         self.submit = button("登录", self.join, "Primary")
-        login.addLayout(toolbar(self.submit, None))
+        self.advanced = button("高级设置", style="Quiet")
+        self.advanced.setCheckable(True)
+        login.addLayout(toolbar(self.submit, None, self.advanced))
+        self.options, options = box("Flat", 0, 8)
+        options.addWidget(label("仅自建服务需要更改地址。更改地址会清空密码和验证码。", "Muted"))
+        custom = QFormLayout()
+        custom.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        custom.addRow("服务地址", self.url)
+        custom.addRow("设备名称", self.name)
+        options.addLayout(custom)
+        self.reset_button = button("恢复默认设置", self.reset_service, "Quiet")
+        options.addLayout(toolbar(self.reset_button, None))
+        login.addWidget(self.options)
+        self.options.hide()
+        self.advanced.toggled.connect(self.show_options)
+        self.url.textChanged.connect(self.service_changed)
+        self.name.textChanged.connect(self.login_ready)
+        for edit in (self.username, self.password, self.again, self.code):
+            edit.textChanged.connect(self.login_ready)
+        self.username.returnPressed.connect(self.password.setFocus)
+        self.password.returnPressed.connect(lambda: self.submit.click() if self.mode.currentData() == 0 else self.again.setFocus())
+        self.again.returnPressed.connect(self.code.setFocus)
+        self.code.returnPressed.connect(self.submit.click)
+        self.service_changed()
         self.mode.currentIndexChanged.connect(self.mode_changed)
         self.mode_changed()
         self.complete = button("原设备已批准，完成配对", self.finish_pair, "Primary")
@@ -105,17 +134,48 @@ class CloudPanel(QDialog):
         self.finished.connect(lambda _: c.cancel(self))
         c.changed.connect(self.render)
         self.render()
+        if not c.linked:
+            self.username.setFocus()
+
+    def show_options(self, opened):
+        self.options.setVisible(opened)
+        self.advanced.setText("收起高级设置" if opened else "高级设置")
+
+    def reset_service(self):
+        self.url.setText(DEFAULT_SERVICE)
+        self.name.setText(DEFAULT_DEVICE)
+
+    def service_changed(self):
+        for edit in (self.password, self.again, self.code):
+            edit.clear()
+        address = self.url.text().strip()
+        self.target.setVisible(address != DEFAULT_SERVICE)
+        self.target.setText("自定义服务 · " + (address or "未填写地址"))
+        self.login_ready()
+
+    def login_ready(self):
+        mode = self.mode.currentData()
+        ready = bool(self.url.text().strip() and self.name.text().strip())
+        self.advanced.setEnabled(ready or not self.advanced.isChecked())
+        self.submit.setEnabled(ready and (mode == 2 or bool(self.username.text().strip() and self.password.text()))
+                               and (mode == 0 or bool(self.code.text().strip())))
 
     def mode_changed(self):
-        mode = self.mode.currentIndex()
+        mode = self.mode.currentData()
+        self.hint.setText(["首次确认合并后，学习进度会自动加密保存。",
+                           "新账号使用邀请码，重设密码使用恢复码。登录密码和同步口令请分开设置。",
+                           "在已登录的设备上生成配对码，或使用邀请码连接。"][mode])
+        self.password.setPlaceholderText("15–128 个字符" if mode == 1 else "输入登录密码")
         self.form.setRowVisible(self.username, mode != 2)
         self.form.setRowVisible(self.password, mode != 2)
         self.form.setRowVisible(self.again, mode == 1)
         self.form.setRowVisible(self.code, mode != 0)
-        self.form.labelForField(self.code).setText("邀请或恢复码" if mode == 1 else "配对 / 邀请 / 恢复码")
+        self.code.setAccessibleName("邀请或恢复码" if mode == 1 else "配对 / 邀请 / 恢复码")
+        self.form.labelForField(self.code).setText(self.code.accessibleName())
         self.submit.setText(["登录", "注册或重设密码", "连接设备"][mode])
         for edit in (self.password, self.again, self.code):
             edit.clear()
+        self.login_ready()
 
     @Slot()
     def render(self):
@@ -132,7 +192,8 @@ class CloudPanel(QDialog):
         for widget in (self.login, self.connected, self.complete, self.logout):
             widget.setEnabled(not c.job)
         if linked:
-            self.account.setText(c.client.base + "  ·  档案 " + c.client.grant["archive"][:8])
+            service = c.client.base.removesuffix("/v1")
+            self.account.setText(("已登录" if service == DEFAULT_SERVICE else service) + "  ·  档案 " + c.client.grant["archive"][:8])
         self.secret.setPlaceholderText("本次已解锁" if c.secret else "仅在本机加解密")
         with QSignalBlocker(self.auto), QSignalBlocker(self.remember):
             self.auto.setChecked(c.automatic)
@@ -158,7 +219,7 @@ class CloudPanel(QDialog):
 
     def join(self):
         c = self.control
-        mode = self.mode.currentIndex()
+        mode = self.mode.currentData()
         user, password = self.username.text().strip(), self.password.text()
         name, code = self.name.text().strip(), self.code.text().strip()
         if mode == 1 and password != self.again.text():
@@ -169,6 +230,7 @@ class CloudPanel(QDialog):
         try:
             client = VerbaClient(self.url.text())
         except ValueError:
+            self.advanced.setChecked(True)
             self.status.setText("请填写 HTTPS 地址，本机调试可用 http://127.0.0.1:8787。")
             return
         self.password.clear()

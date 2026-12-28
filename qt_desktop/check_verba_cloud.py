@@ -315,9 +315,28 @@ class Gui(unittest.TestCase):
             for b in panel.findChildren(QPushButton):
                 if b.isVisibleTo(panel):
                     self.assertGreaterEqual(b.width(), b.fontMetrics().horizontalAdvance(b.text()))
+        check()
+        self.assertTrue(panel.username.isVisible() and panel.password.isVisible())
+        self.assertFalse(panel.url.isVisible() or panel.name.isVisible() or panel.target.isVisible())
+        self.assertFalse(panel.submit.isEnabled())
         for mode in (1, 2, 0):
-            panel.mode.setCurrentIndex(mode)
+            panel.mode.group.button(mode).click()
+            self.assertEqual(panel.mode.currentData(), mode)
+            self.assertFalse(panel.url.isVisible())
             check()
+        panel.advanced.click()
+        check()
+        self.assertTrue(panel.url.isVisible() and panel.name.isVisible())
+        panel.password.setText("mock-only")
+        panel.url.setText("https://custom.example")
+        self.assertFalse(panel.password.text())
+        panel.advanced.click()
+        self.assertTrue(panel.target.isVisible())
+        self.assertIn("custom.example", panel.target.text())
+        panel.advanced.click()
+        panel.reset_button.click()
+        panel.advanced.click()
+        self.assertFalse(panel.target.isVisible() or panel.url.isVisible())
         payload = encrypt_payload(sample("extra"), SECRET)
         def service(req):
             if req.url.path.endswith("/login"):
@@ -325,14 +344,16 @@ class Gui(unittest.TestCase):
             if req.method == "PUT":
                 return httpx.Response(200, json={"version": 2}, headers={"ETag": SECOND})
             return httpx.Response(200, json=payload, headers={"ETag": TAG})
-        api = VerbaClient("http://127.0.0.1:8787", transport=httpx.MockTransport(service))
-        panel.url.setText(api.base)
+        api = VerbaClient("https://red2blue.xyz", transport=httpx.MockTransport(service))
         panel.username.setText("sample")
         panel.password.setText("Synthetic-login-only")
-        with patch("verba_panel.VerbaClient", return_value=api):
-            panel.submit.click()
+        with patch("verba_panel.VerbaClient", return_value=api) as connect:
+            self.assertTrue(panel.submit.isEnabled())
+            panel.password.returnPressed.emit()
             self.wait(lambda: not c.job)
+            connect.assert_called_once_with("https://red2blue.xyz")
         self.assertTrue(c.linked, c.message)
+        self.assertNotIn("https://", panel.account.text())
         self.assertFalse(panel.password.text())
         check()
         panel.secret.setText(SECRET)

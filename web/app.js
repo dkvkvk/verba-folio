@@ -405,7 +405,7 @@
     const weak = !offline && (["slow-2g", "2g"].includes(connection?.effectiveType) || connection?.rtt >= 800);
     const failed = Boolean(target && state.cloud.autoSync && state.cloud.autoError === target);
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
-      : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本地学习 · 未配置云端");
+      : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
       const badge = document.getElementById(id);
       if (badge.textContent !== text) badge.textContent = text;

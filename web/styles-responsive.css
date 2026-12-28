@@ -180,10 +180,11 @@
   .merge-preview p { max-height: 22dvh; overflow-y: auto; }
   .vf-cloud .row button { flex: 1 1 120px; min-height: 44px; }
   .vf-cloud input { font-size: 16px; scroll-margin-block: 110px; }
-  .vf-cloud summary small { display: block; margin: 6px 0 0; }
+  .vf-cloud [data-login] .form-grid { gap: 6px; }
+  .vf-cloud [data-login] .input-control { min-height: 44px; }
   .vf-cloud .form-grid { grid-template-columns: minmax(0, 1fr); }
   .vf-history .vf-list button { min-height: 44px; }
-  .page-root > .card, .workbench-grid .card { padding: 14px; }
+  .page-root > .card, .vf-overview > .card, .workbench-grid .card { padding: 14px; }
   .listening-panel :is(button, select), .phrasebook-card button { min-height: 40px; }
   .sprint-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
   .sprint-fields > :is(select, .date-field) { width: 100%; min-width: 0; }

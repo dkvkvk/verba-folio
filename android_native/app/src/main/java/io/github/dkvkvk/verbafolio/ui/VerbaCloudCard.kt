@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dkvkvk.verbafolio.data.VerbaApi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,11 +28,11 @@ internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     StudyCard {
         Text("Verba 云同步", style = MaterialTheme.typography.titleLarge)
-        Text(if (state.account.isEmpty()) "登录后自动加密保存到服务器，断网时先保存到本机。" else state.account,
+        Text(if (state.account.isEmpty()) "首次合并后自动加密保存，断网时先保存到本机。" else state.account,
             style = MaterialTheme.typography.bodyMedium)
         if (state.report.isNotEmpty()) Text(state.report, style = MaterialTheme.typography.bodySmall)
         FilledTonalButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
-            Text(if (state.account.isNotEmpty() || state.waiting || state.lockedFile) "同步与设备管理" else "登录 / 注册或配对")
+            Text(if (state.account.isNotEmpty() || state.waiting || state.lockedFile) "同步与设备管理" else "登录 / 注册")
         }
     }
     if (open) {
@@ -86,8 +87,9 @@ private fun PasswordInput(value: String, caption: String, enabled: Boolean, upda
 
 @Composable
 private fun CloudLogin(session: CloudSession, busy: Boolean) {
-    var url by remember { mutableStateOf("https://red2blue.xyz") }
+    var url by remember { mutableStateOf(VerbaApi.DEFAULT_SERVICE) }
     var name by remember { mutableStateOf("Android 手机") }
+    var advanced by remember { mutableStateOf(false) }
     var mode by remember { mutableIntStateOf(0) }
     var user by remember { mutableStateOf("") }
     var password by remember(mode) { mutableStateOf("") }
@@ -95,20 +97,26 @@ private fun CloudLogin(session: CloudSession, busy: Boolean) {
     var invite by remember(mode) { mutableStateOf("") }
     var stay by remember { mutableStateOf(true) }
     var confirm by remember { mutableStateOf(false) }
-    Text("只连接你信任的独立服务。登录密码请与同步口令分开设置。", style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("服务地址") },
-        placeholder = { Text("https://…") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-    OutlinedTextField(name, { name = it.take(48) }, Modifier.fillMaxWidth(), enabled = !busy,
-        label = { Text("设备名称") }, singleLine = true)
+    fun changeService(address: String) {
+        if (address != url) {
+            url = address
+            password = ""; repeat = ""; invite = ""
+        }
+    }
+    val custom = url.trim() != VerbaApi.DEFAULT_SERVICE
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         listOf("账号登录", "注册 / 重设", "设备配对").forEachIndexed { index, label ->
             FilterChip(mode == index, { mode = index }, { Text(label) }, enabled = !busy)
         }
     }
+    if (mode == 1) Text("新账号使用邀请码，重设密码使用恢复码。登录密码和同步口令请分开设置。",
+        style = MaterialTheme.typography.bodySmall)
+    if (custom) Text("自定义服务 · " + url.trim().ifBlank { "未填写地址" },
+        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     if (mode != 2) {
         OutlinedTextField(user, { user = it.take(32) }, Modifier.fillMaxWidth(), enabled = !busy,
             label = { Text("用户名") }, singleLine = true, placeholder = { Text("3–32 个字，支持中文") })
-        PasswordInput(password, "登录密码（15–128 位）", !busy) { password = it }
+        PasswordInput(password, if (mode == 1) "登录密码（15–128 位）" else "登录密码", !busy) { password = it }
         if (mode == 1) PasswordInput(repeat, "确认登录密码", !busy) { repeat = it }
     }
     if (mode != 0) PasswordInput(invite, if (mode == 1) "邀请码或恢复码" else "配对、邀请或恢复码", !busy) { invite = it }
@@ -122,6 +130,17 @@ private fun CloudLogin(session: CloudSession, busy: Boolean) {
         enabled = !busy && url.isNotBlank() && name.isNotBlank() && (mode == 0 || invite.isNotBlank()) &&
             (mode == 2 || user.isNotBlank() && password.isNotBlank()) && (mode != 1 || password == repeat)) {
         Text(listOf("登录", "注册或重设密码", "连接设备")[mode])
+    }
+    TextButton({ advanced = !advanced }, enabled = !busy && url.isNotBlank() && name.isNotBlank()) {
+        Text(if (advanced) "收起高级设置" else "高级设置")
+    }
+    if (advanced) {
+        Text("仅自建服务需要更改地址。更改地址会清空密码和验证码。", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(url, ::changeService, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("服务地址") },
+            placeholder = { Text("https://…") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        OutlinedTextField(name, { name = it.take(48) }, Modifier.fillMaxWidth(), enabled = !busy,
+            label = { Text("设备名称") }, singleLine = true)
+        TextButton({ changeService(VerbaApi.DEFAULT_SERVICE); name = "Android 手机" }, enabled = !busy) { Text("恢复默认设置") }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("使用恢复码") },
         text = { Text("将撤销所有旧设备和旧密码。重设密码请使用注册入口和原用户名。仍需原同步口令才能解密。") },

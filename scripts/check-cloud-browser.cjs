@@ -45,10 +45,14 @@ async function view(page) {
   assert.deepEqual(audit.misses, []);
 }
 async function login(page, url, name, code, username = "互通测试_a") {
+  if (!await page.locator("#vf-url").isVisible()) await page.locator("#vf-advanced summary").click();
   await page.locator("#vf-url").fill(url);
   await page.locator("#vf-name").fill(name);
+  await page.locator("#vf-advanced summary").click();
+  assert.ok((await page.locator("[data-target]").textContent()).includes(new URL(url).origin));
   const register = code?.startsWith("invite-");
-  await page.locator("#vf-mode").selectOption(register ? "register" : code ? "pair" : "login");
+  const mode = register ? "register" : code ? "pair" : "login";
+  await page.locator('[data-mode="' + mode + '"]').click();
   if (register || !code) {
     await page.locator("#vf-user").fill(username);
     await page.locator("#vf-password").fill(loginPassword);
@@ -69,9 +73,64 @@ async function preview(page, create=false) {
 const status = async (page, text) => page.locator("#vf-detail").filter({hasText:text}).waitFor();
 const saved = async page => page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
 
+// Route the whole official origin to local fixtures. No credentials or assets go to the public site.
+async function directLogin(browser, plain) {
+  const home = "https://red2blue.xyz";
+  const context = await browser.newContext({ viewport:{width:375,height:747}, isMobile:true, hasTouch:true, serviceWorkers:"block" });
+  const calls = [];
+  await context.route("**/*", async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== home) return route.abort();
+    if (url.pathname.startsWith("/v1/")) {
+      calls.push([url.pathname, request.method(), request.postDataJSON()?.name]);
+      return route.fulfill({json:{ access:"a".repeat(43), refresh:"b".repeat(43), device:"c".repeat(32),
+        archive:"d".repeat(32), expires_in:900 }});
+    }
+    const response = await route.fetch({url:plain.origin + url.pathname + url.search});
+    return route.fulfill({response});
+  });
+  await context.addInitScript(k => localStorage.setItem(k, JSON.stringify({ onboardingVersion:99, starterVocabLoaded:true })), key);
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(home + "/?page=sync");
+  await page.locator("#vf-user").waitFor();
+  assert.equal(await page.locator("#vf-url").inputValue(), home);
+  for (const selector of ["#vf-url","#vf-name","#vf-code","#vf-again","[data-target]","#cloud-mode","#cloud-profile-hint"]) {
+    assert.ok(await page.locator(selector).isHidden(), selector);
+  }
+  for (const mode of ["login","register","pair","login"]) {
+    await page.locator('[data-mode="' + mode + '"]').click();
+    assert.ok(await page.locator("#vf-url").isHidden());
+    assert.equal(await page.locator("#vf-code").isVisible(),mode !== "login");
+    assert.equal(await page.locator("#vf-again").isVisible(),mode === "register");
+    await view(page);
+  }
+  await page.locator("#vf-password").fill(loginPassword);
+  await page.locator("#vf-advanced summary").click();
+  await page.locator("#vf-url").fill("https://custom.example");
+  assert.equal(await page.locator("#vf-password").inputValue(),"");
+  await page.locator("#vf-advanced summary").click();
+  assert.ok(await page.getByText("自定义服务 · https://custom.example").isVisible());
+  await page.locator("#vf-advanced summary").click();
+  await page.locator("#vf-reset").click();
+  assert.ok(await page.locator("#vf-url").isHidden());
+  assert.deepEqual(calls,[]);
+  await page.locator("#vf-remember").uncheck();
+  await page.locator("#vf-user").fill("account");
+  await page.locator("#vf-password").fill(loginPassword);
+  await page.locator("#vf-password").press("Enter");
+  await status(page,"本次临时登录");
+  assert.deepEqual(calls,[["/v1/accounts/login","POST","网页浏览器"]]);
+  assert.equal(await page.locator("[data-device]").textContent(),"已登录 · 档案 dddddddd");
+  assert.ok(await page.locator("#vf-secret").isVisible());
+  await context.close();
+}
+
 async function exercise(plain, nested, {url,invites}) {
   const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHROMIUM_CHANNEL});
   try {
+    await directLogin(browser, plain);
     const one = await profile(browser,plain,375,archive);
     const two = await profile(browser,nested,430,{...archive,snapshot:{...archive.snapshot,vocabulary:[]},web_records:{}});
     const writes = [];
@@ -251,7 +310,7 @@ async function exercise(plain, nested, {url,invites}) {
     assert.ok(await two.locator("#vf-sync").isHidden());
     assert.deepEqual(errors,[]);
     assert.equal(writes.length,2);
-    console.log("Cloud UI: mobile previews, pairing, quota rollback, offline reconnect, locked reload, tab account change/logout and secret isolation passed");
+    console.log("Cloud UI: direct sign-in, advanced service settings, mobile previews, pairing, quota rollback, offline reconnect, locked reload, tab account change/logout and secret isolation passed");
   } finally { await browser.close(); }
 }
 (async()=>{

@@ -110,16 +110,15 @@
   function render(root, { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController, progressVersion }) {
     const c = state.cloud;
     root.innerHTML = `
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">云端互通</h1>
-          <p class="page-sub">登录后加密保存到服务器。断网时照常学习，联网后再同步。</p>
-        </div>
+      <div class="page-header vf-header">
+        <h1 class="page-title">云端互通</h1>
         <div class="row">
-          <button id="open-sync-help-page-btn" class="btn-secondary" type="button">数据互传教程</button>
+          <button id="open-sync-help-page-btn" class="btn-secondary" type="button">同步帮助</button>
         </div>
+        <p class="page-sub">首次合并后自动加密保存，离线也能学习。</p>
       </div>
 
+      <div class="vf-overview">
       <details open class="card vf-cloud" id="vf-cloud"></details>
       <section id="archive-overview" class="card" aria-label="本机学习档案概览">
         <h2 class="card-title">本机学习档案概览</h2>
@@ -129,6 +128,7 @@
         </dl>
         <small class="muted">最近同步 <time data-last></time> · 体积不含题库和音频缓存</small>
       </section>
+      </div>
       <details class="card vf-other" id="other-sync"><summary>更多备份方式</summary>
       <div class="sync-guide-strip">
         <div>
@@ -178,6 +178,7 @@
           <button id="cloud-pull-btn" class="btn-secondary">仅拉取云端</button>
           <button id="cloud-push-btn" class="btn-secondary">仅上传网页端</button>
         </div>
+        <p id="cloud-profile-hint" class="muted"></p>
       </div>
 
       </details>
@@ -266,7 +267,8 @@
       find("cloud-token-label").textContent = ({
         webdav: "应用密码", gitee_repo: "Gitee 私人令牌", custom_http: "Bearer Token（可选）",
       })[c.mode] || "GitHub Token";
-      statusLine.textContent = cfg.user ? `已验证账号 @${cfg.user}`
+      statusLine.textContent = "";
+      find("cloud-profile-hint").textContent = cfg.user ? `已验证账号 @${cfg.user}`
         : (c.mode === "webdav" || c.mode === "custom_http")
           ? "网页版需要服务端开放 CORS。凭据仅保存在当前浏览器。"
           : "凭据仅保存在当前浏览器。";

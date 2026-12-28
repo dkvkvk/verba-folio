@@ -65,7 +65,10 @@ internal class CloudSession(
 
     private fun state(busy: Boolean = true) {
         val d = device
-        val account = d?.api?.takeIf { it.grant != null }?.let { it.base + " · 档案 " + it.archive.take(8) }.orEmpty()
+        val account = d?.api?.takeIf { it.grant != null }?.let {
+            val service = if (it.base == VerbaApi.DEFAULT_SERVICE + "/v1") "已登录" else it.base.removeSuffix("/v1")
+            service + " · 档案 " + it.archive.take(8)
+        }.orEmpty()
         view.value = CloudView(account, d?.api?.awaiting == true, d?.unlocked == true, d?.remember == true,
             d?.automatic == true, d?.background == true, message, busy, items, code, recovery, d == null && vault.exists(),
             d?.stay == true)

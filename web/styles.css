@@ -1906,13 +1906,32 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 }
 .merge-details dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .merge-preview .row { justify-content: flex-end; }
-.vf-cloud { min-width: 0; overflow-wrap: anywhere; }
+.vf-header { align-items: center; gap: 2px 12px; margin-bottom: 14px; }
+.vf-header .page-sub { width: 100%; }
+.vf-header button { min-height: 42px; }
+.vf-overview > .card { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1080px) {
+  .vf-overview:has([data-login]:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start;
+  }
+  .vf-overview:has([data-login]:not([hidden])) .archive-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .vf-cloud summary, .vf-other summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
 .vf-other { min-width: 0; }
 .vf-other .card { padding: 12px 0 0; box-shadow: none; border: 0; }
 .vf-other[open] > summary { margin-bottom: 12px; }
 #cloud-status-line:empty { display: none; }
-.vf-cloud summary small { margin-inline-start: 8px; font-weight: 400; }
+.vf-cloud [data-login] { margin-top: 12px; }
+#vf-detail:empty { display: none; }
+#vf-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px;
+  background: var(--bg); border-radius: var(--radius-sm); margin-bottom: 16px; }
+#vf-mode button { min-width: 0; padding-inline: 3px; min-height: 44px; color: var(--text); }
+#vf-mode button[aria-pressed="true"] { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 650; }
+#vf-join { display: block; width: 100%; margin-block: 14px 8px; min-height: 46px; font-size: 1rem; }
+#vf-advanced > summary { color: var(--muted); font-size: .95rem; font-weight: 500; padding: 10px 0; }
+#vf-advanced > p { margin-top: 0; }
+#vf-reset { margin-top: 8px; }
+.vf-cloud [data-target] { font-weight: 600; }
 .vf-cloud .row { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
 .vf-cloud [hidden] { display: none !important; }
 .vf-cloud [data-device], #vf-detail, .vf-list { font-size: .9rem; overflow-wrap: anywhere; }

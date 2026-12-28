@@ -39,6 +39,7 @@ internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String 
 /** Only ciphertext crosses the archive endpoint. Cookies and redirects are never enabled. */
 internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudProvider {
     companion object {
+        const val DEFAULT_SERVICE = "https://red2blue.xyz"
         private val strong = Regex("\"[a-f0-9]{32}\"")
         private val id = Regex("[a-f0-9]{32}")
         private val token = Regex("[A-Za-z0-9_-]{32,128}")

@@ -35,11 +35,21 @@ class CloudPanelTest {
                 val session = remember { CloudSession(app, scope, store, MutableStateFlow(0L)) { true } }
                 MaterialTheme { VerbaCloudCard(session, true) }
             }
-            compose.onNodeWithText("登录 / 注册或配对").performClick()
+            compose.onNodeWithText("登录 / 注册").performClick()
+            compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("登录密码").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("服务地址").assertDoesNotExist()
+            compose.onNodeWithText("设备名称").assertDoesNotExist()
+            compose.onNodeWithText("登录").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("高级设置").performScrollTo().performClick()
             compose.onNodeWithText("https://red2blue.xyz").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Android 手机").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("收起高级设置").performScrollTo().performClick()
+            compose.onNodeWithText("https://red2blue.xyz").assertDoesNotExist()
             compose.onNodeWithText("注册 / 重设").performScrollTo().performClick()
             compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("注册或重设密码").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("服务地址").assertDoesNotExist()
             compose.onNodeWithText("设备配对").performScrollTo().performClick()
             compose.onNodeWithText("配对、邀请或恢复码").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("连接设备").performScrollTo().assertIsNotEnabled()
