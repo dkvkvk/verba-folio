@@ -7,6 +7,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -35,6 +36,10 @@ class Contracts(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.now = 1700000000
+        # Keep requests within one fixed rate-limit window, even on slow runners.
+        # Patch the API's reference only so asyncio still uses its real clock.
+        self.limiter_clock = self.enterContext(patch("cloud_server.api.time")).monotonic
+        self.limiter_clock.return_value = 59
         self.path = Path(tmp.name) / "test.sqlite"
         self.store = Store(self.path, clock=lambda: self.now)
         self.client = self.enterContext(TestClient(app_for(self.store, [ORIGIN])))
@@ -93,6 +98,8 @@ class Contracts(unittest.TestCase):
         self.assertIn(b"argon2id", self.path.read_bytes())
         self.assertEqual(login().status_code, 401)
         self.assertEqual(login().status_code, 429)
+        self.limiter_clock.return_value = 60
+        self.assertEqual(login(password=new).status_code, 200)
 
     def test_browser_session_is_origin_bound_rotates_and_clears_on_logout(self):
         api = self.enterContext(TestClient(app_for(self.store, [ORIGIN]), base_url="http://127.0.0.1:8787"))

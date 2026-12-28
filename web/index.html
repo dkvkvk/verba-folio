@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#f6f8fc" />
   <script>
     (() => {
+      // The hosted proxy reports HTTP to the origin for both public schemes.
+      if (location.protocol === "http:" && location.hostname === "red2blue.xyz") {
+        location.replace("https://red2blue.xyz" + location.pathname + location.search + location.hash);
+        return;
+      }
       const root = document.documentElement;
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       let preset, mode;
