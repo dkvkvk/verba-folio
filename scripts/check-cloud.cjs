@@ -5,6 +5,19 @@ global.window = globalThis;
 for (const name of ["vocab-core", "vocab-study", "sync", "verba-cloud"]) require("../web/" + name);
 const cloud = VerbaCloud, sync = VerbaSync, secret = "云端测试-1🌱";
 const archive = require("./fixtures/v42-archive.json");
+test("Only official sites prefill the server and Pages signs in temporarily", () => {
+  const home = new URL("https://red2blue.xyz/");
+  const mirror = new URL("https://dkvkvk.github.io/verba-folio/?page=sync");
+  assert.equal(cloud.defaultService(home), home.origin);
+  assert.equal(cloud.defaultService(mirror), home.origin);
+  for (const site of ["https://dkvkvk.github.io/another/", "https://rfid.red2blue.xyz/",
+    "https://self.test/verba-folio/", "http://127.0.0.1:8080/"]) {
+    assert.equal(cloud.defaultService(new URL(site)), "");
+  }
+  assert.equal(cloud.temporaryLogin(mirror, home.origin + "/v1/"), true);
+  assert.equal(cloud.temporaryLogin(home, home.origin), false);
+  assert.equal(cloud.temporaryLogin(mirror, "https://sync.example.org"), false);
+});
 function sample(term) {
   return sync.buildPayload({ vocabulary: [{ term, meaning: term, updated_at: 2 }] }, {});
 }

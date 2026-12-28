@@ -43,6 +43,7 @@ class CloudPanel(QDialog):
         self.form = form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.url = field("HTTPS 服务地址或本机回环地址")
+        self.url.setText("https://red2blue.xyz")
         self.name = field()
         self.name.setText("Windows 桌面")
         self.name.setMaxLength(48)

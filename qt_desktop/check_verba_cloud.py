@@ -305,6 +305,7 @@ class Gui(unittest.TestCase):
     def test_narrow_sign_in_and_sync(self):
         c = self.c
         panel = CloudPanel(self.window)
+        self.assertEqual(panel.url.text(), "https://red2blue.xyz")
         panel.resize(508, 470)
         panel.show()
         def check():

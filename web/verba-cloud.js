@@ -9,6 +9,20 @@
   const token = text => typeof text === "string" && /^[a-zA-Z0-9_-]{32,128}$/.test(text);
   const strong = tag => typeof tag === "string" && /^"[0-9a-f]{32}"$/.test(tag);
   const id = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+  const hosted = "https://red2blue.xyz";
+  const pages = "https://dkvkvk.github.io";
+
+  // A copy on another origin must not silently point at our server.
+  function defaultService(location) {
+    return location?.origin === hosted || (location?.origin === pages &&
+      location.pathname.startsWith("/verba-folio/")) ? hosted : "";
+  }
+
+  function temporaryLogin(location, address) {
+    // The Pages mirror cannot persist the hosted service's SameSite=Strict cookie.
+    try { return location?.origin === pages && endpoint(address) === hosted + "/v1"; }
+    catch { return false; }
+  }
 
   function endpoint(raw) {
     let url;
@@ -412,5 +426,6 @@
     }
     throw new Error("本机或云端持续变化，请稍后重新预览。");
   }
-  root.VerbaCloud = { connect, synchronize, endpoint, business, changes, recoverable, recover, merged, validate, CloudError };
+  root.VerbaCloud = { connect, synchronize, endpoint, defaultService, temporaryLogin,
+    business, changes, recoverable, recover, merged, validate, CloudError };
 })(window);

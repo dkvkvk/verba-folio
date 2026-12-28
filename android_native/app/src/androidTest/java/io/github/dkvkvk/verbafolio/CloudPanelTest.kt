@@ -36,6 +36,7 @@ class CloudPanelTest {
                 MaterialTheme { VerbaCloudCard(session, true) }
             }
             compose.onNodeWithText("登录 / 注册或配对").performClick()
+            compose.onNodeWithText("https://red2blue.xyz").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("注册 / 重设").performScrollTo().performClick()
             compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("注册或重设密码").performScrollTo().assertIsNotEnabled()

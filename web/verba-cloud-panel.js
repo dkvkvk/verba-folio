@@ -226,7 +226,7 @@
 
     async function remember(client, tempStored) {
       if (api !== client || !checkLogin()) return "";
-      if (!rememberLogin) {
+      if (!rememberLogin || cloud.temporaryLogin(root.location, client.base)) {
         return tempStored ? "本次临时登录。" : "未能清除原登录偏好，请检查浏览器存储。";
       }
       try {
@@ -274,6 +274,7 @@
         '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="off">' +
         '<label for="vf-code">邀请、配对或恢复码</label><input id="vf-code" class="input-control" type="password" autocomplete="off"></div>' +
         '<label class="cloud-auto-sync" data-remember><input id="vf-remember" type="checkbox" checked> 保持登录（公用设备请取消）</label>' +
+        '<p data-temporary class="muted" hidden>备用站仅本次登录。需要保持登录时请使用 <a href="https://red2blue.xyz/" target="_blank" rel="noopener noreferrer">正式站</a>。两站的本机记录独立保存。</p>' +
         '<div class="row"><button id="vf-join" class="btn-secondary">连接设备</button><button id="vf-complete" class="btn-primary" hidden>完成配对</button>' +
         '<button id="vf-leave" class="btn-quiet" hidden>退出本机</button></div>' +
         '<p class="muted" id="vf-detail" role="status"></p><div data-connected hidden>' +
@@ -295,8 +296,15 @@
       };
       let busy = false;
       const mode = get("#vf-mode");
-      get("#vf-url").value = service(preferred(addressKey));
-      get("#vf-remember").checked = rememberLogin;
+      const url = get("#vf-url");
+      url.value = service(preferred(addressKey)) || cloud.defaultService(root.location);
+      function loginPreference() {
+        const temporary = cloud.temporaryLogin(root.location, url.value);
+        get("#vf-remember").disabled = temporary;
+        get("#vf-remember").checked = rememberLogin && !temporary;
+        get("[data-temporary]").hidden = !temporary || !!api?.account || !!api?.awaiting;
+      }
+      url.oninput = loginPreference;
       get("#vf-remember").onchange = e => { rememberLogin = e.target.checked; };
       mode.onchange = () => {
         const login = mode.value === "login", register = mode.value === "register";
@@ -319,6 +327,7 @@
         const linked = !!api?.account;
         panel.open ||= linked || !!api?.awaiting;
         get("[data-connected]").hidden = !linked;
+        loginPreference();
         get("[data-remember]").hidden = get("[data-login]").hidden = get("#vf-join").hidden = linked || !!api?.awaiting;
         get("#vf-leave").hidden = !linked && !api?.awaiting;
         get("#vf-complete").hidden = !api?.awaiting;

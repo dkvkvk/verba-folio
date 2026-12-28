@@ -2,13 +2,13 @@
 <h1 align="center">素笺研习 · Verba Folio</h1>
 <p align="center"><strong>离线优先的四六级 / 考研英语精读备考台 · Web PWA + Windows 原生桌面 + Android 纯原生手机/平板三端互通</strong></p>
 <p align="center">
-  <a href="https://dkvkvk.github.io/verba-folio/"><strong>打开在线网页版 ↗</strong></a>
+  <a href="https://red2blue.xyz/"><strong>打开在线网页版 ↗</strong></a> · <a href="https://dkvkvk.github.io/verba-folio/">备用站</a>
   · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Windows 安装版（最新已发布版）</strong></a>
   · <a href="https://github.com/dkvkvk/verba-folio/releases/latest"><strong>下载 Android 原生版（最新已发布版）</strong></a>
   · <a href="#界面预览">界面预览</a>
 </p>
 
-支持**大学英语四级（46 套）**、**六级（76 套）**与**考研英语（46 套）**真题，集**分大题精读作答、写译工坊、三色荧光标注与摘抄本、听力 A–B 复读与逐句听写、离线 SRS 间隔复习词卡、错题重做、AI 研习助教与端到端加密（E2EE）多端同步**于一体。无需登录即可学习，素材缓存后可离线练习。开发分支提供可自建的账号同步服务，尚未配置公共服务地址。
+支持**大学英语四级（46 套）**、**六级（76 套）**与**考研英语（46 套）**真题，集**分大题精读作答、写译工坊、三色荧光标注与摘抄本、听力 A–B 复读与逐句听写、离线 SRS 间隔复习词卡、错题重做、AI 研习助教与端到端加密（E2EE）多端同步**于一体。无需登录即可学习，素材缓存后可离线练习。需要换设备时，可用邀请码注册并登录，核对首次合并预览后自动加密保存到服务器。也可以使用自己的同步服务。
 
 ![素笺研习案台：听力精听、期刊排版原文与即时判分](docs/screenshots/workbench-light.png)
 
@@ -20,13 +20,13 @@
 
 | 平台 | 技术栈（均为纯原生，无套壳） | 源码版本 | 特点与获取方式 |
 | :--- | :--- | :--- | :--- |
-| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v4.5.0` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://dkvkvk.github.io/verba-folio/) |
-| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v4.5.0` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
-| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v4.5.0` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
+| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v5.0.0` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://red2blue.xyz/) |
+| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v5.0.0` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
+| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v5.0.0` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
 
 ---
 
-## 今日智能一轮与档案保护（开发分支）
+## 今日智能一轮与档案保护
 
 - 三端首页可直接选 **10 / 15 / 20 分钟**。每轮最多温故 5 / 10 / 15 个到期词，暂无到期词时练熟词僻义。接着重练 2 / 3 / 4 道待攻克错题，优先选高频错因和久未复习的题。没有可练内容时会跳过该步。
 - 点「继续下一项」即可接着写上次的草稿、做完未交卷的篇目，或读一篇推荐材料。时长用于控制任务量，超时不会自动交卷。结束后显示实际用时、词数和客观题正确率，没有判分题时显示「—」。
@@ -132,13 +132,14 @@
 ### 4. 多端加密同步与数据主权
 - **模考同步**沿用 `verba-folio-sync-1` 和 `verba-folio-encrypted-1`。未交卷的断点只在本机保存。交卷后，`web_records.examSims` 按场次 `id` 合并，`updated_at` 较新的自评优先，时间相同按固定顺序决胜。未自评时省略 `total`，旧档案可不含此列表。批量入本的高频词、例句、标签和进度走已有词卡同步。旧客户端可能忽略新增字段，建议在支持模考的客户端间同步成绩。
 - **本地加密备份**：三端均支持导出/导入明文或 **`PBKDF2-SHA256 + AES-256-GCM`** 加密备份 JSON，文件跨端完全互通。
-- **[Verba 云同步](docs/cloud-sync.md)** 已在开发分支接入三端。用邀请码注册或登录已有账号，单独输入档案同步口令。首次核对并确认合并后，默认自动加密保存到服务器。断网时先保存在本机，恢复连接后重试。可查看最近 10 版并找回单条记录。文件备份和原有渠道仍可使用。
+- **[Verba 云同步](docs/cloud-sync.md)** 已接入三端，默认服务地址为 `https://red2blue.xyz`。用邀请码注册或登录已有账号，单独输入档案同步口令。首次核对并确认合并后，默认自动加密保存到服务器。断网时先保存在本机，恢复连接后重试。可查看最近 10 版并找回单条记录。文件备份和原有渠道仍可使用。
 - **内置安全检查更新**：Windows 桌面端与 Android 原生端均支持在设置页一键「检查更新」，下载前强制校验官方发布域、文件体积与 `SHA256SUMS.txt` 后覆盖升级，保留全部学习记录。
 
 ---
 
 ## 近期版本演进
 
+- **全端 v5.0.0（2026-12，账号与加密同步）** 正式网页与两端原生客户端接入同一服务。离线仍可学习，联网后继续合并，历史版本支持单条找回。另提供[完整静态包构建和部署方法](docs/web-self-host.md)。
 - **全端 v4.5.0（2026-12，阅读与作答体验优化）** 手机网页支持原文与试题分栏、独立滚动和返回定位，词本按需显示批量操作。Windows 优化窄窗口下的写译和错题复习。Android 改善键盘避让、答题面板拖动和词卡滑动体验。
 - **全端 v4.4.0（2026-12，学习布局优化）**：手机网页真题文库优先展示试卷，首页直达写译草稿；Windows 优化窄窗口作答与沉浸背词，Android 将年份和进度筛选整合到底部面板。
 - **全端 v4.3.0（2026-12，视觉体系革新与核心页面深度打磨）**：三端全面升级为高对比度现代配色体系（瓷白靛蓝 / 午夜墨蓝、晴空碧青、温润暖纸，全主题 WCAG ≥ 4.5:1），上线原生「聚光镂空 + 方向箭头」6 步交互新手引导；同步精修首页层级与桌面/手机端三大高频页面（真题刷题选项徽章与答题卡状态着色、拾词温故居中闪卡与拼写纠错卡、写译专项工作台双卡布局与五维自评）。

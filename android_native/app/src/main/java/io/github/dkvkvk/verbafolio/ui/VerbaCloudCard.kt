@@ -86,7 +86,7 @@ private fun PasswordInput(value: String, caption: String, enabled: Boolean, upda
 
 @Composable
 private fun CloudLogin(session: CloudSession, busy: Boolean) {
-    var url by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("https://red2blue.xyz") }
     var name by remember { mutableStateOf("Android 手机") }
     var mode by remember { mutableIntStateOf(0) }
     var user by remember { mutableStateOf("") }
