@@ -85,7 +85,9 @@
       }
     });
     bar.querySelector("[data-dismiss]").onclick = () => { bar.hidden = true; };
-    worker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
+    const revision = root.VerbaAssetsConfig?.shellRevision;
+    const script = /^[a-f0-9]{64}$/.test(revision) ? "./sw.js?vf=" + revision : "./sw.js";
+    worker.register(script, { updateViaCache: "none" }).then(registration => {
       let announced;
       const show = () => {
         if (!worker.controller || !registration.waiting || announced === registration.waiting) return;

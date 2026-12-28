@@ -140,6 +140,16 @@ def stamp(site):
     put_text(site / "assets-config.js", f"window.VerbaAssetsConfig = {json.dumps(config)};\n")
     entries = inventory(site)
     revision = hashlib.sha256(checksums(entries).encode()).hexdigest()
+    # A CDN can still have the preceding unversioned JS/CSS cached on rollout.
+    # Use the same content revision for the first visit and the worker's cache.
+    config["shellRevision"] = revision
+    put_text(site / "assets-config.js", f"window.VerbaAssetsConfig = {json.dumps(config)};\n")
+    html = site / "index.html"
+    body = re.sub(r'((?:src|href)="\./[\w.-]+\.(?:js|css))"', rf'\1?vf={revision}"',
+                  html.read_text(encoding="utf-8"))
+    put_text(html, body)
+    entries["index.html"] = digest(html)
+    entries["assets-config.js"] = digest(site / "assets-config.js")
     sw = site / "sw.js"
     body, changed = re.subn(r"^const SHELL_REVISION = .*?$", f'const SHELL_REVISION = "{revision}";',
                             sw.read_text(encoding="utf-8"), flags=re.M)

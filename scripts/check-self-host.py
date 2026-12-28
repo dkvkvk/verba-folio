@@ -69,7 +69,9 @@ class SelfHostChecks(unittest.TestCase):
             out.mkdir()
             for name in ["sw.js", "sync.js"]:
                 host["put_text"](site / name, (web / name).read_text(encoding="utf-8"))
-            host["put_text"](site / "index.html", content)
+            host["put_text"](site / "index.html", content +
+                             '<link href="./styles.css"><script src="./sync.js"></script>'
+                             '<a href="https://example.org/other.js">external</a>')
             host["put_text"](site / "content/papers-index.json", "[]")
             revision, files = host["stamp"](site)
             host["package"](site, out, revision, files)
@@ -78,6 +80,13 @@ class SelfHostChecks(unittest.TestCase):
                 self.assertEqual(set(zipped.namelist()), set(files))
                 self.assertIn("index.html", zipped.namelist())
                 self.assertIn(revision, zipped.read("sw.js").decode())
+                html = zipped.read("index.html").decode()
+                self.assertIn(f'./styles.css?vf={revision}"', html)
+                self.assertIn(f'./sync.js?vf={revision}"', html)
+                self.assertIn('href="https://example.org/other.js"', html)
+                self.assertIn(revision, zipped.read("assets-config.js").decode())
+                for name in files:
+                    self.assertEqual(host["digest"](site / name), files[name])
             meta = json.loads((out / "BUILD.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["files"], len(files))
             return revision, host["digest"](archive)

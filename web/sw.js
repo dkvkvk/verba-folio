@@ -1,6 +1,9 @@
 /* Pages stamps SHELL_REVISION with a digest of the deployed assets. */
 const SHELL_REVISION = "web-assets-v50-dev";
-importScripts("./cache-lru.js");
+// The first visit and the offline shell must use the same release behind a CDN.
+const shellAsset = href => /^[a-f0-9]{64}$/.test(SHELL_REVISION) && /\.(?:js|css)$/.test(href)
+  ? href + "?vf=" + SHELL_REVISION : href;
+importScripts(shellAsset("./cache-lru.js"));
 const scope = self.registration.scope;
 const cachePrefix = "verba-folio-shell:" + scope + ":";
 const cacheName = cachePrefix + SHELL_REVISION;
@@ -23,7 +26,7 @@ const shellUrls = new Set([...shellFiles, "words.tsv"].map(urlFor));
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll(shellFiles.map((path) => new Request(urlFor(path), { cache: "reload" })));
+    await cache.addAll(shellFiles.map((path) => new Request(shellAsset(urlFor(path)), { cache: "reload" })));
     // Local copies of web/ may omit the starter list shipped by Pages.
     try {
       await cache.add(new Request(urlFor("words.tsv"), { cache: "reload" }));
@@ -108,6 +111,6 @@ self.addEventListener("fetch", (event) => {
   // Serve the current shell while checking for an entire new build in the background.
   if (navigation) event.waitUntil(self.registration.update().catch(() => {}));
   event.respondWith((async () => {
-    return (await caches.match(navigation ? urlFor("index.html") : url.href, { cacheName })) || fetch(request);
+    return (await caches.match(navigation ? urlFor("index.html") : shellAsset(url.href), { cacheName })) || fetch(request);
   })());
 });

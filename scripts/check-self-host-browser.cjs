@@ -143,6 +143,16 @@ async function checkContent(page, base) {
   assert.equal(new URL(page.url()).pathname, prefix);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), base);
+  assert.equal(await page.evaluate(async () => {
+    const revision = VerbaAssetsConfig.shellRevision;
+    if (!/^[a-f0-9]{64}$/.test(revision)) return false;
+    const scripts = [...document.querySelectorAll("link[rel=stylesheet],script[src]")].map(el => el.src || el.href);
+    if (!navigator.serviceWorker.controller.scriptURL.endsWith("sw.js?vf=" + revision)) return false;
+    for (const url of scripts) {
+      if (!url.endsWith("?vf=" + revision) || !await caches.match(url)) return false;
+    }
+    return scripts.length > 10;
+  }), true, "the HTML, installed worker and offline cache must select the same revision");
   assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration("/"))), false);
   assert.deepEqual(await page.evaluate(async () => {
     const cfg = VerbaAssetsConfig;
