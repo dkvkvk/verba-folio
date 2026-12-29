@@ -388,8 +388,8 @@ internal fun SettingsPage(model: FolioModel) {
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingsRow(
-                title = "备份与跨端同步",
-                subtitle = "账号登录 · 云端自动保存 · 文件备份",
+                title = "账号登录与云同步",
+                subtitle = "注册账号 · 云端自动保存 · 文件备份",
                 onClick = { subpage = "sync" },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -261,8 +261,8 @@
     }
     root.addEventListener("online", resume);
     queueMicrotask(resume);
-    function mount(panel) {
-      panel.innerHTML = '<summary>Verba 云同步</summary>' +
+    function mount(panel, heading) {
+      panel.innerHTML = '<summary>Verba 账号</summary>' +
         '<form data-login method="post" novalidate>' +
         '<div id="vf-mode" role="group" aria-label="账号操作">' +
         '<button type="button" class="btn-quiet" data-mode="login">账号登录</button>' +
@@ -368,6 +368,9 @@
       renderStatus = () => {
         if (!panel.isConnected) return;
         const linked = !!api?.account;
+        heading.querySelector("h1").textContent = linked ? "云端互通" : api?.awaiting ? "设备配对" : "登录与注册";
+        heading.querySelector(".page-sub").textContent = linked ? "首次合并后自动加密保存，离线也能学习。" :
+          api?.awaiting ? "请在原设备上批准配对。" : "登录后可跨设备同步，跳过登录也能在本机学习。";
         panel.open ||= linked || !!api?.awaiting;
         get("[data-connected]").hidden = !linked;
         loginPreference();
@@ -493,7 +496,9 @@
       });
       renderStatus();
     }
-    return { mount, schedule, stopAuto, get status() { return currentStatus(); }, get automatic() { return automatic; } };
+    return { mount, schedule, stopAuto, get status() { return currentStatus(); },
+      get accountAction() { return api?.account ? "我的账号" : api?.awaiting ? "完成配对" : "登录"; },
+      get automatic() { return automatic; } };
   }
   root.VerbaCloudPanel = { create };
 })(window);

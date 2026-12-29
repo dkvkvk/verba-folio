@@ -93,7 +93,24 @@ async function directLogin(browser, plain) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto(home + "/?page=sync");
+  await page.goto(home + "/?page=today");
+  const entry = page.locator("#quick-sync-btn");
+  assert.equal(await entry.innerText(), "登录");
+  await entry.click();
+  await page.getByRole("heading", { name: "登录与注册" }).waitFor();
+  assert.ok(await page.locator("#vf-password").isVisible());
+  assert.equal(await entry.innerText(), "返回");
+  await entry.click();
+  await page.locator(".today-header-top").waitFor();
+  await page.locator('[data-mobile-page="settings"]').click();
+  await page.locator("#settings-go-sync").click();
+  await page.locator("#vf-user").waitFor();
+  await page.setViewportSize({width:1280,height:800});
+  await page.locator('.nav-item[data-page="today"]').click();
+  await page.locator(".today-account").click();
+  await page.locator("#vf-user").waitFor();
+  await page.setViewportSize({width:375,height:747});
+  await page.goto(home + "/?page=login");
   await page.locator("#vf-user").waitFor();
   assert.equal(await page.locator("#vf-url").inputValue(), home);
   for (const selector of ["#vf-url","#vf-name","#vf-code","#vf-again","[data-target]","#cloud-mode","#cloud-profile-hint"]) {
@@ -121,9 +138,13 @@ async function directLogin(browser, plain) {
   await page.locator("#vf-password").fill(loginPassword);
   await page.locator("#vf-password").press("Enter");
   await status(page,"本次临时登录");
+  assert.equal(await entry.innerText(), "返回");
   assert.deepEqual(calls,[["/v1/accounts/login","POST","网页浏览器"]]);
   assert.equal(await page.locator("[data-device]").textContent(),"已登录 · 档案 dddddddd");
   assert.ok(await page.locator("#vf-secret").isVisible());
+  await entry.click();
+  await page.locator(".today-header-top").waitFor();
+  assert.equal(await entry.innerText(), "我的账号");
   await context.close();
 }
 

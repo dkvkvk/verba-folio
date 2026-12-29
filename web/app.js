@@ -79,7 +79,7 @@
   const experience = window.VerbaExperience;
   const appearance = window.VerbaAppAppearance.create({
     state, skills, study, mergeSavedProgress, saveState, experience,
-    navigate: (page) => navigate(page), renderPage: () => renderPage(),
+    navigate: (page) => navigate(page), renderPage: () => renderPage(), bindAccountEntry,
     openWelcomeGuide: () => openWelcomeGuide(), openSyncHelp: (topic) => openSyncHelp(topic),
   });
   const { applyAppearance, applyZen, toggleZen, cycleTheme, readingScale, renderSettings } = appearance;
@@ -395,15 +395,43 @@
     load();
   }
 
+  function openAccount() {
+    if (state.page !== "sync") navigate("sync");
+    const panel = document.getElementById("vf-cloud");
+    if (!panel) return;
+    panel.open = true;
+    panel.scrollIntoView({ block: "nearest" });
+    panel.querySelector("summary").focus({ preventScroll: true });
+  }
+
+  function bindAccountEntry(button) {
+    button.onclick = openAccount;
+    updateAccountEntry(button, syncController.verba.accountAction);
+  }
+
+  function updateAccountEntry(button, action) {
+    const login = action === "登录";
+    button.textContent = login && button.id !== "quick-sync-btn" ? "登录 / 注册" : action;
+    button.classList.toggle("btn-primary", login);
+    button.classList.toggle("btn-secondary", !login);
+  }
+
   function updateSyncBadge() {
     const sync = window.VerbaSync;
     const target = sync.cloudTarget(sync.cloudConfig(state.cloud));
     const live = syncController.verba.status;
+    const action = syncController.verba.accountAction;
+    for (const button of document.querySelectorAll("[data-account-entry]")) updateAccountEntry(button, action);
+    const quick = document.getElementById("quick-sync-btn");
     const pending = live ? live === "待同步" || live === "需要处理" : sync.hasUnsynced(state.cloud, target);
     const offline = !navigator.onLine;
     const connection = navigator.connection;
     const weak = !offline && (["slow-2g", "2g"].includes(connection?.effectiveType) || connection?.rtt >= 800);
     const failed = Boolean(target && state.cloud.autoSync && state.cloud.autoError === target);
+    const quickBackup = state.page !== "today" && state.page !== "sync" &&
+      action === "登录" && !!target && (pending || failed) && !offline;
+    quick.toggleAttribute("data-backup", quickBackup);
+    updateAccountEntry(quick, quickBackup ? "立即同步" : state.page === "sync" ? "返回" : action);
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
@@ -536,6 +564,7 @@
             <p class="page-sub">${monthDay}</p>
           </div>
           <button id="sprint-countdown" class="countdown-pill" aria-controls="today-schedule" aria-expanded="false">${countdown}</button>
+          <button class="btn-primary today-account" type="button" data-account-entry>登录 / 注册</button>
         </div>
         <div class="today-countdown-strip sprint-card" id="today-schedule" hidden>
           <div class="row sprint-fields">
@@ -620,6 +649,7 @@
         ? vocabularyPage.recordQuick(card, grade, "polysemy", [])
         : vocabularyPage.recordQuick(card, grade, skills.PERSONAL_BOOK),
     });
+    bindAccountEntry(root.querySelector("[data-account-entry]"));
     const schedule = root.querySelector("#today-schedule");
     const countdownButton = root.querySelector("#sprint-countdown");
     countdownButton.onclick = () => {
@@ -1065,12 +1095,13 @@
       expandBtn.onclick = () => applySidebarCollapsed(false);
     }
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
-      navigate("sync");
-      const sync = window.VerbaSync;
-      if (syncController.verba.status) {
-        document.getElementById("vf-cloud").open = true;
-      } else if (navigator.onLine && sync.cloudTarget(sync.cloudConfig(state.cloud))) {
-        document.getElementById("cloud-sync-btn").click();
+      if (button.id === "quick-sync-btn" && !button.hasAttribute("data-backup")) {
+        return state.page === "sync" ? goBack("today") : openAccount();
+      }
+      if (state.page !== "sync") navigate("sync");
+      if (syncController.verba.status) openAccount();
+      else if (navigator.onLine && window.VerbaSync.cloudTarget(window.VerbaSync.cloudConfig(state.cloud))) {
+        document.getElementById("cloud-sync-btn")?.click();
       }
     };
     document.getElementById("open-guide-btn").onclick = () => openWelcomeGuide();

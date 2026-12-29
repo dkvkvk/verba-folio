@@ -1255,6 +1255,8 @@ class Window(QMainWindow):
         brand_row.addWidget(self.sidebar_collapse_btn, 0, Qt.AlignmentFlag.AlignTop)
         brand_layout.addLayout(brand_row)
         sidebar_body.addWidget(brand_box)
+        self.account_entry = button("登录 / 注册", self.show_verba_cloud, "Primary")
+        sidebar_body.addWidget(self.account_entry)
         sidebar_body.addSpacing(10)
         sidebar_body.addWidget(label("考试范围", "NavGroup"))
         self.selector = ChoiceBox()
@@ -1531,6 +1533,8 @@ class Window(QMainWindow):
 
     def refresh_cloud_badge(self):
         c = self.verba
+        self.account_entry.setText("我的账号" if c.linked else
+                                   "完成配对" if c.client and c.client.ticket else "登录 / 注册")
         if c.linked and not self.prefs.get("auto_sync"):
             self.cloud_badge.setText("同步中…" if c.job else "同步待处理" if c.failed else "待同步" if c.dirty else "已同步")
             self.cloud_badge.setToolTip(c.message)

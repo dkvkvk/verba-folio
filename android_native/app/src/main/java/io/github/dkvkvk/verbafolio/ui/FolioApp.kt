@@ -266,6 +266,8 @@ internal fun ExamPicker(exam: String, select: (String) -> Unit) {
 @Composable
 private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val state by model.archive.collectAsStateWithLifecycle()
+    val loading by model.loading.collectAsStateWithLifecycle()
+    val preview by model.preview.collectAsStateWithLifecycle()
     val exam by model.exam.collectAsStateWithLifecycle()
     val date by model.countdown.collectAsStateWithLifecycle()
     val goal by model.goal.collectAsStateWithLifecycle()
@@ -374,11 +376,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(
-                onClick = { model.openTour() },
-                modifier = Modifier.testTag("open-tour"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            ) { Text("使用指引") }
+            VerbaCloudCard(model.cloud, enabled = !loading && preview == null, compact = true)
         }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -389,6 +387,11 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             AssistChip(
                 onClick = openDatePicker,
                 label = { Text(countdownLabel) },
+            )
+            AssistChip(
+                onClick = { model.openTour() },
+                modifier = Modifier.testTag("open-tour"),
+                label = { Text("使用指引") },
             )
         }
         val resumeFirst = !expanded && model.repository.header(lastPaper) != null

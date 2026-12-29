@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -22,17 +23,22 @@ import io.github.dkvkvk.verbafolio.data.VerbaApi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean) {
+internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean, compact: Boolean = false) {
     val state by session.view.collectAsStateWithLifecycle()
     val prompt by session.prompt.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
-    StudyCard {
+    val manage = state.account.isNotEmpty() || state.waiting || state.lockedFile
+    if (compact) {
+        FilledTonalButton({ open = true }, enabled = enabled, modifier = Modifier.testTag("home-account")) {
+            Text(if (manage) "我的账号" else "登录 / 注册")
+        }
+    } else StudyCard {
         Text("Verba 云同步", style = MaterialTheme.typography.titleLarge)
         Text(if (state.account.isEmpty()) "首次合并后自动加密保存，断网时先保存到本机。" else state.account,
             style = MaterialTheme.typography.bodyMedium)
         if (state.report.isNotEmpty()) Text(state.report, style = MaterialTheme.typography.bodySmall)
         FilledTonalButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
-            Text(if (state.account.isNotEmpty() || state.waiting || state.lockedFile) "同步与设备管理" else "登录 / 注册")
+            Text(if (manage) "同步与设备管理" else "登录 / 注册")
         }
     }
     if (open) {
@@ -41,7 +47,7 @@ internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Verba 云同步", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(if (manage) "我的账号与云同步" else "登录与注册", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton({ open = false }, enabled = !state.busy) { Text("关闭") }
                 }
                 if (state.report.isNotEmpty()) Text(state.report, color = MaterialTheme.colorScheme.primary)

@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  function create({ state, skills, study, mergeSavedProgress, saveState, experience, navigate,
+  function create({ state, skills, study, mergeSavedProgress, saveState, experience, navigate, bindAccountEntry,
                     renderPage, openWelcomeGuide, openSyncHelp }) {
     const themeQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const themeNames = { system: "跟随系统", light: "浅色", dark: "墨砚暗色" };
@@ -96,10 +96,15 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">书斋设置</h1>
-            <p class="page-sub">Web v${window.VerbaSync.VERSION} · 定制视觉预设与 4 类开源字体搭配，与桌面版一致。</p>
+            <p class="page-sub">Web v${window.VerbaSync.VERSION}</p>
           </div>
         </div>
 
+        <section class="card settings-account">
+          <div><h2 class="card-title">我的账号</h2>
+            <p class="muted">在手机和电脑间同步学习记录</p></div>
+          <button id="settings-go-sync" class="btn-primary" type="button" data-account-entry>登录 / 注册</button>
+        </section>
         <div class="card">
           <h2 class="card-title">外观与配色预设</h2>
           <div class="form-grid">
@@ -165,7 +170,6 @@
           <div class="row">
             <button id="settings-open-guide" class="btn-secondary" type="button">使用指引</button>
             <button id="settings-open-sync-help" class="btn-secondary" type="button">数据互传帮助</button>
-            <button id="settings-go-sync" class="btn-quiet" type="button">前往云端互通 →</button>
           </div>
         </div>
       `;
@@ -173,7 +177,7 @@
       window.VerbaListening.bindSource(root, "settings-audio");
       document.getElementById("settings-open-guide").onclick = () => openWelcomeGuide();
       document.getElementById("settings-open-sync-help").onclick = () => openSyncHelp("overview");
-      document.getElementById("settings-go-sync").onclick = () => navigate("sync");
+      bindAccountEntry(document.getElementById("settings-go-sync"));
 
       document.getElementById("set-preset").onchange = (e) => {
         state.preset = e.target.value;

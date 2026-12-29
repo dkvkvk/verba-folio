@@ -165,7 +165,8 @@
     }
 
     function requestedRoute(location) {
-      const requested = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
+      const route = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
+      const requested = route === "login" ? "sync" : route;
       if (Object.hasOwn(renderers, requested) || (requested.startsWith("plugin:") && renderers.plugin)) {
         state.page = requested;
       }

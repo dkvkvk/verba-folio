@@ -32,7 +32,6 @@ class CloudPanel(QDialog):
     def __init__(self, window):
         super().__init__(window)
         self.control = c = window.verba
-        self.setWindowTitle("Verba 云同步")
         self.resize(590, 568)
         layout = QVBoxLayout(self)
         scroll, body = scroll_body()
@@ -182,6 +181,7 @@ class CloudPanel(QDialog):
         c = self.control
         linked = c.linked
         waiting = bool(c.client and c.client.ticket)
+        self.setWindowTitle("我的账号与云同步" if linked else "设备配对" if waiting else "登录与注册")
         self.login.setVisible(not linked and not waiting)
         self.complete.setVisible(waiting)
         self.connected.setVisible(linked)

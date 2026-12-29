@@ -217,7 +217,7 @@
 
     const find = (id) => root.querySelector(`#${id}`);
     const modeField = find("cloud-mode");
-    syncController.verba.mount(find("vf-cloud"));
+    syncController.verba.mount(find("vf-cloud"), root.querySelector(".vf-header"));
     const fields = {
       token: "cloud-token", passphrase: "cloud-passphrase", gistId: "cloud-gist-id", repo: "cloud-repo", branch: "cloud-branch",
       url: "cloud-url", username: "cloud-username", path: "cloud-path",

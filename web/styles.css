@@ -1909,6 +1909,14 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .vf-header { align-items: center; gap: 2px 12px; margin-bottom: 14px; }
 .vf-header .page-sub { width: 100%; }
 .vf-header button { min-height: 42px; }
+.settings-account { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.settings-account > div { flex: 1 1 145px; }
+.settings-account .card-title, .settings-account p { margin: 0; }
+.settings-account p { font-size: .9rem; margin-top: 4px; }
+[data-account-entry], #quick-sync-btn { min-height: 44px; white-space: nowrap; }
+.mobile-bar #quick-sync-btn { min-width: 60px; padding-inline: 10px; font-size: 14px; transition: none; }
+.today-header-top .countdown-pill { margin-inline-start: auto; }
+@media (max-width: 920px) { .today-header-top .today-account { display: none; } }
 .vf-overview > .card { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 1080px) {
   .vf-overview:has([data-login]:not([hidden])) {

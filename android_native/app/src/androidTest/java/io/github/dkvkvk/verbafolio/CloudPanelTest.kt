@@ -27,6 +27,21 @@ class CloudPanelTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
 
+    @Test fun homeLoginOpensAccountSheetDirectly() {
+        val store = LearningStore(app)
+        try {
+            compose.setContent {
+                val scope = rememberCoroutineScope()
+                val session = remember { CloudSession(app, scope, store, MutableStateFlow(0L)) { true } }
+                MaterialTheme { VerbaCloudCard(session, enabled = true, compact = true) }
+            }
+            compose.onNodeWithTag("home-account").assertTextEquals("登录 / 注册").performClick()
+            compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("登录密码").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("服务地址").assertDoesNotExist()
+        } finally { store.close() }
+    }
+
     @Test fun nativeRegistrationAndPairingAreReachable() {
         val store = LearningStore(app)
         try {
