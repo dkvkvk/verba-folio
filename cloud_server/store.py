@@ -166,6 +166,29 @@ class Store:
                                (updated, user, row["archive"], stored)).rowcount, 401, "invalid_login")
             return self._grant(db, now, row["archive"], name)
 
+    def delete_account(self, bearer, password):
+        require(isinstance(password, str) and 1 <= len(password) <= 128
+                and not re.search("[\ud800-\udfff]", password), 400, "password_length")
+        with self.authorized(bearer) as (db, _, archive, _):
+            row = db.execute("SELECT password_hash FROM accounts WHERE archive=?", (archive,)).fetchone()
+            require(row and row[0], 409, "account_required")
+            stored = row[0]
+        # Verify outside the write lock. A concurrent reset or logout cancels deletion.
+        try:
+            self.hasher.verify(stored, password)
+        except VerificationError:
+            raise Problem(400, "wrong_password") from None
+        with self.authorized(bearer) as (db, _, current, _):
+            require(current == archive and db.execute(
+                "DELETE FROM accounts WHERE archive=? AND password_hash=?", (archive, stored)
+            ).rowcount, 409, "account_changed")
+            db.execute("DELETE FROM pairings WHERE issuer IN (SELECT id FROM devices WHERE archive=?)", (archive,))
+            db.execute("DELETE FROM devices WHERE archive=?", (archive,))
+            db.execute("DELETE FROM receipts WHERE archive=?", (archive,))
+            db.execute("DELETE FROM versions WHERE archive=?", (archive,))
+            db.execute("DELETE FROM events WHERE archive=?", (archive,))
+            db.execute("DELETE FROM archives WHERE id=?", (archive,))
+
     def join(self, code, name, *, registration=None):
         name = device_name(name)
         key = credential(code)

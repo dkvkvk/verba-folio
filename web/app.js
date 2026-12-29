@@ -207,6 +207,11 @@
         assistant: renderAssistant, settings: renderSettings,
         plugins: (root) => window.VerbaPlugins.renderCenter(root, pluginManager, pluginHost()),
         plugin: (root, id) => window.VerbaPlugins.renderPluginWorkspace(root, id, pluginManager, pluginHost()),
+        login: root => {
+          root.innerHTML = '<section class="vf-account-page"><div class="vf-header"><h1 class="page-title"></h1>' +
+            '<p class="page-sub"></p></div><div class="card vf-cloud" id="vf-cloud"></div></section>';
+          syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), () => navigate("sync"));
+        },
         sync: (root) => window.VerbaSyncPage.render(root,
           { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController,
             progressVersion: () => {
@@ -396,12 +401,7 @@
   }
 
   function openAccount() {
-    if (state.page !== "sync") navigate("sync");
-    const panel = document.getElementById("vf-cloud");
-    if (!panel) return;
-    panel.open = true;
-    panel.scrollIntoView({ block: "nearest" });
-    panel.querySelector("summary").focus({ preventScroll: true });
+    navigate("login");
   }
 
   function bindAccountEntry(button) {
@@ -428,10 +428,10 @@
     const connection = navigator.connection;
     const weak = !offline && (["slow-2g", "2g"].includes(connection?.effectiveType) || connection?.rtt >= 800);
     const failed = Boolean(target && state.cloud.autoSync && state.cloud.autoError === target);
-    const quickBackup = state.page !== "today" && state.page !== "sync" &&
+    const quickBackup = state.page !== "today" && !["sync", "login"].includes(state.page) &&
       action === "登录" && !!target && (pending || failed) && !offline;
     quick.toggleAttribute("data-backup", quickBackup);
-    updateAccountEntry(quick, quickBackup ? "立即同步" : state.page === "sync" ? "返回" : action);
+    updateAccountEntry(quick, quickBackup ? "立即同步" : ["sync", "login"].includes(state.page) ? "返回" : action);
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
@@ -1096,10 +1096,10 @@
     }
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       if (button.id === "quick-sync-btn" && !button.hasAttribute("data-backup")) {
-        return state.page === "sync" ? goBack("today") : openAccount();
+        return ["sync", "login"].includes(state.page) ? goBack("today") : openAccount();
       }
       if (state.page !== "sync") navigate("sync");
-      if (syncController.verba.status) openAccount();
+      if (syncController.verba.status) document.getElementById("vf-cloud").open = true;
       else if (navigator.onLine && window.VerbaSync.cloudTarget(window.VerbaSync.cloudConfig(state.cloud))) {
         document.getElementById("cloud-sync-btn")?.click();
       }

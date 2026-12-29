@@ -147,6 +147,15 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
     @api.post("/v1/accounts/{action}")
     async def account(action: str, req: Request):
         data = unpack(await read_body(req))
+        if action == "delete":
+            require(set(data) == {"password"})
+            browser = browser_key(req) if "x-verba-web" in req.headers else None
+            async with hashing:
+                await run_in_threadpool(store.delete_account, bearer(req), data["password"])
+            result = JSONResponse({"ok": True})
+            if browser:
+                result.delete_cookie(browser[0], httponly=True, secure=browser[1], samesite="strict", path="/")
+            return result
         require(action in ("register", "login") and "authorization" not in req.headers)
         keys = {"username", "password", "name"}
         if action == "register":

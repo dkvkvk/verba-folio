@@ -152,7 +152,10 @@ class VerbaClient:
                                             "POST", data, auth=False))
         except CloudError as exc:
             if exc.status in (400, 401, 409):
-                raise ValueError("请检查用户名、登录密码和邀请码或恢复码。") from None
+                if code is None:
+                    raise ValueError("用户名或登录密码不正确。") from None
+                field = "恢复码" if code.startswith("recover-") else "邀请码"
+                raise ValueError(f"请检查用户名、密码和{field}。") from None
             raise
 
     def complete(self):
@@ -169,6 +172,15 @@ class VerbaClient:
     def revoke(self, uid):
         require(identifier(uid) and self.grant["device"] != uid)
         self.request("/devices/" + uid, "DELETE")
+
+    def delete_account(self, password):
+        try:
+            result = self.request("/accounts/delete", "POST", {"password": password})
+        except CloudError as exc:
+            if exc.status == 400:
+                raise ValueError("请核对当前密码，账号未删除。") from None
+            raise
+        require(result.get("ok") is True, "未确认删除成功，请重新登录核对。")
 
     def logout(self):
         try:

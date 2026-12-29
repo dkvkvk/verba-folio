@@ -42,7 +42,7 @@ class CloudPanelTest {
         } finally { store.close() }
     }
 
-    @Test fun nativeRegistrationAndPairingAreReachable() {
+    @Test fun nativeRegistrationAndResetUseSeparateCodes() {
         val store = LearningStore(app)
         try {
             compose.setContent {
@@ -56,18 +56,20 @@ class CloudPanelTest {
             compose.onNodeWithText("服务地址").assertDoesNotExist()
             compose.onNodeWithText("设备名称").assertDoesNotExist()
             compose.onNodeWithText("登录").performScrollTo().assertIsNotEnabled()
-            compose.onNodeWithText("高级设置").performScrollTo().performClick()
-            compose.onNodeWithText("https://red2blue.xyz").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Android 手机").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("收起高级设置").performScrollTo().performClick()
-            compose.onNodeWithText("https://red2blue.xyz").assertDoesNotExist()
-            compose.onNodeWithText("注册 / 重设").performScrollTo().performClick()
-            compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("注册或重设密码").performScrollTo().assertIsNotEnabled()
-            compose.onNodeWithText("服务地址").assertDoesNotExist()
-            compose.onNodeWithText("设备配对").performScrollTo().performClick()
-            compose.onNodeWithText("配对、邀请或恢复码").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("连接设备").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("高级设置").assertDoesNotExist()
+            compose.onNodeWithText("设备配对").assertDoesNotExist()
+            compose.onNodeWithText("邀请码").assertDoesNotExist()
+            compose.onNodeWithText("注册").performScrollTo().performClick()
+            compose.onNodeWithText("邀请码").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("恢复码").assertDoesNotExist()
+            compose.onNodeWithText("创建账号").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("忘记密码").performScrollTo().performClick()
+            compose.onNodeWithText("邀请码").assertDoesNotExist()
+            compose.onNodeWithText("恢复码").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("重置密码").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("返回登录").performScrollTo().performClick()
+            compose.onNodeWithText("恢复码").assertDoesNotExist()
+            compose.onNodeWithText("删除账号").assertDoesNotExist()
         } finally { store.close() }
     }
 

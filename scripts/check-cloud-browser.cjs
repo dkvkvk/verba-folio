@@ -23,8 +23,14 @@ async function site(prefix) {
   return { server, origin, base: origin + prefix };
 }
 
-async function profile(browser, site, width, sample) {
+async function profile(browser, site, width, sample, url) {
   const context = await browser.newContext({ viewport: { width, height: 747 }, colorScheme:"dark", isMobile:true, hasTouch:true });
+  // Give this isolated build its loopback service without exposing a server picker.
+  await context.route("**/verba-cloud.js*", async route => {
+    const response = await route.fetch();
+    const body = await response.text() + "\nwindow.VerbaCloud.defaultService = () => " + JSON.stringify(url) + ";";
+    await route.fulfill({response,body});
+  });
   await context.addInitScript(({ key, sample }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ onboardingVersion:99,
       starterVocabLoaded:true, starterPhonesVersion:1, webRecords:sample.web_records, snapshot:sample.snapshot }));
@@ -33,7 +39,7 @@ async function profile(browser, site, width, sample) {
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(site.base + "?page=sync");
-  await page.locator("#vf-url").waitFor();
+  await page.locator("#vf-user").waitFor();
   assert.equal(await page.locator("#cloud-mode").isVisible(),false);
   assert.equal(await page.locator("#vf-remember").isChecked(),true);
   return page;
@@ -44,21 +50,14 @@ async function view(page) {
   assert.ok(audit.overflow<=0 && !audit.localOverflow.length, JSON.stringify(audit.localOverflow));
   assert.deepEqual(audit.misses, []);
 }
-async function login(page, url, name, code, username = "互通测试_a") {
-  if (!await page.locator("#vf-url").isVisible()) await page.locator("#vf-advanced summary").click();
-  await page.locator("#vf-url").fill(url);
-  await page.locator("#vf-name").fill(name);
-  await page.locator("#vf-advanced summary").click();
-  assert.ok((await page.locator("[data-target]").textContent()).includes(new URL(url).origin));
-  const register = code?.startsWith("invite-");
-  const mode = register ? "register" : code ? "pair" : "login";
-  await page.locator('[data-mode="' + mode + '"]').click();
-  if (register || !code) {
-    await page.locator("#vf-user").fill(username);
-    await page.locator("#vf-password").fill(loginPassword);
-    if (register) await page.locator("#vf-again").fill(loginPassword);
+async function login(page, code, username = "互通测试_a", password = loginPassword) {
+  if (code) await page.locator(code.startsWith("invite-") ? '[data-mode="register"]' : '[data-mode="reset"]').click();
+  await page.locator("#vf-user").fill(username);
+  await page.locator("#vf-password").fill(password);
+  if (code) {
+    await page.locator("#vf-again").fill(password);
+    await page.locator("#vf-code").fill(code);
   }
-  if (code) await page.locator("#vf-code").fill(code);
   await view(page);
   await page.locator("#vf-join").click();
 }
@@ -97,7 +96,7 @@ async function directLogin(browser, plain) {
   const entry = page.locator("#quick-sync-btn");
   assert.equal(await entry.innerText(), "登录");
   await entry.click();
-  await page.getByRole("heading", { name: "登录与注册" }).waitFor();
+  await page.getByRole("heading", { name: "登录" }).waitFor();
   assert.ok(await page.locator("#vf-password").isVisible());
   assert.equal(await entry.innerText(), "返回");
   await entry.click();
@@ -112,26 +111,17 @@ async function directLogin(browser, plain) {
   await page.setViewportSize({width:375,height:747});
   await page.goto(home + "/?page=login");
   await page.locator("#vf-user").waitFor();
-  assert.equal(await page.locator("#vf-url").inputValue(), home);
-  for (const selector of ["#vf-url","#vf-name","#vf-code","#vf-again","[data-target]","#cloud-mode","#cloud-profile-hint"]) {
-    assert.ok(await page.locator(selector).isHidden(), selector);
-  }
-  for (const mode of ["login","register","pair","login"]) {
+  assert.equal(await page.locator("#vf-url,#vf-name,#vf-advanced,[data-mode=pair],#other-sync,#archive-overview").count(),0);
+  assert.ok(await page.locator("#vf-code").isHidden());
+  await page.locator("#vf-password").fill(loginPassword);
+  for (const mode of ["register","reset","login"]) {
     await page.locator('[data-mode="' + mode + '"]').click();
-    assert.ok(await page.locator("#vf-url").isHidden());
+    assert.equal(await page.locator("#vf-password").inputValue(),"");
     assert.equal(await page.locator("#vf-code").isVisible(),mode !== "login");
-    assert.equal(await page.locator("#vf-again").isVisible(),mode === "register");
+    assert.equal(await page.locator("#vf-again").isVisible(),mode !== "login");
+    if (mode !== "login") assert.equal(await page.locator('label[for="vf-code"]').textContent(),mode === "reset" ? "恢复码" : "邀请码");
     await view(page);
   }
-  await page.locator("#vf-password").fill(loginPassword);
-  await page.locator("#vf-advanced summary").click();
-  await page.locator("#vf-url").fill("https://custom.example");
-  assert.equal(await page.locator("#vf-password").inputValue(),"");
-  await page.locator("#vf-advanced summary").click();
-  assert.ok(await page.getByText("自定义服务 · https://custom.example").isVisible());
-  await page.locator("#vf-advanced summary").click();
-  await page.locator("#vf-reset").click();
-  assert.ok(await page.locator("#vf-url").isHidden());
   assert.deepEqual(calls,[]);
   await page.locator("#vf-remember").uncheck();
   await page.locator("#vf-user").fill("account");
@@ -141,7 +131,8 @@ async function directLogin(browser, plain) {
   assert.equal(await entry.innerText(), "返回");
   assert.deepEqual(calls,[["/v1/accounts/login","POST","网页浏览器"]]);
   assert.equal(await page.locator("[data-device]").textContent(),"已登录 · 档案 dddddddd");
-  assert.ok(await page.locator("#vf-secret").isVisible());
+  assert.ok(await page.locator("#vf-secret").isHidden());
+  assert.ok(await page.locator("#vf-delete").isVisible());
   await entry.click();
   await page.locator(".today-header-top").waitFor();
   assert.equal(await entry.innerText(), "我的账号");
@@ -152,8 +143,8 @@ async function exercise(plain, nested, {url,invites}) {
   const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHROMIUM_CHANNEL});
   try {
     await directLogin(browser, plain);
-    const one = await profile(browser,plain,375,archive);
-    const two = await profile(browser,nested,430,{...archive,snapshot:{...archive.snapshot,vocabulary:[]},web_records:{}});
+    const one = await profile(browser,plain,375,archive,url);
+    const two = await profile(browser,nested,430,{...archive,snapshot:{...archive.snapshot,vocabulary:[]},web_records:{}},url);
     const writes = [];
     let requestSecret = "";
     for (const p of [one,two]) p.context().on("request", req=>{
@@ -165,7 +156,7 @@ async function exercise(plain, nested, {url,invites}) {
       }
     });
     await view(one);
-    await login(one,url,"浏览器 1",invites[0]);
+    await login(one,invites[0]);
     const grant=one.getByRole("dialog",{name:"请单独保存恢复码"});
     const recovery=await grant.locator("dd").textContent();
     await grant.getByRole("button",{name:"已妥善保存"}).click();
@@ -188,19 +179,8 @@ async function exercise(plain, nested, {url,invites}) {
     await first.getByText("确认合并",{exact:true}).click();
     await status(one,"已保存新的加密版本");
     assert.deepEqual(writes,["verba-folio-encrypted-1"]);
-    await one.locator("#vf-pair").click();
-    const pair=one.locator("#vf-cloud [data-list]").filter({hasText:"配对码"});
-    const code=(await pair.textContent()).match(/[A-F0-9]{12}/)[0];
-    await login(two,url,"手机 2",code);
-    await status(two,"请在原设备");
-    await one.locator("#vf-devices").click();
-    await one.getByRole("button",{name:/批准配对 · 手机 2/}).click();
-    await one.getByRole("dialog",{name:"批准新设备"}).getByText("批准",{exact:true}).click();
-    await one.getByText(/已批准，请在新设备/).waitFor();
-    await two.locator("#vf-complete").click();
-    await status(two,"配对完成");
-    await one.locator("#vf-devices").click();
-    await one.getByText(/撤销 · 手机 2/).waitFor();
+    await login(two);
+    await status(two,"输入口令");
     await two.locator("#vf-secret").fill("wrong");
     await two.locator("#vf-sync").click();
     await status(two,"口令错误");
@@ -283,7 +263,7 @@ async function exercise(plain, nested, {url,invites}) {
       const atRest=await p.evaluate(async()=>JSON.stringify([localStorage,sessionStorage,
         await Promise.all((await caches.keys()).map(async k=>(await (await caches.open(k)).keys()).map(r=>r.url)))]));
       assert.ok(requestSecret);
-      for (const privateValue of [secret,loginPassword,invites[0],code,recovery,requestSecret.slice(7),url+"/v1/"])
+      for (const privateValue of [secret,loginPassword,invites[0],recovery,requestSecret.slice(7),url+"/v1/"])
         assert.ok(!atRest.includes(privateValue),"credential or API content persisted");
     }
     await two.locator("#vf-leave").click();
@@ -292,8 +272,8 @@ async function exercise(plain, nested, {url,invites}) {
     const otherTab = await two.context().newPage();
     otherTab.on("pageerror", e => errors.push(e.message));
     await otherTab.goto(nested.base + "?page=sync");
-    await otherTab.locator("#vf-url").waitFor();
-    await login(two,url,"第二次登录");
+    await otherTab.locator("#vf-user").waitFor();
+    await login(two);
     await status(two,"输入口令");
     const loggedIn=await preview(two);
     await loggedIn.getByText("确认合并",{exact:true}).click();
@@ -302,7 +282,7 @@ async function exercise(plain, nested, {url,invites}) {
     assert.ok(cookies.some(c=>c.name.startsWith("verba-local-") && c.httpOnly && c.sameSite==="Strict"));
     const firstAccount = await two.locator("[data-device]").textContent();
     const stale = await preview(two);
-    await login(otherTab,url,"另一个账号",invites[1],"互通测试_b");
+    await login(otherTab,invites[1],"互通测试_b");
     await otherTab.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
     await status(otherTab,"已保持登录");
     await status(two,"另一标签页已更换登录");
@@ -314,7 +294,7 @@ async function exercise(plain, nested, {url,invites}) {
     await two.reload();
     await status(two,"登录已恢复");
     assert.equal(await two.locator("[data-device]").textContent(),nextAccount);
-    assert.ok(await two.locator("#vf-complete").isHidden());
+    assert.equal(await two.locator("#vf-complete").count(),0);
     assert.ok(await two.locator("#vf-sync").isVisible());
     assert.ok(await two.locator("#vf-auto").isDisabled());
     assert.equal(await two.locator("#vf-secret").inputValue(),"");
@@ -324,7 +304,7 @@ async function exercise(plain, nested, {url,invites}) {
     assert.ok(await otherTab.locator("#vf-sync").isHidden());
     // Temporary sign-ins clear the cookie/origin preference yet must still isolate tabs on account change or logout.
     await two.locator("#vf-remember").uncheck();
-    await login(two,url,"公用临时 A");
+    await login(two);
     await status(two,"本次临时登录");
     assert.equal((await two.context().cookies(url)).some(c=>c.name.startsWith("verba-local-")),false);
     const tempLogin=await preview(two);
@@ -333,7 +313,7 @@ async function exercise(plain, nested, {url,invites}) {
     assert.equal(await two.locator("#vf-auto").isChecked(),true);
     const tempStale=await preview(two);
     await otherTab.locator("#vf-remember").uncheck();
-    await login(otherTab,url,"公用临时 B",undefined,"互通测试_b");
+    await login(otherTab,undefined,"互通测试_b");
     await status(otherTab,"本次临时登录");
     await status(two,"另一标签页已更换登录");
     assert.ok(await tempStale.isHidden());
@@ -354,12 +334,29 @@ async function exercise(plain, nested, {url,invites}) {
     assert.equal(await two.evaluate(()=>localStorage.getItem("vf-remembered-service")),null);
     await otherTab.close();
     await two.reload();
-    await two.locator("#vf-url").waitFor();
-    assert.equal(await two.locator("#vf-url").inputValue(),"");
+    await two.locator("#vf-user").waitFor();
+    const changed = require("node:crypto").randomUUID();
+    await login(two,recovery,"互通测试_a",changed);
+    await two.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
+    await status(two,"已保持登录");
+    const local = await saved(two);
+    await two.locator("#vf-delete").click();
+    await two.locator("#vf-current").fill(loginPassword);
+    await two.locator("#vf-cancel").click();
+    assert.equal(await two.locator("#vf-current").inputValue(),"");
+    await two.locator("#vf-delete").click();
+    await two.locator("#vf-current").fill(loginPassword);
+    await two.locator("[data-delete] button[type=submit]").click();
+    await status(two,"当前密码不正确");
+    await two.locator("#vf-current").fill(changed);
+    await two.locator("[data-delete] button[type=submit]").click();
+    await status(two,"账号已删除");
+    assert.equal((await two.context().cookies(url)).some(c=>c.name.startsWith("verba-local-")),false);
     assert.ok(await two.locator("#vf-sync").isHidden());
+    assert.deepEqual((await saved(two)).snapshot,local.snapshot);
     assert.deepEqual(errors,[]);
     assert.equal(writes.length,2);
-    console.log("Cloud UI: direct sign-in, advanced service settings, mobile previews, pairing, quota rollback, offline reconnect, locked reload, tab account change/logout and secret isolation passed");
+    console.log("Cloud UI: direct sign-in, invite registration, password reset, account deletion, mobile previews, quota rollback, offline reconnect, locked reload, tab account change/logout and secret isolation passed");
   } finally { await browser.close(); }
 }
 (async()=>{

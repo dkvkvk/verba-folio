@@ -48,6 +48,25 @@ private fun grant() = buildJsonObject {
 }
 
 class CloudInteropTest {
+    @Test fun deleteNeedsPasswordAndAnAuthenticatedSession() {
+        MockWebServer().use { server ->
+            server.start()
+            val api = VerbaApi(server.url("/").toString())
+            server.enqueue(response(grant()))
+            api.signIn("phone", "sample", "Synthetic-password")
+            server.takeRequest()
+            server.enqueue(response(buildJsonObject { put("error", "wrong_password") }).setResponseCode(400))
+            assertFalse(assertThrows(CloudFailure::class.java) { api.deleteAccount("wrong") }.revoked)
+            server.takeRequest()
+            server.enqueue(response(buildJsonObject { put("ok", true) }))
+            api.deleteAccount("Synthetic-password")
+            val request = server.takeRequest()
+            assertEquals("/v1/accounts/delete", request.path)
+            assertTrue(request.getHeader("Authorization")!!.startsWith("Bearer "))
+            assertEquals("Synthetic-password", Json.parseToJsonElement(request.body.readUtf8()).jsonObject.str("password"))
+        }
+    }
+
     @Test fun bothDeletionDirectionsNeedPreviewAndLegacyNotesCanBeRecovered() {
         val tombstone = fixture("current", "", 14, true)
         val legacy = fixture("old").let { doc ->

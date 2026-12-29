@@ -101,6 +101,32 @@ class Contracts(unittest.TestCase):
         self.limiter_clock.return_value = 60
         self.assertEqual(login(password=new).status_code, 200)
 
+    def test_delete_requires_current_password_and_removes_only_own_archive(self):
+        user = dict(username="reader", password=secrets.token_urlsafe(24), name="desktop")
+        register = self.client.post("/v1/accounts/register", json={**user, "code": self.store.invite()}).json()
+        phone = self.client.post("/v1/accounts/login", json=user).json()
+        self.put(wire(), device=phone)
+        self.store.pair(phone["access"])
+        before = wire()
+        self.put(before)
+        path = "/v1/accounts/delete"
+        data = {"password": user["password"]}
+        self.assertEqual(self.client.post(path, json=data).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=auth(phone), json={**data, "archive": self.account["archive"]}).status_code, 400)
+        self.assertEqual(self.client.post(path, headers=auth(phone), json={"password": "wrong"}).status_code, 400)
+        self.assertEqual(self.get(device=register).status_code, 200)
+        self.assertEqual(self.client.post(path, headers=auth(phone), json=data).json(), {"ok": True})
+        self.assertEqual(self.get().content, before)
+        self.assertEqual(self.get(device=register).status_code, 401)
+        self.assertEqual(self.client.post("/v1/session/refresh", json={"refresh": phone["refresh"]}).status_code, 401)
+        self.assertEqual(self.client.post("/v1/accounts/login", json=user).status_code, 401)
+        self.assertEqual(self.client.post("/v1/accounts/register", json={**user, "code": register["recovery"]}).status_code, 401)
+        with self.store.transaction(write=False) as (db, _):
+            for table in ("accounts", "versions", "devices", "events", "receipts"):
+                self.assertIsNone(db.execute(f"SELECT 1 FROM {table} WHERE archive=?", (phone["archive"],)).fetchone())
+            self.assertIsNone(db.execute("SELECT 1 FROM pairings WHERE issuer=?", (phone["device"],)).fetchone())
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_default_capacity_allows_more_than_five_registered_accounts(self):
         for i in range(7):
             data = dict(username=f"reader_{i}", password=secrets.token_urlsafe(24),

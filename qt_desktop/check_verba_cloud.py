@@ -307,7 +307,6 @@ class Gui(unittest.TestCase):
         self.assertEqual(self.window.account_entry.text(), "登录 / 注册")
         panel = CloudPanel(self.window)
         self.assertEqual(panel.windowTitle(), "登录与注册")
-        self.assertEqual(panel.url.text(), "https://red2blue.xyz")
         panel.resize(508, 470)
         panel.show()
         def check():
@@ -319,28 +318,24 @@ class Gui(unittest.TestCase):
                     self.assertGreaterEqual(b.width(), b.fontMetrics().horizontalAdvance(b.text()))
         check()
         self.assertTrue(panel.username.isVisible() and panel.password.isVisible())
-        self.assertFalse(panel.url.isVisible() or panel.name.isVisible() or panel.target.isVisible())
         self.assertFalse(panel.submit.isEnabled())
+        self.assertFalse(panel.remove.isVisible())
+        self.assertFalse(hasattr(panel, "url") or hasattr(panel, "advanced"))
         for mode in (1, 2, 0):
-            panel.mode.group.button(mode).click()
-            self.assertEqual(panel.mode.currentData(), mode)
-            self.assertFalse(panel.url.isVisible())
+            panel.password.setText("mock-only")
+            panel.links[mode].click()
+            self.assertEqual(panel.mode, mode)
+            self.assertFalse(panel.links[mode].isVisible())
+            self.assertFalse(panel.password.text())
+            self.assertEqual(panel.code.isVisible(), mode != 0)
+            if mode:
+                self.assertEqual(panel.code.accessibleName(), "邀请码" if mode == 1 else "恢复码")
             check()
-        panel.advanced.click()
-        check()
-        self.assertTrue(panel.url.isVisible() and panel.name.isVisible())
-        panel.password.setText("mock-only")
-        panel.url.setText("https://custom.example")
-        self.assertFalse(panel.password.text())
-        panel.advanced.click()
-        self.assertTrue(panel.target.isVisible())
-        self.assertIn("custom.example", panel.target.text())
-        panel.advanced.click()
-        panel.reset_button.click()
-        panel.advanced.click()
-        self.assertFalse(panel.target.isVisible() or panel.url.isVisible())
         payload = encrypt_payload(sample("extra"), SECRET)
         def service(req):
+            if req.url.path.endswith("/delete"):
+                ok = json.loads(req.content)["password"] == "Synthetic-login-only"
+                return httpx.Response(200 if ok else 400, json={"ok": ok})
             if req.url.path.endswith("/login"):
                 return httpx.Response(200, json=GRANT)
             if req.method == "PUT":
@@ -358,6 +353,8 @@ class Gui(unittest.TestCase):
         self.assertNotIn("https://", panel.account.text())
         self.assertFalse(panel.password.text())
         check()
+        self.assertTrue(panel.remove.isVisible())
+        panel.sync_toggle.click()
         panel.secret.setText(SECRET)
         with patch.object(panel, "confirm", return_value=True):
             panel.sync_button.click()
@@ -375,6 +372,16 @@ class Gui(unittest.TestCase):
             self.assertEqual(stored["secret"], "")
             self.assertEqual(stored["grant"]["device"], GRANT["device"])
         self.assertNotIn(SECRET, self.window.settings.read_text(encoding="utf-8"))
+        with patch("verba_panel.QInputDialog.getText", return_value=("wrong", True)), patch("verba_panel.choose", return_value=True):
+            panel.remove.click()
+            self.wait(lambda: not c.job)
+            self.assertTrue(c.linked)
+        with patch("verba_panel.QInputDialog.getText", return_value=("Synthetic-login-only", True)), patch("verba_panel.choose", return_value=True):
+            panel.remove.click()
+            self.wait(lambda: not c.job)
+            self.assertFalse(c.linked, c.message)
+            self.assertFalse(c.profile.device.exists())
+            self.assertIn("extra", self.window.book.items)
         panel.close()
         panel.deleteLater()
 

@@ -14,12 +14,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal data class CloudAction(val title: String, val kind: String, val key: String)
+internal data class CloudVersion(val title: String, val version: Long)
 internal data class CloudView(
-    val account: String = "", val waiting: Boolean = false, val unlocked: Boolean = false,
+    val account: String = "", val unlocked: Boolean = false,
     val remember: Boolean = false, val automatic: Boolean = false, val background: Boolean = false,
-    val report: String = "", val busy: Boolean = false, val items: List<CloudAction> = emptyList(),
-    val code: String = "", val recovery: Boolean = false, val lockedFile: Boolean = false, val stays: Boolean = false,
+    val report: String = "", val busy: Boolean = false, val items: List<CloudVersion> = emptyList(),
+    val code: String = "", val lockedFile: Boolean = false, val stays: Boolean = false,
 )
 
 internal sealed interface CloudPrompt {
@@ -45,22 +45,22 @@ internal class CloudSession(
     private val lastSync: MutableStateFlow<Long>,
     private val available: () -> Boolean,
 ) {
+    @androidx.annotation.VisibleForTesting
+    internal var createApi = { VerbaApi(VerbaApi.DEFAULT_SERVICE) }
     private val vault = DeviceVault(app)
     @Volatile private var device: CloudDevice? = null
     @Volatile private var foreground = false
     private var scheduled: Job? = null
     val view = MutableStateFlow(CloudView())
     val prompt = MutableStateFlow<CloudPrompt?>(null)
-    private var items = emptyList<CloudAction>()
+    private var items = emptyList<CloudVersion>()
     private var code = ""
-    private var recovery = false
     private var message = ""
     private fun clearSession() {
         scheduled?.cancel()
         device = null
         items = emptyList()
         code = ""
-        recovery = false
     }
 
     private fun state(busy: Boolean = true) {
@@ -69,8 +69,8 @@ internal class CloudSession(
             val service = if (it.base == VerbaApi.DEFAULT_SERVICE + "/v1") "已登录" else it.base.removeSuffix("/v1")
             service + " · 档案 " + it.archive.take(8)
         }.orEmpty()
-        view.value = CloudView(account, d?.api?.awaiting == true, d?.unlocked == true, d?.remember == true,
-            d?.automatic == true, d?.background == true, message, busy, items, code, recovery, d == null && vault.exists(),
+        view.value = CloudView(account, d?.unlocked == true, d?.remember == true,
+            d?.automatic == true, d?.background == true, message, busy, items, code, d == null && vault.exists(),
             d?.stay == true)
     }
 
@@ -199,15 +199,13 @@ internal class CloudSession(
         }
     }
 
-    fun connect(url: String, name: String, mode: Int, username: String, password: String, invite: String, stay: Boolean) = launch {
+    fun connect(username: String, password: String, credential: String?, stay: Boolean) = launch {
         check(device == null && !vault.exists()) { "请先退出本机授权。" }
-        val api = VerbaApi(url)
-        val result = if (mode == 2) api.join(name, invite.trim())
-            else api.signIn(name, username, password, invite.takeIf { mode == 1 })
+        val api = createApi()
+        val result = api.signIn("Android 手机", username, password, credential)
         device = CloudDevice(api).apply { this.stay = stay }
-        recovery = true
         code = result
-        message = if (api.awaiting) "请在原设备「设备与申请」中批准，再点完成配对。" else "已登录。输入同步口令预览合并。"
+        message = "已登录。"
         saveLogin()
     }
 
@@ -216,10 +214,13 @@ internal class CloudSession(
         view.value = view.value.copy(code = "")
     }
 
-    fun complete() = launch {
-        checkNotNull(device).api.complete()
-        message = "配对完成，请输入同步口令。"
-        saveLogin()
+    fun deleteAccount(password: String) = launch {
+        val d = checkNotNull(device)
+        d.api.deleteAccount(password)
+        clearSession()
+        WorkManager.getInstance(app).cancelUniqueWork(d.workName)
+        vault.forget()
+        message = "账号已删除，本机学习记录已保留。"
     }
 
     fun leave() = launch(logout = true) {
@@ -257,37 +258,14 @@ internal class CloudSession(
         requestAuto()
     }
 
-    fun manage(action: String, key: String = "") = launch {
-        val api = checkNotNull(device).api
-        items = emptyList()
-        fun time(seconds: String) = Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        when (action) {
-            "pair" -> {
-                code = api.pair()
-                recovery = false
-                message = "对方输入后，请到「设备与申请」核对并批准。"
-            }
-            "devices" -> {
-                val data = api.devices()
-                items = data.rows("pending").map { CloudAction("批准配对 · " + it.str("name"), "approve", it.str("id")) } +
-                    data.rows("devices").map {
-                        val me = api.device == it.str("id")
-                        CloudAction((if (me) "本机" else "撤销") + " · " + it.str("name") + " · " + time(it.str("seen")),
-                            if (me) "self" else "revoke", it.str("id"))
-                    }
-                message = "请先核对设备名称，再批准配对或撤销设备。"
-            }
-            "approve" -> { api.approve(key); message = "已批准，请在新设备上完成配对。" }
-            "revoke" -> { api.revoke(key); message = "已撤销该设备的授权。" }
-            "history" -> {
-                items = api.history().map { r ->
-                    CloudAction("第 " + r.str("version") + " 版 · " + time(r.str("ts")) +
-                        " · " + r.num("size").toLong() / 1024 + " KiB · " + r.str("device").take(8), "history", r.str("version"))
-                }
-                message = if (items.isEmpty()) "暂无历史版本。" else "点选版本找回单条记录，恢复前须导出当前加密档案。"
-            }
+    fun history() = launch {
+        val format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+        items = checkNotNull(device).api.history().map { row ->
+            val version = row.str("version").toLong()
+            val time = format.format(Instant.ofEpochSecond(row.str("ts").toLong()))
+            CloudVersion("第 $version 版 · $time · " + row.num("size").toLong() / 1024 + " KiB", version)
         }
+        message = if (items.isEmpty()) "暂无历史版本。" else "点选版本找回单条记录，恢复前须导出当前加密档案。"
     }
 
     private suspend fun <T> ask(question: CloudPrompt, answer: CompletableDeferred<T>): T {

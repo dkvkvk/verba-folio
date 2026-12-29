@@ -38,7 +38,9 @@
     constructor(code, retry = 0, detail = "") {
       super(({
         approval_pending: "请先在原设备核对名称并批准，再点「完成配对」。",
-        invalid_credential: "邀请、配对或恢复码无效，或已过期。",
+        invalid_credential: "邀请码或恢复码无效，或已过期。",
+        wrong_password: "当前密码不正确，账号未删除。",
+        account_required: "请用用户名和密码登录后再删除账号。",
         pairing_expired: "配对已失效，请在原设备重新生成配对码。",
         archive_limit: "试用档案已满，未创建新档案。",
         invalid_login: "用户名或登录密码不正确，请重试。",
@@ -48,7 +50,7 @@
       })[detail] || ({
         editing: "正在编辑，完成后将继续自动同步。",
         0: "暂时连不上同步服务，进度已留在本机。恢复联网后可重试。",
-        401: "登录已过期或设备已撤销，请重新配对。",
+        401: "登录已过期或设备已撤销，请重新登录。",
         403: "当前网页来源未获授权，请检查同步服务设置。",
         409: "设备或请求状态已更改，请刷新后重试。",
         412: "其他设备正在更新，本地已保存，请重试合并。",
@@ -142,7 +144,7 @@
           requireThat(bytes.encode(body).length <= (archive ? limit : 8192), "请求过大，请改用文件备份。");
           headers["Content-Type"] = "application/json";
         }
-        const cookie = path === "/session/browser" || browser && path === "/session";
+        const cookie = path === "/session/browser" || browser && (path === "/session" || path === "/accounts/delete");
         if (cookie) headers["X-Verba-Web"] = "1";
         beforeSend?.();
         const response = await transport(base + path, { method, headers, body, signal: controller.signal,
@@ -224,6 +226,11 @@
       async devices() { return (await request("/devices")).data; },
       async approve(key) { requireThat(id(key)); await request("/pairings/approve", "POST", { id: key }); },
       async revoke(key) { requireThat(id(key)); await request("/devices/" + key, "DELETE"); },
+      async deleteAccount(password) {
+        const { data } = await request("/accounts/delete", "POST", { password });
+        requireThat(data.ok === true, "未确认删除成功，请重新登录核对。");
+        close();
+      },
       async logout() { try { if (grant) await request("/session", "DELETE"); } finally { close(); } },
       async history() { return (await request("/versions")).data.versions; },
       async pull(secret, version) {

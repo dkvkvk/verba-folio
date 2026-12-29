@@ -82,7 +82,7 @@
       });
       const mobileBucket = page === "studio" ? "workbench"
         : page === "analytics" ? "mistakes"
-        : (page === "sync" || page === "plugins" || page === "assistant" || String(page).startsWith("plugin:")) ? "settings"
+        : (page === "sync" || page === "login" || page === "plugins" || page === "assistant" || String(page).startsWith("plugin:")) ? "settings"
         : page;
       document.querySelectorAll(".mobile-nav-item").forEach((btn) => {
         const on = btn.dataset.mobilePage === mobileBucket;
@@ -165,8 +165,7 @@
     }
 
     function requestedRoute(location) {
-      const route = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
-      const requested = route === "login" ? "sync" : route;
+      const requested = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
       if (Object.hasOwn(renderers, requested) || (requested.startsWith("plugin:") && renderers.plugin)) {
         state.page = requested;
       }

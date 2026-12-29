@@ -1,14 +1,14 @@
-"""Native Verba Cloud sign-in, device management and recovery preview."""
+"""Native Verba account forms and encrypted sync preview."""
 import os
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, Qt, Slot
-from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QInputDialog, QLineEdit, QListWidget,
                                QListWidgetItem, QVBoxLayout)
 
 from runtime import write_json
-from ui import SegmentedOptions, box, button, choose, label, scroll_body, toolbar
+from ui import box, button, choose, label, scroll_body, toolbar
 from verba_cloud import VerbaClient
 from verba_merge import LABELS
 
@@ -32,35 +32,28 @@ class CloudPanel(QDialog):
     def __init__(self, window):
         super().__init__(window)
         self.control = c = window.verba
-        self.resize(590, 568)
+        self.resize(480, 420)
         layout = QVBoxLayout(self)
         scroll, body = scroll_body()
         body.setContentsMargins(14, 12, 14, 12)
         body.setSpacing(10)
         layout.addWidget(scroll)
-        body.addWidget(label("Verba 云同步", "Heading"))
+        self.title = label("登录", "Heading")
+        body.addWidget(self.title)
         self.login, login = box("Flat", 0, 8)
         body.addWidget(self.login)
-        self.mode = SegmentedOptions([("账号登录", 0), ("注册 / 重设", 1), ("设备配对", 2)])
-        login.addWidget(self.mode)
+        self.mode = 0
         self.hint = label("", "Muted")
         login.addWidget(self.hint)
-        self.target = label("")
-        login.addWidget(self.target)
         self.form = form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.url = field("HTTPS 服务地址或本机回环地址")
-        self.url.setText(DEFAULT_SERVICE)
-        self.name = field()
-        self.name.setText(DEFAULT_DEVICE)
-        self.name.setMaxLength(48)
         self.username = field("3–32 个字，支持中文")
         self.username.setMaxLength(32)
         self.password = field("15–128 个字符", secret=True)
         self.again = field(secret=True)
         self.code = field(secret=True)
         for text, edit in (("用户名", self.username), ("登录密码", self.password), ("确认登录密码", self.again),
-                           ("邀请或恢复码", self.code)):
+                           ("邀请码", self.code)):
             form.addRow(text, edit)
             edit.setAccessibleName(text)
         login.addLayout(form)
@@ -69,34 +62,21 @@ class CloudPanel(QDialog):
         self.stay.setEnabled(os.name == "nt")
         login.addWidget(self.stay)
         self.submit = button("登录", self.join, "Primary")
-        self.advanced = button("高级设置", style="Quiet")
-        self.advanced.setCheckable(True)
-        login.addLayout(toolbar(self.submit, None, self.advanced))
-        self.options, options = box("Flat", 0, 8)
-        options.addWidget(label("仅自建服务需要更改地址。更改地址会清空密码和验证码。", "Muted"))
-        custom = QFormLayout()
-        custom.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        custom.addRow("服务地址", self.url)
-        custom.addRow("设备名称", self.name)
-        options.addLayout(custom)
-        self.reset_button = button("恢复默认设置", self.reset_service, "Quiet")
-        options.addLayout(toolbar(self.reset_button, None))
-        login.addWidget(self.options)
-        self.options.hide()
-        self.advanced.toggled.connect(self.show_options)
-        self.url.textChanged.connect(self.service_changed)
-        self.name.textChanged.connect(self.login_ready)
+        login.addWidget(self.submit)
+        self.links = [button(caption, lambda n=n: self.mode_changed(n), "Quiet")
+                      for n, caption in enumerate(("返回登录", "注册", "忘记密码"))]
+        login.addLayout(toolbar(self.links[0], self.links[1], None, self.links[2]))
         for edit in (self.username, self.password, self.again, self.code):
             edit.textChanged.connect(self.login_ready)
         self.username.returnPressed.connect(self.password.setFocus)
-        self.password.returnPressed.connect(lambda: self.submit.click() if self.mode.currentData() == 0 else self.again.setFocus())
+        self.password.returnPressed.connect(lambda: self.submit.click() if self.mode == 0 else self.again.setFocus())
         self.again.returnPressed.connect(self.code.setFocus)
         self.code.returnPressed.connect(self.submit.click)
-        self.service_changed()
-        self.mode.currentIndexChanged.connect(self.mode_changed)
-        self.mode_changed()
-        self.complete = button("原设备已批准，完成配对", self.finish_pair, "Primary")
-        body.addWidget(self.complete)
+        self.mode_changed(0)
+        self.sync_toggle = button("学习同步", style="Quiet")
+        self.sync_toggle.setCheckable(True)
+        self.sync_toggle.toggled.connect(self.render)
+        body.addWidget(self.sync_toggle)
         self.account = label("")
         body.addWidget(self.account)
         self.connected, inside = box("Flat", 0, 9)
@@ -115,7 +95,6 @@ class CloudPanel(QDialog):
         inside.addWidget(self.auto)
         self.sync_button = button("预览并同步", lambda: c.sync(self), "Primary")
         inside.addLayout(toolbar(self.sync_button, button("历史版本", self.history), None))
-        inside.addLayout(toolbar(button("生成配对码", self.pair), button("设备与申请", self.devices), None))
         self.listing = QListWidget()
         self.listing.setMinimumHeight(102)
         self.listing.setWordWrap(True)
@@ -128,72 +107,61 @@ class CloudPanel(QDialog):
         body.addStretch(1)
         self.status = label("", "Muted")
         layout.addWidget(self.status)
-        self.logout = button("退出本机", self.leave, "Quiet")
-        layout.addLayout(toolbar(self.logout, None, button("关闭", self.reject)))
+        self.logout = button("退出登录", self.leave, "Quiet")
+        self.remove = button("删除账号", self.delete_account, "Quiet")
+        layout.addLayout(toolbar(self.logout, self.remove, None, button("关闭", self.reject)))
         self.finished.connect(lambda _: c.cancel(self))
         c.changed.connect(self.render)
         self.render()
         if not c.linked:
             self.username.setFocus()
 
-    def show_options(self, opened):
-        self.options.setVisible(opened)
-        self.advanced.setText("收起高级设置" if opened else "高级设置")
-
-    def reset_service(self):
-        self.url.setText(DEFAULT_SERVICE)
-        self.name.setText(DEFAULT_DEVICE)
-
-    def service_changed(self):
-        for edit in (self.password, self.again, self.code):
-            edit.clear()
-        address = self.url.text().strip()
-        self.target.setVisible(address != DEFAULT_SERVICE)
-        self.target.setText("自定义服务 · " + (address or "未填写地址"))
-        self.login_ready()
-
     def login_ready(self):
-        mode = self.mode.currentData()
-        ready = bool(self.url.text().strip() and self.name.text().strip())
-        self.advanced.setEnabled(ready or not self.advanced.isChecked())
-        self.submit.setEnabled(ready and (mode == 2 or bool(self.username.text().strip() and self.password.text()))
-                               and (mode == 0 or bool(self.code.text().strip())))
+        mode = self.mode
+        ready = bool(self.username.text().strip() and self.password.text())
+        self.submit.setEnabled(ready and (mode == 0 or bool(self.code.text().strip() and self.again.text())))
 
-    def mode_changed(self):
-        mode = self.mode.currentData()
-        self.hint.setText(["首次确认合并后，学习进度会自动加密保存。",
-                           "新账号使用邀请码，重设密码使用恢复码。登录密码和同步口令请分开设置。",
-                           "在已登录的设备上生成配对码，或使用邀请码连接。"][mode])
-        self.password.setPlaceholderText("15–128 个字符" if mode == 1 else "输入登录密码")
-        self.form.setRowVisible(self.username, mode != 2)
-        self.form.setRowVisible(self.password, mode != 2)
-        self.form.setRowVisible(self.again, mode == 1)
+    def mode_changed(self, mode):
+        self.mode = mode
+        for index, link in enumerate(self.links):
+            link.setVisible(index != mode)
+        self.title.setText(["登录", "注册", "忘记密码"][mode])
+        self.hint.setVisible(mode != 0)
+        self.hint.setText("输入原用户名和上次保存的恢复码。重置后其他设备需重新登录。" if mode == 2 else
+                          "注册后请保存恢复码，忘记密码时需要用到。")
+        self.password.setPlaceholderText("15–128 个字符" if mode else "输入登录密码")
+        self.form.setRowVisible(self.again, mode != 0)
         self.form.setRowVisible(self.code, mode != 0)
-        self.code.setAccessibleName("邀请或恢复码" if mode == 1 else "配对 / 邀请 / 恢复码")
-        self.form.labelForField(self.code).setText(self.code.accessibleName())
-        self.submit.setText(["登录", "注册或重设密码", "连接设备"][mode])
-        for edit in (self.password, self.again, self.code):
+        for edit, caption in ((self.password, "新密码" if mode == 2 else "登录密码"),
+                              (self.again, "确认新密码" if mode == 2 else "确认登录密码"),
+                              (self.code, "恢复码" if mode == 2 else "邀请码")):
+            edit.setAccessibleName(caption)
+            self.form.labelForField(edit).setText(caption)
             edit.clear()
+        self.submit.setText(["登录", "创建账号", "重置密码"][mode])
+        if hasattr(self, "status"):
+            self.status.clear()
         self.login_ready()
 
     @Slot()
     def render(self):
         c = self.control
         linked = c.linked
-        waiting = bool(c.client and c.client.ticket)
-        self.setWindowTitle("我的账号与云同步" if linked else "设备配对" if waiting else "登录与注册")
-        self.login.setVisible(not linked and not waiting)
-        self.complete.setVisible(waiting)
-        self.connected.setVisible(linked)
+        self.setWindowTitle("我的账号" if linked else "登录与注册")
+        self.title.setText("我的账号" if linked else ["登录", "注册", "忘记密码"][self.mode])
+        self.login.setVisible(not linked)
+        self.sync_toggle.setVisible(linked)
+        self.sync_toggle.setText("收起学习同步" if self.sync_toggle.isChecked() else "学习同步")
+        self.connected.setVisible(linked and self.sync_toggle.isChecked())
         self.account.setVisible(linked)
-        self.logout.setVisible(linked or waiting)
-        self.logout.setText("退出本机" if linked else "取消配对")
+        self.logout.setVisible(linked)
+        self.remove.setVisible(linked)
         self.status.setText(c.message)
-        for widget in (self.login, self.connected, self.complete, self.logout):
+        for widget in (self.login, self.connected, self.sync_toggle, self.logout, self.remove):
             widget.setEnabled(not c.job)
         if linked:
             service = c.client.base.removesuffix("/v1")
-            self.account.setText(("已登录" if service == DEFAULT_SERVICE else service) + "  ·  档案 " + c.client.grant["archive"][:8])
+            self.account.setText("已登录" if service == DEFAULT_SERVICE else service)
         self.secret.setPlaceholderText("本次已解锁" if c.secret else "仅在本机加解密")
         with QSignalBlocker(self.auto), QSignalBlocker(self.remember):
             self.auto.setChecked(c.automatic)
@@ -219,20 +187,19 @@ class CloudPanel(QDialog):
 
     def join(self):
         c = self.control
-        mode = self.mode.currentData()
+        mode = self.mode
         user, password = self.username.text().strip(), self.password.text()
-        name, code = self.name.text().strip(), self.code.text().strip()
-        if mode == 1 and password != self.again.text():
-            self.status.setText("两次登录密码不一致。")
+        code = self.code.text().strip()
+        if mode and password != self.again.text():
+            self.status.setText("两次密码不一致。")
             return
-        if code.startswith("recover-") and not choose(self, "将撤销旧设备和旧密码。重设登录密码请使用注册入口和原用户名。仍需原同步口令才能解密。", "使用恢复码"):
+        if mode and not 15 <= len(password) <= 128:
+            self.status.setText("密码需要 15–128 个字符。")
             return
-        try:
-            client = VerbaClient(self.url.text())
-        except ValueError:
-            self.advanced.setChecked(True)
-            self.status.setText("请填写 HTTPS 地址，本机调试可用 http://127.0.0.1:8787。")
+        if mode and not code.startswith("invite-" if mode == 1 else "recover-"):
+            self.status.setText("请填写有效的邀请码。" if mode == 1 else "请填写有效的恢复码。")
             return
+        client = VerbaClient(DEFAULT_SERVICE)
         self.password.clear()
         self.again.clear()
 
@@ -241,21 +208,14 @@ class CloudPanel(QDialog):
             c.stay = self.stay.isChecked()
             self.username.clear()
             self.code.clear()
-            c.message = "请先在原设备「设备与申请」中批准，再点完成配对。" if client.ticket else "输入同步口令预览合并。"
+            c.message = "登录成功。"
             if recovery:
-                self.show_code("单独保存恢复码，仅显示一次。找回设备权限仍需原同步口令。", recovery)
+                self.show_code("请保存恢复码，仅显示一次。忘记密码时需要用到，旧恢复码失效。", recovery)
             if c.linked:
                 c.save()
 
-        c.perform(client, lambda _: client.join(code, name) if mode == 2 else
-                  client.account(user, password, name, code if mode == 1 else None), success, owner=self)
-
-    def finish_pair(self):
-        c = self.control
-        def done(_):
-            c.message = "配对完成，请输入同步口令。"
-            c.save()
-        c.perform(c.client, lambda _, client=c.client: client.complete(), done, owner=self)
+        c.perform(client, lambda _: client.account(user, password, DEFAULT_DEVICE, code if mode else None),
+                  success, owner=self)
 
     def show_code(self, message, code):
         dlg = QDialog(self)
@@ -272,34 +232,39 @@ class CloudPanel(QDialog):
         dlg.exec()
         dlg.deleteLater()
 
-    def leave(self):
-        c = self.control
+    def clear_fields(self):
+        self.sync_toggle.setChecked(False)
         for edit in (self.secret, self.repeat, self.again, self.password, self.code):
             edit.clear()
         self.listing.hide()
         self.listing.clear()
         self.action.hide()
-        self.mode.setCurrentIndex(0)
+        self.mode_changed(0)
+
+    def leave(self):
+        c = self.control
+        self.clear_fields()
         c.perform(c.client, lambda _, client=c.client: client.logout(),
                   lambda _: setattr(c, "message", "已退出，本机记录已保留。"), owner=self, logout=True)
 
-    def pair(self):
+    def delete_account(self):
         c = self.control
-        def show(code):
-            c.message = "对方输入后，在「设备与申请」中核对并批准。"
-            self.show_code("有效期 5 分钟。只分享给你信任的设备。", code)
-        c.perform(c.client, lambda _, client=c.client: client.pair(), show, owner=self)
+        client = c.client
+        if not c.linked or c.job:
+            return
+        password, ok = QInputDialog.getText(self, "删除账号", "请输入当前登录密码", QLineEdit.EchoMode.Password)
+        if not ok or not password or not choose(self, "永久删除此账号、云端学习档案和历史版本？所有设备将退出，本机学习记录会保留。",
+                                                 "确认删除账号"):
+            return
+        if c.client is not client or c.job:
+            return
 
-    def devices(self):
-        c = self.control
-        def show(data):
-            items = [("批准配对 · " + r["name"], "approve", r["id"]) for r in data["pending"]]
-            for r in data["devices"]:
-                me = r["id"] == c.client.grant["device"]
-                items.append((("本机" if me else "撤销") + " · " + r["name"] + " · " + when(r["seen"]),
-                              "self" if me else "revoke", r["id"]))
-            self.show_items(items, "核对设备名称，再批准配对或撤销其他设备。")
-        c.perform(c.client, lambda _, client=c.client: client.request("/devices"), show, owner=self)
+        def done(_):
+            c.reset()
+            self.clear_fields()
+            c.message = "账号已删除，本机学习记录已保留。"
+
+        c.perform(client, lambda _: client.delete_account(password), done, owner=self)
 
     def history(self):
         c = self.control
@@ -330,13 +295,6 @@ class CloudPanel(QDialog):
         kind, key = item.data(Qt.ItemDataRole.UserRole)
         if kind == "history":
             c.sync(self, key)
-            return
-        if kind == "self" or not choose(self, "请核对设备信息。\n" + item.text(), "确认设备操作"):
-            return
-        def done(_):
-            self.show_items([], "已批准，请在新设备完成配对。" if kind == "approve" else "已撤销设备授权。")
-        action = c.client.approve if kind == "approve" else c.client.revoke
-        c.perform(c.client, lambda _: action(key), done, owner=self)
 
     def confirm(self, counts):
         prompt = ("本机 {local} 条  ·  云端 {remote} 条  ·  合并后 {result} 条\n\n"

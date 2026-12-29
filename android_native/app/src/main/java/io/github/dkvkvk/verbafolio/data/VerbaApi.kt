@@ -14,15 +14,17 @@ import java.util.concurrent.TimeUnit
 
 internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String = "") : Exception(
     when (detail) {
+        "wrong_password" -> "当前密码不正确，账号未删除。"
+        "account_required" -> "请用用户名和密码登录后再删除账号。"
         "invalid_login" -> "用户名或登录密码不正确。"
         "username_format" -> "用户名用 3–32 个汉字、字母、数字、短横线或下划线。"
         "password_length" -> "登录密码需要 15–128 个字符。"
         "registration_failed" -> "注册未完成，请核对用户名和邀请或恢复信息。"
-        "invalid_credential" -> "邀请、配对或恢复码无效或已过期。"
+        "invalid_credential" -> "邀请码或恢复码无效或已过期。"
         "approval_pending" -> "请先在原设备核对名称并批准，再点完成配对。"
         else -> when (status) {
             0 -> "连接中断，记录保留在本机，联网后可重试。"
-            401 -> "授权失效，请重新登录或配对。"
+            401 -> "授权失效，请重新登录。"
             404 -> "同步地址或历史版本不存在。"
             409 -> "设备状态已变化，请刷新或重新配对。"
             412 -> "云端仍有新记录，请重新预览。"
@@ -164,6 +166,11 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
         require(id.matches(key) && key != device)
         request("/devices/$key", "DELETE")
     }
+    fun deleteAccount(password: String) {
+        val result = post("/accounts/delete", buildJsonObject { put("password", password) })
+        check(result["ok"] == JsonPrimitive(true)) { "未确认删除成功，请重新登录核对。" }
+    }
+
     fun logout() {
         try { if (grant != null) request("/session", "DELETE") }
         finally { grant = null; cached = null; pending = null; ticket = "" }

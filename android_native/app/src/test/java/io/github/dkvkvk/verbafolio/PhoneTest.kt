@@ -109,10 +109,15 @@ class PhoneTest {
         compose.onNodeWithText("登录 / 注册").performScrollTo().performClick()
         compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("服务地址").assertDoesNotExist()
-        compose.onNodeWithText("注册 / 重设").performScrollTo().performClick()
+        compose.onNodeWithText("高级设置").assertDoesNotExist()
+        compose.onNodeWithText("注册").performScrollTo().performClick()
+        compose.onNodeWithText("邀请码").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("注册或重设密码").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("账号登录").performScrollTo().performClick()
+        compose.onNodeWithText("创建账号").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("忘记密码").performScrollTo().performClick()
+        compose.onNodeWithText("邀请码").assertDoesNotExist()
+        compose.onNodeWithText("恢复码").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("返回登录").performScrollTo().performClick()
         okhttp3.mockwebserver.MockWebServer().use { server ->
             server.start()
             val grant = buildJsonObject {
@@ -130,13 +135,7 @@ class PhoneTest {
             fill("用户名", "device-test")
             fill("登录密码", "temporary-login-password")
             compose.onNodeWithText("登录").performScrollTo().assertIsEnabled()
-            compose.onNodeWithText("高级设置").performScrollTo().performClick()
-            compose.onNodeWithText("https://red2blue.xyz").performScrollTo().assertIsDisplayed()
-            fill("服务地址", server.url("/").toString())
-            compose.onNodeWithText("收起高级设置").performScrollTo().performClick()
-            compose.onNodeWithText("自定义服务 · " + server.url("/")).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("登录").performScrollTo().assertIsNotEnabled()
-            fill("登录密码", "temporary-login-password")
+            model.cloud.createApi = { io.github.dkvkvk.verbafolio.data.VerbaApi(server.url("/").toString()) }
             compose.onNodeWithText("登录").performScrollTo().performClick()
             compose.waitUntil(15000) { !model.cloud.view.value.busy }
             Assert.assertTrue(model.cloud.view.value.report, model.cloud.view.value.account.isNotEmpty())
@@ -148,6 +147,18 @@ class PhoneTest {
             compose.waitUntil(15000) { !model.cloud.view.value.busy }
             Assert.assertEquals(original, model.archive.value)
             Assert.assertEquals(2, server.requestCount)
+            compose.onNodeWithText("删除账号").performScrollTo().performClick()
+            compose.onNodeWithText("取消").performScrollTo().performClick()
+            Assert.assertEquals(2, server.requestCount)
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("""{"ok":true}"""))
+            compose.onNodeWithText("删除账号").performScrollTo().performClick()
+            fill("当前登录密码", "temporary-login-password")
+            compose.onNodeWithText("确认删除账号").performScrollTo().performClick()
+            compose.waitUntil(15000) { !model.cloud.view.value.busy }
+            Assert.assertTrue(model.cloud.view.value.report, model.cloud.view.value.account.isEmpty())
+            Assert.assertEquals(original, model.archive.value)
+            Assert.assertEquals(3, server.requestCount)
         }
     }
 
