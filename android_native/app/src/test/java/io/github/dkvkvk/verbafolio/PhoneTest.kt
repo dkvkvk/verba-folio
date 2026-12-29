@@ -102,7 +102,7 @@ class PhoneTest {
     @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
     fun cloudLoginPreviewAndCancelOnSmallPhone() {
         compose.runOnIdle { model.page.value = Destination.Settings }
-        compose.onNodeWithText("备份与跨端同步").performScrollTo().performClick()
+        compose.onNodeWithText("账号登录与云同步").performScrollTo().performClick()
         compose.onNodeWithText("GitHub Gist").assertDoesNotExist()
         compose.onNodeWithText("更多备份方式").performScrollTo().performClick()
         compose.onNodeWithText("GitHub Gist").performScrollTo().assertIsDisplayed()
