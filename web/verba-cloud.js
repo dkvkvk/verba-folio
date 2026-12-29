@@ -93,15 +93,33 @@
       ticket = null;
       return recovery;
     }
+    const sessionLock = task => root.navigator?.locks
+      ? root.navigator.locks.request("vf-session:" + base, task) : task();
+    async function renew(remember) {
+      const body = grant?.refresh ? { refresh: grant.refresh } : grant ? { device: grant.device } : {};
+      // Retain only the unfinished request ID across tabs. The matching HttpOnly
+      // cookie is required even if the tab that initiated the request disappears.
+      const key = "vf-pending-refresh:" + base;
+      let nonce;
+      if (remember && !body.refresh) {
+        try {
+          const pending = root.localStorage.getItem(key);
+          nonce = id(pending) ? pending : crypto.randomUUID().replaceAll("-", "");
+          root.localStorage.setItem(key, nonce);
+        } catch { /* Storage may be disabled on a public computer. */ }
+      }
+      const headers = nonce ? { "Idempotency-Key": nonce } : {};
+      const response = await request(remember ? "/session/browser" : "/session/refresh", "POST", body, false, headers);
+      accept(response.data, remember);
+      if (remember) {
+        try {
+          if (!nonce || root.localStorage.getItem(key) === nonce) root.localStorage.removeItem(key);
+        } catch { /* No persistent state available. */ }
+      }
+    }
     async function refresh(remember = browser) {
       if (!refreshing) {
-        const renew = async () => {
-          const body = grant?.refresh ? { refresh: grant.refresh } : grant ? { device: grant.device } : {};
-          const response = await request(remember ? "/session/browser" : "/session/refresh", "POST", body, false);
-          accept(response.data, remember);
-        };
-        refreshing = (remember && root.navigator?.locks
-          ? root.navigator.locks.request("vf-session:" + base, renew) : renew()).finally(() => { refreshing = null; });
+        refreshing = (remember ? sessionLock(() => renew(true)) : renew(false)).finally(() => { refreshing = null; });
       }
       await refreshing;
     }
@@ -109,7 +127,7 @@
       requireThat(!closed, "设备已退出。");
       if (auth) {
         requireThat(grant, "请先配对。");
-        if (Date.now() >= expires - 15000) await refresh();
+        if (!retried && Date.now() >= expires - 15000) await refresh();
         requireThat(!closed, "设备已退出。");
         headers.Authorization = "Bearer " + grant.access;
       }
@@ -142,8 +160,12 @@
         }
         if (status !== 200) {
           if (status === 401 && auth && browser && !retried) {
-            await refresh();
-            return request(path, method, content, auth, headers, archive, beforeSend, true);
+            // Keep the retried request in the same lock. A second tab must not
+            // rotate our new access token between renewal and the retry.
+            return sessionLock(async () => {
+              if (headers.Authorization === "Bearer " + grant?.access) await renew(true);
+              return request(path, method, content, auth, headers, archive, beforeSend, true);
+            });
           }
           const reason = await readJSON(response, 8192).catch(() => null);
           throw new CloudError(status, Math.min(3600, Number(response.headers.get("Retry-After")) || 0), reason?.error);

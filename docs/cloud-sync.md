@@ -38,7 +38,8 @@ python -m cloud_server --db ../verba-private/study.sqlite invite
 python -m cloud_server --db ../verba-private/study.sqlite serve --origin http://127.0.0.1:8765
 ```
 
-- 邀请码一小时有效，成功注册或用于独立设备建档后即失效。用新终端可继续生成邀请码。默认允许 5 份档案，每份最多 20 台有效设备。每台设备的访问授权有效 15 分钟，刷新授权有效 30 天，刷新成功后轮换。
+- 邀请码一小时有效，成功注册或用于独立设备建档后即失效。用新终端可继续生成邀请码。默认不限制档案总数，每份最多 20 台有效设备。每台设备的访问授权有效 15 分钟，刷新授权有效 30 天，刷新成功后轮换。
+- 网页多标签共享登录。刷新响应丢失时，原浏览器可以用同一枚 HttpOnly Cookie 和未完成的请求编号重试。新授权首次使用、下次正常轮换或撤销设备后，旧请求即失效。同步口令仍需在新标签页单独输入。
 - 进程只监听 `127.0.0.1:8787`。用 `--port` 指定端口，`--origin` 可重复指定，必须写网页实际来源，包含协议和非默认端口，不带路径或结尾斜杠。未指定时保留原生客户端入口，网页请求不会获得跨域许可。可同时传入 `--tls-cert` 和 `--tls-key` 供本地 TLS 验证。
 - 按[静态包说明](web-self-host.md)将完整站点解压到单独的目录，例如 `../verba-preview/verba-folio/`。在另一个终端执行 `python -m http.server 8765 --bind 127.0.0.1 --directory ../verba-preview`，打开 [本机网页](http://127.0.0.1:8765/verba-folio/)。不要把仓库根目录直接作为网站。
 - Web 和 Qt 本机测试可填 `http://127.0.0.1:8787`。Android 调试包用 `adb reverse tcp:8787 tcp:8787` 后填同一地址，测试后执行 `adb reverse --remove tcp:8787`。Android 正式包要求 HTTPS。其他设备要使用可信、独立的 HTTPS 入口。

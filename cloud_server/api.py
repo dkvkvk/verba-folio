@@ -203,7 +203,8 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
         if "device" in data:
             require(isinstance(data["device"], str) and len(data["device"]) == 32)
         secret = data.get("refresh", req.cookies.get(key))
-        session = await run_in_threadpool(store.refresh, secret, data.get("device"))
+        retry = req.headers.get("idempotency-key") if "refresh" not in data else None
+        session = await run_in_threadpool(store.refresh, secret, data.get("device"), retry)
         cookie = session.pop("refresh")
         result = JSONResponse(session)
         result.set_cookie(key, cookie, max_age=REFRESH_TTL, httponly=True, secure=secure, samesite="strict", path="/")

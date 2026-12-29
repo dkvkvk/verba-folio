@@ -229,7 +229,32 @@ async function exercise(plain, nested, {url,invites}) {
     assert.equal((await saved(two)).snapshot.vocabulary.length,1);
     await view(two);
     assert.equal(await two.locator("#vf-auto").isChecked(),true);
+    // Tab B commits a cookie rotation, but goes offline before Set-Cookie arrives.
+    // Use Node fetch so that the browser cookie jar never sees the lost response.
+    const dropped = await two.context().newPage();
+    let lostId, recoveredId;
+    await dropped.route(url + "/v1/session/browser", async route => {
+      const req = route.request();
+      if (req.method() !== "POST") return route.continue();
+      const h = await req.allHeaders();
+      lostId = h["idempotency-key"];
+      assert.match(lostId, /^[0-9a-f]{32}$/);
+      const response = await fetch(req.url(), { method:"POST", body:req.postData(),
+        headers: { Origin:nested.origin, "X-Verba-Web":"1", "Idempotency-Key":lostId,
+          Cookie:h.cookie, "Content-Type":"application/json" } });
+      assert.equal(response.status, 200);
+      await response.arrayBuffer();
+      await route.abort("internetdisconnected");
+    });
+    await dropped.goto(nested.base + "?page=sync");
+    await status(dropped, "暂时无法恢复登录");
+    two.on("request", req => {
+      if (req.url() === url + "/v1/session/browser" && req.method() === "POST") {
+        recoveredId = req.headers()["idempotency-key"];
+      }
+    });
     await two.context().setOffline(true);
+    await dropped.close();
     const peer=await two.context().newPage();
     // Another tab publishes local progress while this device cannot reach the service.
     await peer.goto(nested.base + "?page=today");
@@ -242,6 +267,9 @@ async function exercise(plain, nested, {url,invites}) {
     await two.bringToFront();
     await two.context().setOffline(false);
     await status(two,"已保存新的加密版本");
+    assert.ok(lostId && recoveredId === lostId, "the original tab must finish the interrupted refresh");
+    assert.ok(await two.locator("#vf-auto").isChecked());
+    assert.equal(await two.evaluate(() => Object.keys(localStorage).some(k=>k.startsWith("vf-pending-refresh:"))),false);
     assert.equal(writes.length,2);
     await one.bringToFront();
     const latest=await preview(one);

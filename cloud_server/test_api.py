@@ -101,6 +101,45 @@ class Contracts(unittest.TestCase):
         self.limiter_clock.return_value = 60
         self.assertEqual(login(password=new).status_code, 200)
 
+    def test_default_capacity_allows_more_than_five_registered_accounts(self):
+        for i in range(7):
+            data = dict(username=f"reader_{i}", password=secrets.token_urlsafe(24),
+                        code=self.store.invite(), name="Web")
+            r = self.client.post("/v1/accounts/register", json=data)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(self.get(device=r.json()).status_code, 204)
+        self.assertEqual(len(self.store.stats()["archives"]), 8)
+
+    def test_lost_browser_cookie_response_can_only_retry_the_same_request(self):
+        path = "/v1/session/browser"
+        headers = {"Origin": ORIGIN, "X-Verba-Web": "1", "Idempotency-Key": secrets.token_hex(16)}
+        with TestClient(app_for(self.store, [ORIGIN]), base_url="http://127.0.0.1:8787") as api:
+            first = api.post(path, json={"refresh": self.account["refresh"]}, headers=headers).json()
+            old_cookie = dict(api.cookies)
+            def repeat(h=headers, data=None):
+                api.cookies.clear()
+                api.cookies.update(old_cookie)
+                return api.post(path, json=data or {}, headers=h)
+            lost = repeat()
+            self.assertEqual(lost.status_code, 200)
+            self.assertEqual(repeat({**headers, "Idempotency-Key": secrets.token_hex(16)}).status_code, 401)
+            self.assertEqual(repeat(data={"device": "f"*32}).status_code, 401)
+            with self.assertRaises(Problem):
+                self.store.refresh(next(iter(old_cookie.values())))
+            retry = repeat(data={"device": first["device"]})
+            self.assertEqual(retry.status_code, 200)
+            self.assertEqual(self.get(device=lost.json()).status_code, 401)
+            self.assertEqual(self.get(device=retry.json()).status_code, 204)
+            self.assertEqual(repeat().status_code, 401)
+
+    def test_revoke_discards_browser_retry(self):
+        nonce = secrets.token_hex(16)
+        old = self.account["refresh"]
+        rotated = self.store.refresh(old, browser_retry=nonce)
+        self.store.revoke(rotated["access"])
+        with self.assertRaises(Problem):
+            self.store.refresh(old, browser_retry=nonce)
+
     def test_browser_session_is_origin_bound_rotates_and_clears_on_logout(self):
         api = self.enterContext(TestClient(app_for(self.store, [ORIGIN]), base_url="http://127.0.0.1:8787"))
         path = "/v1/session/browser"

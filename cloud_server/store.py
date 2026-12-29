@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS accounts(
 CREATE TABLE IF NOT EXISTS devices(
     id TEXT PRIMARY KEY, archive TEXT NOT NULL REFERENCES archives(id), name TEXT NOT NULL,
     access TEXT UNIQUE, refresh TEXT UNIQUE, access_until INTEGER, refresh_until INTEGER, seen INTEGER);
+CREATE TABLE IF NOT EXISTS browser_retries(
+    device TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+    request_hash TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pairings(
     id TEXT PRIMARY KEY, issuer TEXT NOT NULL REFERENCES devices(id), code TEXT UNIQUE, expires INTEGER,
     ticket TEXT UNIQUE, name TEXT, approved INTEGER NOT NULL DEFAULT 0);
@@ -81,7 +84,7 @@ def event(db, now, action, archive, device=None):
 
 
 class Store:
-    def __init__(self, path, *, clock=time.time, capacity=5):
+    def __init__(self, path, *, clock=time.time, capacity=None):
         self.path = Path(path).absolute()
         self.clock = clock
         self.capacity = capacity
@@ -137,6 +140,7 @@ class Store:
         require(db.execute("UPDATE devices SET access=NULL, refresh=NULL WHERE archive=? AND id=? "
                            "AND access IS NOT NULL", (archive, device)).rowcount, 404, "unknown_device")
         db.execute("DELETE FROM pairings WHERE issuer=?", (device,))
+        db.execute("DELETE FROM browser_retries WHERE device=?", (device,))
         event(db, now, "revoke", archive, device)
 
     def account(self, user, password, name, code=None):
@@ -168,7 +172,8 @@ class Store:
         recovery = "recover-" + token()
         with self.transaction() as (db, now):
             if db.execute("DELETE FROM invites WHERE hash=? AND expires>?", (key, now)).rowcount:
-                require(db.execute("SELECT count(*) FROM archives").fetchone()[0] < self.capacity, 409, "archive_limit")
+                if self.capacity is not None:
+                    require(db.execute("SELECT count(*) FROM archives").fetchone()[0] < self.capacity, 409, "archive_limit")
                 archive = uid()
                 db.execute("INSERT INTO archives(id,recovery) VALUES (?,?)", (archive, digest(recovery)))
                 event(db, now, "create", archive)
@@ -199,6 +204,8 @@ class Store:
         row = db.execute("SELECT id,archive,seen FROM devices WHERE access=? AND access_until>?",
                          (credential(bearer), now)).fetchone()
         require(row, 401, "sign_in_again")
+        # Use of the new access token confirms the response reached the browser.
+        db.execute("DELETE FROM browser_retries WHERE device=?", (row["id"],))
         if row["seen"] < now - 60:
             db.execute("UPDATE devices SET seen=? WHERE id=?", (now, row["id"]))
         return row
@@ -209,13 +216,27 @@ class Store:
             who = self.authenticate(db, now, bearer)
             yield db, now, who["archive"], who["id"]
 
-    def refresh(self, value, expected_device=None):
+    def refresh(self, value, expected_device=None, browser_retry=None):
+        key = credential(value)
+        # A tab can lose the Set-Cookie response after the DB has already committed.
+        # Only the same cookie AND outstanding browser request may retry that handoff.
+        if browser_retry is not None:
+            require(isinstance(browser_retry, str) and re.fullmatch("[a-f0-9]{32}", browser_retry))
+            retry_hash = digest(key + ":" + browser_retry)
         with self.transaction() as (db, now):
             row = db.execute("SELECT * FROM devices WHERE refresh=? AND refresh_until>?",
-                             (credential(value), now)).fetchone()
+                             (key, now)).fetchone()
+            if row is None and browser_retry is not None:
+                row = db.execute("SELECT d.*, r.expires AS original_expiry FROM browser_retries r "
+                                 "JOIN devices d ON d.id=r.device WHERE r.request_hash=? AND r.expires>? "
+                                 "AND d.refresh IS NOT NULL AND d.refresh_until>?", (retry_hash, now, now)).fetchone()
             require(row, 401, "sign_in_again")
             # An old tab must not rotate a cookie already replaced by a different login.
             require(expected_device is None or row["id"] == expected_device, 401, "sign_in_again")
+            db.execute("DELETE FROM browser_retries WHERE device=?", (row["id"],))
+            if browser_retry is not None:
+                expiry = row["original_expiry"] if "original_expiry" in row.keys() else row["refresh_until"]
+                db.execute("INSERT INTO browser_retries VALUES (?,?,?)", (row["id"], retry_hash, expiry))
             return self._grant(db, now, row["archive"], row["name"], row["id"])
 
     def revoke(self, bearer, device=None):
@@ -366,6 +387,7 @@ class Store:
             db.execute("DELETE FROM invites")
             db.execute("DELETE FROM pairings")
             db.execute("DELETE FROM receipts")
+            db.execute("DELETE FROM browser_retries")
             db.execute("UPDATE accounts SET password_hash=NULL")
             db.execute("UPDATE devices SET access=NULL,refresh=NULL")
             for (archive,) in db.execute("SELECT id FROM archives").fetchall():

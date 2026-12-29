@@ -45,7 +45,7 @@
     let status = "", detail = "", synchronizedRevision, autoPending = false;
     const addressKey = "vf-remembered-service";
     const autoKey = "vf-server-auto";
-    let restoring = false, rememberLogin = true;
+    let restoring = false, rememberLogin = true, resumeTimer, resumeDelay = 2000;
     const channel = typeof root.BroadcastChannel === "function" ? new root.BroadcastChannel("vf-cloud-login") : null;
     channel?.unref?.();
     let binding = "", sessionEpoch = "", clearPanel = () => {}, activeDialog;
@@ -238,6 +238,7 @@
       return "浏览器未能保持登录，关闭后请重新登录。";
     }
     async function resume() {
+      clearTimeout(resumeTimer);
       const saved = preferred(addressKey), address = service(saved);
       if (!address || restoring || api || !navigator.onLine) return;
       restoring = true;
@@ -249,10 +250,16 @@
         binding = saved;
         sessionEpoch = markerId(saved);
         api = client;
+        resumeDelay = 2000;
         report("待同步", "登录已恢复。请用同步口令解锁档案。");
       } catch (error) {
         if (api || preferred(addressKey) !== saved) return;
         if (error.code === 401) publishLogin(null);
+        else if (navigator.onLine && (error.code === 0 || error.code >= 500 || error.code === 429)) {
+          // The online event may have fired while the interrupted fetch was still pending.
+          resumeTimer = setTimeout(resume, Math.max(resumeDelay, (error.retry || 0) * 1000));
+          resumeDelay = Math.min(60000, resumeDelay * 2);
+        }
         report("", error.code === 401 ? "登录已过期，请重新登录。" : "暂时无法恢复登录，本机可继续学习。");
       } finally {
         restoring = false;
