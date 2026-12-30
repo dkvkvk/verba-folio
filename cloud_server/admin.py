@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import mail_channels
+from . import mail_channels, mail_probe
 from .api import RateLimit, error, origin, read_body, unpack
 from .admin_factors import AdminFactors
 from .passkeys import Passkeys, initialize
@@ -91,6 +91,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     sessions = {}
     attempts, creation, mail_edits = RateLimit(6), RateLimit(20), RateLimit(24)
+    test_sends = RateLimit(6)
     keys = Passkeys(key_file, public_origin, clock)
     factors = AdminFactors(key_file, public_origin, clock)
 
@@ -235,6 +236,14 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         data = unpack(await read_body(req, 1024))
         require(mail_edits.admit("edit"), 429, "slow_down")
         return await run_in_threadpool(store.mail, data)
+
+    @api.post("/api/mail/test")
+    async def send_test(req: Request):
+        data = unpack(await read_body(req, 1024))
+        session(req)
+        params = mail_probe.validate(data)
+        require(test_sends.admit("test"), 429, "slow_down")
+        return await mail_probe.request_test(store.path, *params)
 
     @api.post("/api/invites")
     async def invite(req: Request):

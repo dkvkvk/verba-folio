@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 
+from . import mail_probe
 from .store import REFRESH_TTL, Problem, Store, digest, require, username
 from .mail import Verification, mailbox
 
@@ -109,10 +110,11 @@ def error(status, code):
                         headers={"Retry-After": "60"} if status == 429 else None)
 
 
-def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None):
-    verification = Verification(store, mail_sender)
+def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, test_only=None):
+    verification = Verification(store, mail_sender, test_only)
     allowed = [origin(value) for value in origins]
-    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False,
+                  lifespan=mail_probe.lifespan(verification))
     limiter = RateLimit(auth_rate)
     accounts = RateLimit(10)
     hashing = asyncio.Semaphore(1)

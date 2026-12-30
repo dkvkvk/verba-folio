@@ -108,21 +108,21 @@
         <div id="mailData" hidden>
           <dl>
             <div><dt>首选渠道</dt><dd id="mailFirst"></dd></div>
-            <div><dt>可用渠道</dt><dd id="mailReady"></dd></div>
+            <div><dt>可用验证码渠道</dt><dd id="mailReady"></dd></div>
             <div><dt>近 24 小时受理</dt><dd id="mailAccepted"></dd></div>
             <div><dt>近 24 小时异常</dt><dd id="mailFailed"></dd></div>
           </dl>
           <section aria-labelledby="channelHeading">
             <div class="mail-heading">
               <h2 id="channelHeading">发信顺序</h2>
-              <p>按顺序选用已启用的渠道。达到本机限额或明确收到限流响应时，自动尝试下一家。</p>
+              <p>注册验证码按顺序选择可用渠道。测试发送只走选中的服务，不会切换到其他渠道。</p>
             </div>
             <div class="mail-grid mail-labels" aria-hidden="true">
               <span>服务商</span><span>登记进度</span><span>发信状态</span>
               <span>近 24 小时</span><span>近 31 天</span><span>操作</span>
             </div>
             <ol id="mailRows"></ol>
-            <p class="footer">登记进度由管理员维护。用量统计本站的发送尝试，包含失败和限流，不含其他站点。受理表示服务商已接收请求，最终送达以收件箱为准。</p>
+            <p class="footer">用量统计本站的发信尝试，包含测试、失败和限流。受理表示服务商已接收请求，最终送达以收件箱为准。</p>
           </section>
         </div>
       </div>
@@ -164,6 +164,23 @@
     </div>
     <p role="alert" id="feedback"></p>
     <div class="actions"><button id="dismiss"></button><button id="confirm"></button></div>
+  </dialog>
+  <dialog id="testDialog" aria-labelledby="testTitle" aria-describedby="testHint">
+    <form id="testForm" method="post" autocomplete="off">
+      <h2 id="testTitle">测试发送</h2>
+      <p id="testHint"></p>
+      <div id="testFields">
+        <label for="testAddress">收件邮箱</label>
+        <input type="email" id="testAddress" inputmode="email" autocomplete="off" autocapitalize="none"
+               spellcheck="false" maxlength="254" placeholder="name@example.com" required>
+        <p id="testQuota"></p>
+      </div>
+      <p role="status" aria-live="polite" id="testResult"></p>
+      <div class="actions">
+        <button type="button" id="testClose">取消</button>
+        <button type="submit" class="primary" id="testSubmit">发送测试邮件</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="mailDialog" aria-labelledby="mailTitle">
     <form id="mailForm" method="post">

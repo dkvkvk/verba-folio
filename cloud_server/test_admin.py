@@ -1,5 +1,6 @@
 import secrets
 import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from .admin import TTL, AdminStore, admin_for, initialize
 from .api import app_for
 from .admin_factors import authenticator
+from .mail_channels import Limited, Source
 from .store import Problem, Store, digest
 from .test_api import wire
 
@@ -85,7 +87,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(res.headers["cache-control"], "no-store")
         with TestClient(app_for(self.sync)) as public:
             self.assertEqual(public.post("/api/invites", json={}).status_code, 404)
-        for endpoint in ["overview", "invites", "invites/revoke"]:
+        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test"]:
             self.call(endpoint, 401)
         self.call("login", 400, password="wrong")
         self.call("begin", 401, setup="wrong")
@@ -105,6 +107,41 @@ class AdminTests(unittest.TestCase):
         self.login()
         self.now += TTL
         self.call("overview", 401)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "production IPC requires Linux")
+    def test_private_test_mail_is_direct_rate_limited_and_not_a_challenge(self):
+        calls = []
+
+        def limited(_):
+            raise Limited
+
+        sources = {
+            "resend": Source("verify@example.org", 90, 2700, None, limited),
+            "sender": Source("verify@example.org", 20, 200, None, calls.append),
+        }
+        self.login()
+        with TestClient(app_for(self.sync, mail_sender=sources)) as public:
+            self.assertEqual(public.post("/api/mail/test", json={}).status_code, 404)
+            state = self.call("mail")
+            params = dict(id="sender", email="Check+one@example.org", revision=state["revision"])
+            self.call("mail/test", 400, **params, subject="not accepted")
+            self.call("mail/test", 400, **dict(params, email="a@example.org,b@example.org"))
+            self.call("mail/test", 409, **dict(params, revision="0" * 64))
+            self.call("mail/test", 409, **dict(params, id="mailtrap"))
+            self.assertEqual(self.call("mail/test", **params), {"id": "sender", "accepted": True})
+            self.call("mail/test", 429, **params)
+            self.assertEqual(calls, ["check+one@example.org"])
+            self.now += 65
+            self.assertEqual(self.call("mail/test", 429, **dict(params, id="resend"))["error"], "mail_test_limited")
+            self.assertEqual(len(calls), 1)
+            rows = {r["id"]: r for r in self.call("mail")["channels"]}
+            self.assertEqual(rows["sender"]["testsToday"], 1)
+            self.assertFalse(rows["sender"]["enabled"])
+            self.assertEqual(rows["resend"]["failed"], 1)
+            with self.store.transaction() as (db, _):
+                for table in ("mail_sends", "mail_codes", "invites"):
+                    self.assertIsNone(db.execute("SELECT 1 FROM " + table).fetchone())
+                self.assertNotIn("@example.org", str([tuple(r) for r in db.execute("SELECT * FROM mail_delivery")]))
 
     def test_invite_round_trip_and_statistics(self):
         self.login()

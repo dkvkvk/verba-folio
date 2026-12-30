@@ -73,6 +73,17 @@ async function api(path, data = {}) {
     mail_limits: "请核对额度。31 天上限不能低于日上限，也不能高于服务端限制。",
     mail_last: "请先启用其他可用渠道，避免注册验证码停发。",
     mail_not_ready: "请先完成服务端配置和平台验证。",
+    email_format: "请填写一个有效的收件邮箱。",
+    mail_test_config: "服务端尚未配置这个渠道，请配置后刷新。",
+    mail_test_review: "请先核对审核和免费额度，再将登记进度改为「已验证」。",
+    mail_test_offline: "暂时无法联系发信进程，请检查同步服务是否已启动。",
+    mail_test_limit: "该渠道近 24 小时的测试次数已用完。",
+    mail_limits_used: "该渠道的本站发信额度已用完。",
+    mail_test_reserved: "剩余的最后一次额度已为注册验证码保留。",
+    mail_test_limited: "该服务商已限流。请稍后再试，本次没有切换服务商。",
+    mail_test_auth: "服务商拒绝了授权。请核对服务器凭据和发件域名权限。",
+    mail_test_rejected: "服务商拒绝了本次发送。请检查发件人、收件地址及平台审核状态。",
+    mail_test_unknown: "暂时无法确认服务商是否受理。请先查看收件箱，避免重复发送。",
     storage_unavailable: "暂时无法读取数据库，请稍后重试。"
   };
   if (result.error === "setup_required" || result.error === "already_bound") {
@@ -344,6 +355,9 @@ const mailPanel = (() => {
   };
   const stage = byId("mailStage"), enabled = byId("mailEnable"), position = byId("mailPosition");
   const day = byId("mailDay"), month = byId("mailMonth"), save = byId("mailSave");
+  const test = byId("testDialog"), address = byId("testAddress"), send = byId("testSubmit");
+  const result = byId("testResult"), closeTest = byId("testClose");
+  let testing = null;
   const values = ["mailFirst", "mailReady", "mailAccepted", "mailFailed"];
   let model, editing, progress, revision, fetchId = 0;
 
@@ -357,6 +371,7 @@ const mailPanel = (() => {
     ++fetchId;
     model = editing = progress = revision = null;
     dialog.close();
+    resetTest();
     show(false);
     byId("mailData").hidden = true;
     byId("importMail").disabled = true;
@@ -389,7 +404,7 @@ const mailPanel = (() => {
       (channel.configured ? "已配置发信服务" : channel.credentialName ? "待配置发信服务" : "仅登记进度")));
     name.append(element("span", String(channel.position).padStart(2, "0")), identity);
     const state = element("div", "");
-    const label = !channel.configured ? "未接入" : !channel.active ? "未启用" :
+    const label = !channel.configured ? "未接入" : !channel.routable ? "仅测试" : !channel.active ? "未启用" :
       channel.available ? (channel === first ? "首选" : "备用") :
       channel.usedDay >= channel.daily || channel.usedMonth >= channel.monthly ? "额度已用完" : "限流中";
     const route = element("strong", label);
@@ -402,19 +417,26 @@ const mailPanel = (() => {
     const change = element("button", "管理");
     change.setAttribute("aria-label", "管理 " + channel.name);
     change.onclick = () => edit(channel);
+    const buttons = element("div", "");
+    buttons.className = "mail-buttons";
+    const probe = element("button", "测试发送");
+    probe.setAttribute("aria-label", "测试发送 · " + channel.name);
+    probe.setAttribute("aria-haspopup", "dialog");
+    probe.onclick = () => openTest(channel);
+    buttons.append(change, probe);
     const setup = element("div", stages[channel.stage][0]);
     setup.className = "mail-stage";
     item.append(name, setup, state, meter("近 24 小时", channel.usedDay, channel.daily),
-      meter("近 31 天", channel.usedMonth, channel.monthly), change);
+      meter("近 31 天", channel.usedMonth, channel.monthly), buttons);
     return item;
   }
   function renderMail(data) {
     model = data;
     const channels = data.channels, live = channels.filter(p => p.available);
     const sum = prop => channels.reduce((n, p) => n + p[prop], 0);
-    byId("mailUpdated").textContent = "注册验证码 · 更新于 " + date(data.now).slice(11);
+    byId("mailUpdated").textContent = "验证码与测试邮件 · 更新于 " + date(data.now).slice(11);
     byId("mailFirst").textContent = live[0]?.name || "暂无";
-    byId("mailReady").textContent = live.length + " / " + channels.length;
+    byId("mailReady").textContent = live.length + " / " + channels.filter(p => p.routable).length;
     byId("mailAccepted").textContent = sum("accepted");
     byId("mailFailed").textContent = sum("failed");
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
@@ -432,10 +454,76 @@ const mailPanel = (() => {
       if (id === fetchId) notice.textContent = explain(error);
     }
   }
+  function resetTest() {
+    const id = testing?.channel.id;
+    testing = null;
+    test.close();
+    byId("testForm").reset();
+    for (const key of ["testHint", "testTitle", "testResult", "testQuota"]) byId(key).textContent = "";
+    if (id && !area.hidden) byId("mailRows").querySelector('[data-provider="' + id + '"] button:last-child')?.focus();
+  }
+  function openTest(channel) {
+    testing = {channel, revision:model.revision, busy:false};
+    byId("testTitle").textContent = channel.name + " · 测试发送";
+    const missing = "请先在服务器配置 " + channel.credentialName +
+      (channel.routable ? "" : " 和 VERBA_" + channel.id.toUpperCase() + "_FROM") + "，重启同步服务后刷新。";
+    const waiting = channel.stage !== "ready" && (!channel.routable || ["card","review"].includes(channel.stage));
+    const reason = !channel.configured ? missing : waiting ?
+      "请先核对平台审核和免费额度，再到「管理」将登记进度设为「已验证」。" : "";
+    byId("testHint").textContent = reason ||
+      "由 " + channel.sender + " 直接发出一封测试邮件。不切换渠道，不会生成验证码。";
+    byId("testQuota").textContent = "近 24 小时已测试 " + channel.testsToday + " / " + model.testsPerDay +
+      " 次。每次计入发信额度，同一渠道间隔 60 秒。";
+    address.value = "";
+    byId("testFields").hidden = address.disabled = send.hidden = send.disabled = !!reason;
+    closeTest.textContent = reason ? "知道了" : "取消";
+    closeTest.disabled = false;
+    send.textContent = "发送测试邮件";
+    result.textContent = "";
+    result.dataset.state = "";
+    test.showModal();
+    if (!reason) address.focus();
+  }
+  closeTest.onclick = resetTest;
+  test.oncancel = e => { e.preventDefault(); if (!testing?.busy) resetTest(); };
+  byId("testForm").onsubmit = async event => {
+    event.preventDefault();
+    const attempt = testing;
+    if (!test.open || !attempt || attempt.busy || send.disabled) return;
+    const data = {id:attempt.channel.id, email:address.value.trim(), revision:attempt.revision};
+    attempt.busy = true;
+    send.disabled = address.disabled = closeTest.disabled = true;
+    send.textContent = "发送中…";
+    result.textContent = "";
+    try {
+      const response = await api("mail/test", data);
+      if (testing !== attempt) return;
+      if (!response.accepted || response.id !== data.id) throw Error("发送状态未知，请先查看收件箱。");
+      result.dataset.state = "accepted";
+      result.textContent = attempt.channel.name + " 已受理。请检查收件箱和垃圾邮件，收到邮件才表示送达。";
+      address.value = "";
+      byId("testFields").hidden = send.hidden = true;
+      closeTest.textContent = "完成";
+    } catch (error) {
+      if (testing !== attempt) return;
+      result.dataset.state = "failed";
+      result.textContent = explain(error);
+      send.disabled = address.disabled = false;
+      send.textContent = "发送测试邮件";
+      closeTest.textContent = "关闭";
+    } finally {
+      if (testing === attempt) {
+        attempt.busy = closeTest.disabled = false;
+        if (send.hidden) closeTest.focus();
+        else address.focus();
+        load();
+      }
+    }
+  };
   function availability() {
-    const ready = editing.configured && stage.value === "ready";
+    const ready = editing.routable && editing.configured && stage.value === "ready";
     byId("mailNext").textContent = stage.value === "ready" && (editing.configured || !editing.credentialName) ? "" : stages[stage.value][1];
-    byId("mailWhy").textContent = !editing.credentialName ? "当前仅记录准备进度，不参与发信。" :
+    byId("mailWhy").textContent = !editing.routable ? "此渠道仅用于测试，不参与注册验证码发信。" :
       !editing.configured ? "请在服务端配置 " + editing.credentialName + "。管理台不接收密钥。" :
       !ready ? "此进度会暂停发信。" : "保存后对下一封注册邮件生效。";
     enabled.disabled = !ready;

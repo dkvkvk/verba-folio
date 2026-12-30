@@ -32,7 +32,23 @@
 | [Sender](https://api.sender.net/transactional-campaigns/send-transactional/) | `VERBA_SENDER_API_KEY` | `noreply@red2blue.xyz` | 20 / 200 |
 | [Mailtrap](https://mailtrap.io/email-api/) | `VERBA_MAILTRAP_API_TOKEN` | `verify@notify.red2blue.xyz` | 20 / 200 |
 
-新渠道默认关闭。先在平台核对域名、发件人、审核和可用的免费额度，再将登记进度改成「已验证」并勾选「参与验证码发信」。如果服务器尚未配置，勾选框会保持禁用。Postmark、Mailjet、Elastic Email 目前仅跟踪准备进度。管理台不会替你申请服务、改 DNS、绑定支付方式或发送试投邮件。
+新渠道默认关闭。先在平台核对域名、发件人、审核和免费额度，再将登记进度改成「已验证」并勾选「参与验证码发信」。如果服务器尚未配置，勾选框会保持禁用。管理台不会替你申请服务、改 DNS 或绑定支付方式。
+
+### 单独测试发信
+
+进入「邮箱管理」，在对应渠道点「测试发送」，填写自己的收件地址，点「发送测试邮件」。邮件标题标明服务商。页面只报告服务商是否受理，请到收件箱和垃圾邮件中确认实际送达。超时或限流时不会重试，也不会改用其他服务。测试不会创建邀请码、验证码或用户，不会启用该渠道。收件人只随本次请求传递。
+
+同步服务在 Linux 上还支持读取数据库同目录下的 `verba-mail-extra.env`。文件须由运行同步服务的用户所有，权限为 `0600`。每行写一个 `名称=值`，不用引号或 `export`。进程环境优先。此文件不接受 Resend 的配置项，既有 Resend 凭据保持独立。保存后重启同步服务，刷新管理台即可。管理台与同步服务须在同一台 Linux 主机、同一网络命名空间内，以同一用户访问同一份数据库。测试请求通过双方核验系统用户的本机 Unix 套接字传递，公网同步 API 没有试发接口。
+
+以下三个渠道只接受手动测试，不参与注册发信。确认平台已审核、具备免费额度且发件人已验证后，再配置并在管理页将进度设为「已验证」。未配置或审核中的服务不会发信。
+
+| 服务 | 服务器凭据变量名 | 发件人变量名 |
+| --- | --- | --- |
+| [Postmark](https://postmarkapp.com/developer/api/email-api) | `VERBA_POSTMARK_SERVER_TOKEN` | `VERBA_POSTMARK_FROM` |
+| [Mailjet](https://dev.mailjet.com/docs/email-api/send-api-v31/send-basic-email) | `VERBA_MAILJET_API_KEY` 和 `VERBA_MAILJET_SECRET_KEY` | `VERBA_MAILJET_FROM` |
+| [Elastic Email](https://docs.elasticemail.com/docs/api-reference/v5/emails/send-transactional-email) | `VERBA_ELASTIC_API_KEY` | `VERBA_ELASTIC_FROM` |
+
+每个渠道的两次测试至少间隔 60 秒，近 24 小时最多 5 次。所有尝试都计入本站用量，并为已启用的验证码渠道保留最后一个名额。仅测试渠道近 31 天最多 20 次。管理台不会显示服务商的原始响应。
 
 上限是本机保护值。其他站点的用量和平台账单不可见，共用账号时请预留余量。若要更换 Sender 或 Mailtrap 发件人，设置 `VERBA_SENDER_FROM` 或 `VERBA_MAILTRAP_FROM`。需要调整服务器允许的上限时，分别使用同一前缀下的 `DAILY_LIMIT` 与 `MONTHLY_LIMIT`，例如 `VERBA_SENDER_DAILY_LIMIT` 和 `VERBA_SENDER_MONTHLY_LIMIT`。31 天上限不能低于 24 小时上限。
 

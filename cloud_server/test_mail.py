@@ -9,7 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from .api import app_for
-from .mail import sender_from_env
+from .mail import sender_from_env, test_sources_from_env as build_test_sources
 from .store import Store
 
 
@@ -122,6 +122,33 @@ class MailTests(unittest.TestCase):
             db.executemany("INSERT INTO mail_sends VALUES(?,?,?)", [(now - 86401, "other", "other")] * 2610)
         self.send(429)
         self.assertEqual(len(self.sent), 2)
+
+    def test_provider_probes_without_real_mail(self):
+        config = {key: secrets.token_hex(20) for key in ("VERBA_RESEND_API_KEY", "VERBA_SENDER_API_KEY",
+                  "VERBA_MAILTRAP_API_TOKEN", "VERBA_POSTMARK_SERVER_TOKEN", "VERBA_MAILJET_API_KEY",
+                  "VERBA_MAILJET_SECRET_KEY", "VERBA_ELASTIC_API_KEY")}
+        for prefix in ["MAIL", "POSTMARK", "MAILJET", "ELASTIC"]:
+            config["VERBA_" + prefix + "_FROM"] = "verify@example.org"
+        routes = sender_from_env(config)
+        extra = build_test_sources(config)
+        self.assertEqual(set(routes), {"resend", "sender", "mailtrap"})
+        self.assertEqual(set(extra), {"postmark", "mailjet", "elastic"})
+        self.assertTrue(all(source.deliver is None for source in extra.values()))
+        with patch("httpx.post") as post:
+            for name, source in (routes | extra).items():
+                post.return_value = httpx.Response(200, json={
+                    "resend": {"id": "ok"}, "postmark": {"ErrorCode": 0, "MessageID": "ok"},
+                    "sender": {"success": True}, "mailtrap": {"success": True},
+                    "mailjet": {"Messages": [{"Status": "success"}]},
+                    "elastic": {"blockers": [], "data": {"TransactionId": "ok"}}
+                }[name])
+                source.probe(self.email)
+                text = str(post.call_args.kwargs["json"])
+                self.assertIn(self.email, text)
+                self.assertIn("测试邮件", text)
+                self.assertNotIn("注册验证码是", text)
+                self.assertFalse(post.call_args.kwargs["follow_redirects"])
+            self.assertEqual(post.call_count, 6)
 
     def test_resend_transport_is_isolated(self):
         with patch.dict(os.environ, {"VERBA_MAIL_FROM":"verify@mail.example.org",

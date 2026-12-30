@@ -9,7 +9,11 @@ NAMES = {"resend": "Resend", "postmark": "Postmark", "sender": "Sender",
          "mailtrap": "Mailtrap", "mailjet": "Mailjet", "elastic": "Elastic Email"}
 # These names are safe to show in the admin UI. Values stay in the sending process.
 CREDENTIALS = {"resend": "VERBA_RESEND_API_KEY", "sender": "VERBA_SENDER_API_KEY",
-               "mailtrap": "VERBA_MAILTRAP_API_TOKEN"}
+               "mailtrap": "VERBA_MAILTRAP_API_TOKEN", "postmark": "VERBA_POSTMARK_SERVER_TOKEN",
+               "mailjet": "VERBA_MAILJET_API_KEY / VERBA_MAILJET_SECRET_KEY",
+               "elastic": "VERBA_ELASTIC_API_KEY"}
+ROUTES = frozenset(("resend", "sender", "mailtrap"))
+TESTS_PER_DAY = 5
 STAGES = {"unknown", "dns", "ownership", "review", "card", "ready"}
 DAY = 86400
 
@@ -19,7 +23,8 @@ class Source:
     sender: str
     daily: int
     monthly: int
-    deliver: Callable[[str, str], None]
+    deliver: Callable[[str, str], None] | None
+    probe: Callable[[str], None] | None = None
 
 
 class Limited(Exception):
@@ -50,7 +55,8 @@ def _settings(db):
                          configured=bool(config), sender=config["sender"] if config else "",
                          stage=pref["stage"] if pref else ("ready" if initial else "unknown"),
                          position=pref["priority"] if pref else rank,
-                         enabled=bool(pref["enabled"]) if pref else initial,
+                         routable=provider in ROUTES,
+                         enabled=provider in ROUTES and (bool(pref["enabled"]) if pref else initial),
                          maxDay=day, maxMonth=month,
                          daily=min(day, pref["daily"] or day) if pref else day,
                          monthly=min(month, pref["monthly"] or month) if pref else month))
@@ -64,9 +70,9 @@ def _usage(db, now):
     legacy = "m.provider" if has_provider else "'resend'"
     sql = f"""
         WITH attempts AS (
-            SELECT ts,provider,outcome FROM mail_delivery WHERE ts>?
+            SELECT ts,provider,outcome,invite LIKE 'test:%' AS probe FROM mail_delivery WHERE ts>?
             UNION ALL
-            SELECT m.ts,{legacy},'unknown' FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
+            SELECT m.ts,{legacy},'unknown',0 FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
                 SELECT 1 FROM mail_delivery d WHERE d.ts=m.ts AND d.invite=m.invite)
         )
         SELECT provider, count(CASE WHEN ts>? THEN 1 END) AS usedDay, count(*) AS usedMonth,
@@ -74,11 +80,13 @@ def _usage(db, now):
                count(CASE WHEN ts>? AND outcome IN ('failed','limited') THEN 1 END) AS failed,
                max(CASE WHEN outcome='accepted' THEN ts END) AS lastAccepted,
                max(CASE WHEN outcome='failed' THEN ts END) AS lastError,
-               max(CASE WHEN outcome='limited' THEN ts END) AS lastLimited
+               max(CASE WHEN outcome='limited' THEN ts END) AS lastLimited,
+               max(CASE WHEN probe THEN ts END) AS lastTest,
+               count(CASE WHEN probe AND ts>? THEN 1 END) AS testsToday
         FROM attempts GROUP BY provider
     """
     cutoff = now - 31 * DAY
-    return {row["provider"]: dict(row) for row in db.execute(sql, (cutoff, cutoff, *([now - DAY] * 3)))}
+    return {row["provider"]: dict(row) for row in db.execute(sql, (cutoff, cutoff, *([now - DAY] * 4)))}
 
 
 def overview(db, now):
@@ -87,12 +95,31 @@ def overview(db, now):
     usage = _usage(db, now)
     for row in rows:
         stats = usage.get(row["id"], {})
-        for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited"):
+        for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited",
+                    "lastTest", "testsToday"):
             row[key] = stats.get(key) or 0
         row["active"] = row["enabled"] and row["configured"] and row["stage"] == "ready"
         row["available"] = (row["active"] and row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"]
                             and (not row["lastLimited"] or row["lastLimited"] + 60 <= now))
-    return dict(channels=rows, revision=revision, now=now)
+    return dict(channels=rows, revision=revision, now=now, testsPerDay=TESTS_PER_DAY)
+
+
+def reserve_test(db, now, provider, revision, key):
+    """Charge one named provider, even before it participates in registration."""
+    state = overview(db, now)
+    require(revision == state["revision"], 409, "mail_changed")
+    row = next((r for r in state["channels"] if r["id"] == provider), None)
+    require(row and row["configured"], 409, "mail_test_config")
+    require(row["stage"] == "ready" or (row["routable"] and row["stage"] not in {"review", "card"}),
+            409, "mail_test_review")
+    require(row["testsToday"] < TESTS_PER_DAY, 429, "mail_test_limit")
+    require(now - max(row["lastTest"], row["lastLimited"]) >= 60, 429, "slow_down")
+    require(row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"], 429, "mail_limits_used")
+    # Leave the final registration slot available to learners.
+    require(not row["active"] or (row["usedDay"] + 1 < row["daily"] and row["usedMonth"] + 1 < row["monthly"]),
+            429, "mail_test_reserved")
+    db.execute("DELETE FROM mail_delivery WHERE ts<=?", (now - 31 * DAY,))
+    db.execute("INSERT INTO mail_delivery VALUES (?,?,?,'pending')", (now, key, provider))
 
 
 def update(db, now, data):
@@ -123,7 +150,8 @@ def update(db, now, data):
                 400, "mail_limits")
     else:
         require(data["daily"] == data["monthly"] == 0)
-    require(not data["enabled"] or (item["configured"] and data["stage"] == "ready"), 409, "mail_not_ready")
+    require(not data["enabled"] or (item["routable"] and item["configured"] and data["stage"] == "ready"),
+            409, "mail_not_ready")
     rows.remove(item)
     rows.insert(data["position"] - 1, item)
     item.update({k: data[k] for k in ("enabled", "stage", "daily", "monthly")})
