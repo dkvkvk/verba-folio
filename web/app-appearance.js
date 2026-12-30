@@ -36,11 +36,10 @@
       root.dataset.readingScale = scale;
       document.querySelectorAll("[data-reading-scale]").forEach((control) => { control.value = scale; });
       root.dataset.preset = state.preset || "oxford";
-      const compact = root.dataset.preset + ":" + mode;
-      try {
-        if (localStorage.getItem("verba_folio_appearance_v1") !== compact) localStorage.setItem("verba_folio_appearance_v1", compact);
-      } catch { /* Appearance still applies when storage is unavailable. */ }
-      root.dataset.theme = mode === "system" ? (themeQuery.matches ? "dark" : "light") : mode;
+      root.dataset.themeMode = mode;
+      experience.writeAppearance(root.dataset.preset, mode, false);
+      root.dataset.theme = experience.resolveTheme(mode);
+      experience.syncThemeColor();
       document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
         button.textContent = themeNames[mode];
         button.setAttribute("aria-label", "切换主题 · " + themeNames[mode]);
@@ -59,12 +58,20 @@
       return skills.setting(state.snapshot.vocab_study || { settings: {} }, "theme_mode");
     }
 
-    function setTheme(mode) {
-      mergeSavedProgress();
+    function setTheme(mode, persist = true) {
+      if (persist) mergeSavedProgress();
       window.VerbaVocabStudy.setSetting(study(), "theme_mode", mode);
       state.dark = false;
-      saveState();
+      if (persist) saveState();
       applyAppearance();
+    }
+
+    function toggleResolvedTheme(persist = true) {
+      const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const next = current === "dark" ? "light" : "dark";
+      setTheme(next, persist);
+      const select = document.getElementById("set-dark");
+      if (select) select.value = themeMode();
     }
 
     function readingScale() {
@@ -110,9 +117,9 @@
           <div class="form-grid">
             <label for="set-preset">视觉预设</label>
             <select id="set-preset" class="select-control">
-              <option value="oxford" ${state.preset === "oxford" ? "selected" : ""}>瓷白靛蓝 · 清雅研习（方案 A）</option>
-              <option value="modern" ${state.preset === "modern" ? "selected" : ""}>晴空碧青 · 极简通透（方案 B）</option>
-              <option value="notebook" ${state.preset === "notebook" ? "selected" : ""}>温润暖纸 · 松烟黛绿（方案 C）</option>
+              <option value="oxford" ${state.preset === "oxford" ? "selected" : ""}>素笺暖白 · 墨色橘韵（默认）</option>
+              <option value="notebook" ${state.preset === "notebook" ? "selected" : ""}>松烟暖纸 · 黛绿书斋</option>
+              <option value="modern" ${state.preset === "modern" ? "selected" : ""}>晴空素青 · 极简通透</option>
             </select>
 
             <label for="settings-reading-scale">阅读字号</label>
@@ -125,10 +132,11 @@
           </div>
         </div>
 
-        <div class="card">
-          <div class="row space-between">
-            <h2 class="card-title" style="margin:0;">自定义字体搭配</h2>
-            <button id="reset-fonts-btn" class="btn-quiet">恢复跟随预设</button>
+        <details class="card" id="settings-fonts">
+          <summary class="card-title" style="margin:0;">自定义字体搭配</summary>
+          <div class="row space-between" style="margin-top:12px;">
+            <span class="muted">按场景微调界面、标题与阅读字体</span>
+            <button id="reset-fonts-btn" class="btn-quiet" type="button">恢复跟随预设</button>
           </div>
           <div class="form-grid" style="margin-top:12px;">
             ${[
@@ -153,11 +161,11 @@
               .join("")}
           </div>
           <div class="preview-box">
-            <div style="font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--accent);">素笺研习 · Verba Folio</div>
+            <div style="font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--text);">素笺研习 · <span lang="en" style="font-family:var(--font-english); font-style:italic; color:var(--accent);">Verba Folio</span></div>
             <div style="font-family:var(--font-reading); font-size:15.5px; margin:6px 0;">The pursuit of clarity begins with attentive reading. 拾词温故，慎思笃行。</div>
             <div class="mono muted">00:45 / 25:00 · 正确率 92.5% · 第 47 题</div>
           </div>
-        </div>
+        </details>
 
         <details class="card" id="settings-advanced">
           <summary class="card-title">高级设置</summary>
@@ -209,9 +217,22 @@
 
     function bindTheme() {
       themeQuery.addEventListener("change", applyAppearance);
+      window.addEventListener("storage", (event) => {
+        if (event.key !== experience.APPEARANCE_KEY && event.key !== null) return;
+        const stored = experience.readAppearance();
+        if (stored.preset && stored.preset !== state.preset) state.preset = stored.preset;
+        if (stored.mode && stored.mode !== themeMode()) {
+          window.VerbaVocabStudy.setSetting(study(), "theme_mode", stored.mode);
+        }
+        applyAppearance();
+        const presetSelect = document.getElementById("set-preset");
+        if (presetSelect) presetSelect.value = state.preset;
+        const darkSelect = document.getElementById("set-dark");
+        if (darkSelect) darkSelect.value = themeMode();
+      });
     }
 
-    return { applyAppearance, applyZen, toggleZen, cycleTheme, readingScale, renderSettings, bindTheme };
+    return { applyAppearance, applyZen, toggleZen, cycleTheme, setTheme, toggleResolvedTheme, readingScale, renderSettings, bindTheme };
   }
 
   root.VerbaAppAppearance = { create };

@@ -14,7 +14,6 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  transition: background-color 0.22s ease, color 0.18s ease;
 }
 
 @keyframes page-enter {
@@ -59,51 +58,39 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 18px 20px;
+  padding: var(--space-5);
   box-shadow: var(--shadow);
-  margin-bottom: 16px;
-  transition: background-color 0.22s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.16s ease;
+  margin-bottom: var(--space-4);
 }
 
 .card-title {
-  margin: 0 0 12px;
-  font-size: 15.5px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .metric-card {
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
   box-shadow: var(--shadow);
   overflow: hidden;
-  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
-}
-
-.metric-card::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 2px;
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
-  opacity: 0.65;
+  transition: border-color 0.15s ease;
 }
 
 .metric-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-  box-shadow: var(--shadow-hover);
-  transform: translateY(-1px);
+  border-color: var(--control-border);
 }
 
 .metric-value {
@@ -112,20 +99,20 @@ body {
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  color: var(--accent);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .metric-label {
   font-size: 12.5px;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -136,60 +123,66 @@ body {
 .btn-primary,
 .btn-secondary,
 .btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-family: var(--font-ui);
   font-size: 13.5px;
   line-height: 1.25;
-  padding: 8px 15px;
+  min-height: 36px;
+  padding: 8px 16px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   border: 1px solid var(--border);
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .btn-primary:active:not(:disabled),
 .btn-secondary:active:not(:disabled),
 .btn-quiet:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
+  background: var(--action-bg);
+  color: var(--action-fg);
+  border-color: var(--action-bg);
   font-weight: 600;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .btn-secondary {
-  background: var(--surface-alt);
+  background: var(--surface);
   color: var(--text);
+  border-color: var(--control-border);
   font-weight: 500;
 }
 
 .btn-quiet {
   background: transparent;
   color: var(--muted);
-  border-color: color-mix(in srgb, var(--border) 88%, transparent);
+  border-color: transparent;
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(0.92);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--action-bg) 88%, var(--accent));
+  border-color: color-mix(in srgb, var(--action-bg) 88%, var(--accent));
 }
 
 html[data-theme="dark"] .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: color-mix(in srgb, var(--action-bg) 90%, var(--accent));
+  border-color: color-mix(in srgb, var(--action-bg) 90%, var(--accent));
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--surface-alt);
+  border-color: var(--text);
   color: var(--text);
 }
 
 .btn-quiet:hover:not(:disabled) {
   background: var(--surface-alt);
-  border-color: color-mix(in srgb, var(--muted) 32%, var(--border));
+  border-color: var(--border);
   color: var(--text);
 }
 

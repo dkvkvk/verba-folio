@@ -48,8 +48,14 @@
     const drafts=rows.filter(r=>r.draft.trim()), scores=drafts.filter(r=>Number.isFinite(r.selfScore)).sort((a,b)=>b.updated_at-a.updated_at).slice(0,10);
     return `练习 ${drafts.length} 篇　近十篇均分 ${scores.length?(scores.reduce((n,r)=>n+r.selfScore,0)/scores.length).toFixed(1):"—"}　累计 ${drafts.reduce((n,r)=>n+words(r.draft).length,0)} 词`;
   }
-  let interval, generation=0;
+  let interval, generation=0, lastView={filters:["","","",""],active:null};
   function stop(){clearInterval(interval);generation++;}
+  function snapshotView(){return {filters:[...lastView.filters],active:lastView.active?{...lastView.active}:null};}
+  function restoreView(saved){
+    if(!saved)return;
+    if(Array.isArray(saved.filters)&&saved.filters.length===4) lastView.filters=saved.filters.map(v=>String(v||""));
+    if(saved.active?.uid&&saved.active?.paper_key) lastView.active={paper_key:String(saved.active.paper_key),uid:String(saved.active.uid)};
+  }
   async function render(container, {state,saveState,scheduleSave,mergeSavedProgress,openAssistant,escapeHtml:e,showToast,initialTask}) {
     const token=++generation;
     container.innerHTML='<section class="card">正在打开写译工坊…</section>';
@@ -67,9 +73,10 @@
     const get=t=>rows().find(r=>r.uid===t.uid&&r.paper_key===t.paper_key);
     const opts=values=>values.map(v=>`<option value="${e(String(v))}">${e(label[v]||String(v))}</option>`).join("");
     const types=["writing","translation"], exams=["cet4","cet6","kaoyan"];
-    const filters=["","","",""];
+    const filters=lastView.filters;
     const status=r=>r?.selfScore!=null?"已自评":r?.draft?"草稿":"未写";
     function catalog() {
+      lastView.active=null;
       clearInterval(interval);
       saveState();
       const custom=rows().filter(r=>r.customPrompt).map(r=>({...r,title:"自拟题目",prompt:r.customPrompt,images:[],reference:""}));
@@ -103,6 +110,7 @@
     }
     function edit(t) {
       const {uid,paper_key,type,exam,customPrompt}=t;
+      lastView.active={paper_key,uid};
       const initial={uid,paper_key,type,exam,taskType:t.taskType||type,...(customPrompt?{customPrompt}:{}),draft:t.initialDraft||"",ai_feedback:"",rubric_checks:[]};
       const read=()=>get(t)||initial;
       function save(patch, deferred=false) {
@@ -236,9 +244,27 @@
         reference: initialTask.reference || "",
         images: [],
       });
+    } else if (lastView.active) {
+      const active = lastView.active;
+      const row = get(active);
+      const paper = [...(state.customPapers || []), ...(root.VERBA_SAMPLE_PAPERS || [])]
+        .find(p => p.paper_key === active.paper_key);
+      const task = tasks.find(t => t.paper_key === active.paper_key && t.uid === active.uid)
+        || paper?.tasks?.find(t => t.uid === active.uid);
+      if (task || row) {
+        edit({
+          ...task, uid: active.uid, paper_key: active.paper_key, type: row?.type || task?.type || "writing",
+          exam: row?.exam || task?.exam || paper?.exam || state.exam,
+          title: task?.title || paper?.title || (row?.customPrompt ? "自拟题目" : "写译草稿"),
+          prompt: task?.prompt || row?.customPrompt || "本机暂无原题，可继续编辑已保存的草稿。",
+          images: task?.images || [], customPrompt: row?.customPrompt,
+        });
+      } else {
+        catalog();
+      }
     } else {
       catalog();
     }
   }
-  root.Writing={check,diff,stats,render,stop};
+  root.Writing={check,diff,stats,render,stop,snapshotView,restoreView};
 })(globalThis);

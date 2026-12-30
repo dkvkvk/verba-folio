@@ -123,6 +123,10 @@
       const hint = changed ? (remembered ? "另一标签页已更换登录，请刷新页面。" : "另一标签页已更换登录，本机学习记录已保留。") :
         "另一标签页已退出，本机学习记录已保留。";
       if (!api) {
+        if (changed && remembered && !document.querySelector('[data-login]:not([hidden])')) {
+          resume();
+          return true;
+        }
         if (!status && detail.startsWith("另一标签页已更换登录")) report("", hint);
         return false;
       }
@@ -132,7 +136,11 @@
     }
     function checkLogin() {
       const saved = preferred(addressKey);
-      if (!api || saved === binding) return true;
+      if (!api) {
+        if (saved && service(saved) && !document.querySelector('[data-login]:not([hidden])')) resume();
+        return true;
+      }
+      if (saved === binding) return true;
       return dropOtherTab(Boolean(saved), Boolean(service(saved)));
     }
     function publishLogin(origin) {
@@ -141,7 +149,12 @@
       const marker = origin === null ? "" : JSON.stringify(origin ? { origin, change: sessionEpoch } : { change: sessionEpoch });
       const stored = prefer(addressKey, marker);
       if (origin !== null) binding = stored ? marker : preferred(addressKey);
-      channel?.postMessage({ epoch: sessionEpoch, changed: origin !== null, remembered: Boolean(origin) });
+      channel?.postMessage({
+        epoch: sessionEpoch,
+        changed: origin !== null,
+        remembered: Boolean(origin),
+        username: origin ? (api?.username || "") : "",
+      });
       return stored;
     }
     if (channel) channel.onmessage = ({ data }) => {
@@ -627,6 +640,7 @@
     }
     return { mount, schedule, stopAuto, get status() { return currentStatus(); },
       get accountAction() { return api?.account ? "我的账号" : "登录"; },
+      get username() { return api?.username || ""; },
       async readAccountBackup(text) {
         const active = api;
         if (!checkLogin() || active?.mode !== "account") throw Error("请先登录创建这份备份的账号。");

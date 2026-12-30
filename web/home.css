@@ -14,16 +14,7 @@ html:not([data-home]) #folio-home { display: none; }
 [data-installer][aria-busy] { cursor: progress; }
 
 html:is([data-home], [data-account]) {
-  --paper: #faf8f1; --ink: #192845; --pencil: #536079; --rule: #d9d8ce; --ember: #c54816;
-  --folio-type: "Noto Serif SC", "Songti SC", "Source Han Serif SC", STSong, SimSun, serif;
-  --english: "Baskerville", "Times New Roman", "Liberation Serif", serif;
-  background: var(--paper); color-scheme: light;
-}
-html[data-home][data-theme="dark"],
-html[data-account]:is([data-account-theme="dark"], :not([data-account-theme])[data-theme="dark"]) {
-  --paper: #161f31; --ink: #f8f0e0; --pencil: #bfc9dc; --rule: #3a475c; --ember: #ff9961;
-  --folio-sun: block; --folio-moon: none;
-  color-scheme: dark;
+  background: var(--paper);
 }
 html:is([data-home], [data-account]) body { background: var(--paper); color: var(--ink); }
 html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inset-bottom, 0); }
@@ -56,6 +47,38 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
 #folio-home .folio-project svg { width: 13px; height: 13px; stroke-width: 2; }
 #folio-home .folio-login { padding: 0 16px; border: 1px solid var(--rule); border-radius: 10px; }
 #folio-home .folio-login svg { width: 18px; height: 18px; }
+#folio-home .folio-login[hidden], #folio-home .folio-account-menu[hidden] { display: none; }
+.folio-account-menu { position: relative; }
+.folio-account-trigger {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--rule); border-radius: 10px; cursor: pointer; list-style: none;
+}
+.folio-account-trigger::before { display: none; }
+.folio-account-trigger::after {
+  content: ""; width: 6px; height: 6px; margin-left: 2px;
+  border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+  transform: translateY(-1px) rotate(45deg); opacity: .75; transition: transform .16s ease;
+}
+.folio-account-menu[open] .folio-account-trigger::after { transform: translateY(2px) rotate(-135deg); }
+.folio-account-name { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folio-account-dropdown {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 176px;
+  padding: 6px; border-radius: 12px; border: 1px solid var(--rule);
+  background: var(--leaf, var(--surface, var(--paper)));
+  box-shadow: 0 12px 32px rgba(25, 40, 69, .12);
+  display: grid; gap: 2px;
+}
+#folio-home .folio-account-item {
+  display: flex; align-items: center; width: 100%; min-height: 40px; padding: 0 12px;
+  border-radius: 8px; font-size: 14px; text-align: left; white-space: nowrap;
+}
+#folio-home .folio-account-item:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink);
+}
+#folio-home .folio-account-logout {
+  color: var(--bad, #b5342b); border-top: 1px solid var(--rule); margin-top: 4px; padding-top: 4px; border-radius: 0 0 8px 8px;
+}
+#folio-home .folio-account-logout:hover { color: var(--bad, #b5342b); }
 #folio-theme { width: 44px; height: 44px; justify-content: center; margin: 0 -10px; }
 #folio-theme .folio-sun { display: var(--folio-sun, none); }
 #folio-theme .folio-moon { display: var(--folio-moon, block); }
@@ -84,11 +107,11 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
 }
 .folio-actions { margin-top: 32px; gap: 12px; }
 #folio-home .folio-actions a {
-  justify-content: center; flex: none; gap: 10px; min-height: 52px; border-radius: 12px;
-  padding: 0 22px; white-space: nowrap; font-size: 15px; font-weight: 500; border: 1px solid var(--ink);
+  justify-content: center; flex: none; gap: 10px; min-height: 48px; border-radius: var(--radius-md);
+  padding: 0 24px; white-space: nowrap; font-size: 15px; font-weight: 550; border: 1px solid var(--action-bg);
 }
-#folio-home .folio-actions .folio-start { color: var(--paper); background: var(--ink); }
-#folio-home .folio-actions .folio-download { border-color: color-mix(in srgb, var(--ink) 42%, var(--paper)); }
+#folio-home .folio-actions .folio-start { color: var(--action-fg); background: var(--action-bg); }
+#folio-home .folio-actions .folio-download { border-color: var(--control-border); background: var(--surface); }
 #folio-home .folio-platform { color: var(--pencil); font-size: 13px; margin-top: 12px; }
 .folio-heading { justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--ink); }
 .folio-heading h2 { font: 700 24px/1.5 var(--folio-type); letter-spacing: .06em; }
@@ -107,6 +130,18 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
 .folio-list strong { font-weight: 550; font-size: 18px; }
 .folio-list span { color: var(--pencil); font-size: 15px; }
 .folio-list .folio-number { font: italic 19px/1.5 var(--english); color: var(--ember); font-variant-numeric: tabular-nums; }
+.folio-highlights {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5);
+  padding: var(--space-6) 0; border-bottom: 1px solid var(--rule);
+}
+.folio-highlight { display: grid; gap: var(--space-2); align-content: start; }
+.folio-highlight strong { font: 650 15.5px/1.4 var(--folio-type); color: var(--ink); letter-spacing: .03em; }
+.folio-highlight span { font-size: 14px; line-height: 1.7; color: var(--pencil); }
+.platform-guide-dialog { max-width: 460px; }
+.platform-guide-dialog .card-title { margin: 0; }
+.platform-guide-dialog .muted { margin: var(--space-2) 0 0; line-height: 1.65; }
+.platform-guide-steps { margin: var(--space-3) 0 var(--space-4); padding-left: 20px; display: grid; gap: var(--space-2); line-height: 1.65; font-size: 14px; }
+.platform-guide-dialog a { text-decoration: none; }
 .folio-colophon { padding: 32px 0; gap: 24px; color: var(--pencil); font-size: 13px; }
 .folio-colophon > span { margin-right: auto; font: italic 19px/1.5 var(--english); }
 .folio-colophon a { display: flex; align-items: center; min-height: 44px; }
@@ -118,8 +153,8 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
   #folio-home .folio-list a:hover::after { transform: translate(2px,-2px); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #folio-home a, #folio-home button, #folio-home .folio-start svg, #folio-home .folio-list a::after {
-    transition: color .18s, border-color .18s, background-color .18s, transform .18s ease;
+  #folio-home .folio-start svg, #folio-home .folio-list a::after {
+    transition: transform .16s ease;
   }
 }
 @media (max-width: 900px) {
@@ -153,6 +188,11 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
   .folio-list strong { font-size: 16px; }
   .folio-list span:not(.folio-number) { grid-area: 2 / 2 / 3 / 3; font-size: 13px; }
   #folio-home .folio-list a::after { grid-area: 1 / 3 / 3 / 4; width: 16px; height: 16px; }
+  .folio-highlights { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: var(--space-5) 0; }
+  .folio-highlight strong { font-size: 15px; }
+  .folio-highlight span { font-size: 13.5px; }
+  .folio-account-trigger { min-height: 40px; padding: 0 10px; }
+  .folio-account-name { max-width: 6.5em; }
   .folio-colophon { gap: 16px; font-size: 12px; padding: 16px 0; }
   .folio-colophon > span { font-size: 16px; }
 }

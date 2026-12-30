@@ -1069,6 +1069,28 @@
 
     return {
       render: renderWorkbench, route, restoreRoute, libraryFilters,
+      snapshotView() {
+        saveDesk?.();
+        const desks = {};
+        for (const [k, v] of deskPositions) {
+          desks[k] = {
+            mode: v.mode, height: v.height, index: v.index, source: v.source, questions: v.questions,
+            scroll: v.scroll ? Object.fromEntries(v.scroll) : {},
+          };
+        }
+        return { route: route(), filters: libraryFilters(), libraryY, desks };
+      },
+      restoreView(saved) {
+        if (!saved) return;
+        if (saved.desks) {
+          deskPositions.clear();
+          for (const [k, v] of Object.entries(saved.desks)) {
+            deskPositions.set(k, { ...v, scroll: new Map(Object.entries(v.scroll || {})) });
+          }
+        }
+        if (Number.isFinite(saved.libraryY)) libraryY = saved.libraryY;
+        if (saved.route) restoreRoute(saved.route, saved.filters);
+      },
       selectExam() { libExam = ""; libYear = ""; sectionId = ""; expandedPaper = ""; },
       mockPending: () => Boolean(mock && !mock.report),
       leave() {

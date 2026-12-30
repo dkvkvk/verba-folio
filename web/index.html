@@ -6,7 +6,7 @@
   <title>素笺研习 · Verba Folio</title>
   <meta name="description" content="素笺研习 Verba Folio，陪你备考英语四级、六级和考研英语。在线练真题、背单词、练写译，或下载安卓版和 Windows 版。" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f6f8fc" />
+  <meta name="theme-color" content="#faf8f1" />
   <script>
     (() => {
       // The hosted proxy reports HTTP to the origin for both public schemes.
@@ -17,36 +17,48 @@
       const root = document.documentElement;
       const requested = new URLSearchParams(location.search).get("page") || location.hash.slice(1);
       const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-      let exam = false, returning = false;
+      let exam = false, returning = false, studyLogin = false;
       try {
         exam = !!localStorage.getItem("verba-folio-exam-v1");
         returning = !!localStorage.getItem("verba_folio_web_state_v1");
+        const navOrigin = JSON.parse(sessionStorage.getItem("verba_folio_nav_origin_v1") || "null");
+        const viewState = JSON.parse(sessionStorage.getItem("verba_folio_view_state_v1") || "null");
+        studyLogin = requested === "login" && (navOrigin?.from === "study" || Boolean(viewState?.studyReturn));
       } catch {}
       // A plain visit opens the cover. Preserve exam recovery, installed apps and bookmarked tools.
       const cover = requested ? ["home", "directory"].includes(requested)
         : !installed && (navigator.onLine || !returning);
       root.toggleAttribute("data-home", cover && !exam);
-      root.toggleAttribute("data-account", requested === "login" && !exam);
+      root.toggleAttribute("data-account", requested === "login" && !exam && !studyLogin);
+      root.toggleAttribute("data-study-account", requested === "login" && !exam && studyLogin);
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      let preset, mode;
+      let preset = "", mode = "";
       try {
         [preset, mode] = (localStorage.getItem("verba_folio_appearance_v1") || "").split(":");
-        if (!mode) {
+        if (!["oxford", "modern", "notebook"].includes(preset) || !["system", "light", "dark"].includes(mode)) {
           const saved = JSON.parse(localStorage.getItem("verba_folio_web_state_v1") || "null");
-          preset = saved?.preset;
-          mode = saved?.snapshot?.vocab_study?.settings?.theme_mode?.value ?? (saved?.dark ? "dark" : "system");
+          if (!["oxford", "modern", "notebook"].includes(preset)) preset = saved?.preset || "";
+          if (!["system", "light", "dark"].includes(mode)) {
+            mode = saved?.snapshot?.vocab_study?.settings?.theme_mode?.value ?? (saved?.dark ? "dark" : "");
+          }
+        }
+        if (!["system", "light", "dark"].includes(mode)) {
+          const legacy = localStorage.getItem("verba_folio_cover_theme");
+          if (legacy === "light" || legacy === "dark") mode = legacy;
         }
       } catch {}
       if (["oxford", "modern", "notebook"].includes(preset)) root.dataset.preset = preset;
-      try {
-        const preference = localStorage.getItem("verba_folio_cover_theme");
-        if (preference === "light" || preference === "dark") {
-          if (root.hasAttribute("data-home")) mode = preference;
-          else root.dataset.accountTheme = preference;
-        }
-      } catch {}
-      root.dataset.theme = ["light", "dark"].includes(mode) ? mode : prefersDark ? "dark" : "light";
-      document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#0b1120" : "#f6f8fc";
+      const finalPreset = root.dataset.preset || "oxford";
+      const finalMode = ["system", "light", "dark"].includes(mode) ? mode : "system";
+      root.dataset.themeMode = finalMode;
+      root.dataset.theme = finalMode === "system" ? (prefersDark ? "dark" : "light") : finalMode;
+      const metaColors = {
+        oxford: { light: "#faf8f1", dark: "#151e2e" },
+        modern: { light: "#f5fafa", dark: "#0a1417" },
+        notebook: { light: "#f8f6f1", dark: "#0f1613" },
+      };
+      document.querySelector('meta[name="theme-color"]').content =
+        (metaColors[finalPreset] || metaColors.oxford)[root.dataset.theme];
     })();
   </script>
   <link rel="stylesheet" href="./styles-tokens.css" />
@@ -73,7 +85,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" class="folio-moon"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.1a9 9 0 1 0 11 11.1Z"/></svg>
           <svg viewBox="0 0 24 24" aria-hidden="true" class="folio-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
         </button>
-        <a class="folio-login" href="?page=login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.75"/><path d="M4.5 20a7.5 6 0 0 1 15 0"/></svg>登录<span> / 注册</span></a>
+        <a class="folio-login" id="folio-login-link" href="?page=login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.75"/><path d="M4.5 20a7.5 6 0 0 1 15 0"/></svg>登录<span> / 注册</span></a>
+        <details class="folio-account-menu" id="folio-account-menu" hidden>
+          <summary class="folio-login folio-account-trigger">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.75"/><path d="M4.5 20a7.5 6 0 0 1 15 0"/></svg>
+            <span class="folio-account-name">我的账号</span>
+          </summary>
+          <div class="folio-account-dropdown" role="menu">
+            <a class="folio-account-item" role="menuitem" data-account-study href="?page=today">进入学习</a>
+            <a class="folio-account-item" role="menuitem" href="?page=login">账号与同步</a>
+            <button type="button" class="folio-account-item folio-account-logout" role="menuitem" id="folio-logout-btn">退出登录</button>
+          </div>
+        </details>
       </nav>
     </header>
     <main>
@@ -117,6 +140,20 @@
           </a>
         </nav>
       </section>
+      <section class="folio-highlights" aria-label="核心特性">
+        <div class="folio-highlight">
+          <strong>离线可用</strong>
+          <span>按需缓存真题、词书与听力，断网也能练，可安装为主屏或桌面应用。</span>
+        </div>
+        <div class="folio-highlight">
+          <strong>真题全套</strong>
+          <span>覆盖四级、六级与考研历年试卷，支持分大题精读、划词标注与全真模考。</span>
+        </div>
+        <div class="folio-highlight">
+          <strong>跨端同步</strong>
+          <span>进度默认保存在本机，无需强制注册；登录后可在手机与电脑间加密同步。</span>
+        </div>
+      </section>
     </main>
     <footer class="folio-colophon">
       <span lang="en">Verba Folio</span>
@@ -156,13 +193,16 @@
           <img class="brand-icon" src="./app-icon-32.png" width="32" height="32" alt="" />
           <span class="brand-meta">
             <span class="brand-title">素笺研习</span>
-            <span class="brand-sub">Verba Folio <span class="version-pill" data-version></span></span>
+            <span class="brand-sub"><span lang="en">Verba Folio</span> <span class="version-pill" data-version></span></span>
           </span>
         </a>
-        <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true">⟨</button>
+        <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m5-10-2 2 2 2"/></svg>
+        </button>
       </div>
 
       <button id="sidebar-account" type="button" class="sync-badge">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.75"/><path d="M4.5 20a7.5 6 0 0 1 15 0"/></svg>
         <span id="sidebar-account-label">登录 / 注册</span>
         <span id="sync-badge" aria-live="polite">本地学习</span>
       </button>
@@ -202,35 +242,38 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="row sidebar-tools">
-          <button class="btn-quiet" data-commands type="button" aria-haspopup="dialog">命令面板</button>
-          <button class="btn-quiet" data-ambient type="button" aria-haspopup="dialog">专注音</button>
-          <button class="btn-quiet" data-focus type="button" aria-haspopup="dialog">番茄钟</button>
+        <div class="sidebar-tools">
+          <button class="btn-quiet" data-commands type="button" aria-haspopup="dialog" title="命令面板 (Ctrl+K)">命令</button>
+          <button class="btn-quiet" data-ambient type="button" aria-haspopup="dialog" title="专注白噪音">专注音</button>
+          <button class="btn-quiet" data-focus type="button" aria-haspopup="dialog" title="番茄专注钟">番茄钟</button>
         </div>
-        <button class="btn-quiet" data-theme-toggle type="button">跟随系统</button>
+        <div class="sidebar-footer-row">
+          <button class="btn-quiet" data-theme-toggle type="button">跟随系统</button>
+          <a class="repo-link" data-installer href="https://github.com/dkvkvk/verba-folio/releases/latest" rel="noreferrer">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>下载客户端</span>
+          </a>
+        </div>
         <button class="btn-quiet" data-quick-sync type="button" hidden>立即同步</button>
         <div class="sidebar-links">
-          <button id="open-guide-btn" class="sidebar-help-btn" type="button">使用指引</button>
+          <button id="open-guide-btn" class="sidebar-help-btn" type="button">指引</button>
           <span class="muted" aria-hidden="true">·</span>
-          <button id="open-sync-help-btn" class="sidebar-help-btn" type="button">数据互传帮助</button>
+          <button id="open-sync-help-btn" class="sidebar-help-btn" type="button">互传帮助</button>
           <span class="muted" aria-hidden="true">·</span>
           <button id="open-shortcuts-btn" class="sidebar-help-btn" type="button" aria-haspopup="dialog">快捷键</button>
         </div>
-        <a class="repo-link" data-installer href="https://github.com/dkvkvk/verba-folio/releases/latest" rel="noreferrer">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>下载客户端</span>
-        </a>
       </div>
     </aside>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
     <div class="main-wrap">
-      <button id="sidebar-expand-btn" class="sidebar-expand-btn btn-quiet" type="button" title="展开侧栏" aria-label="展开侧栏" hidden>☰ 展开栏目</button>
+      <button id="sidebar-expand-btn" class="sidebar-expand-btn btn-quiet" type="button" title="展开侧栏" aria-label="展开侧栏" hidden><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m4-10 2 2-2 2"/></svg><span>展开栏目</span></button>
       <header class="mobile-bar">
-        <button id="menu-toggle" class="btn-quiet" type="button" aria-controls="sidebar" aria-expanded="false">☰ 栏目</button>
+        <button id="menu-toggle" class="btn-quiet" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="打开栏目导航"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>栏目</span></button>
         <span class="mobile-brand">素笺研习<span class="mobile-brand-en"> · Verba Folio</span></span>
         <button id="quick-sync-btn" class="btn-primary" data-quick-sync type="button">登录</button>
-        <button class="btn-quiet mobile-tool" data-commands type="button" aria-label="打开命令面板" aria-haspopup="dialog">⌕</button>
+        <button class="btn-quiet mobile-tool" data-commands type="button" aria-label="打开命令面板" aria-haspopup="dialog"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
         <details class="mobile-tools">
-          <summary aria-label="更多工具">•••</summary>
+          <summary aria-label="更多工具"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></summary>
           <div class="mobile-tools-menu">
             <button class="btn-quiet mobile-tool" data-ambient type="button" aria-label="专注白噪音" aria-haspopup="dialog">专注音</button>
             <button class="btn-quiet mobile-tool" data-focus type="button" aria-label="番茄专注钟" aria-haspopup="dialog">番茄钟</button>

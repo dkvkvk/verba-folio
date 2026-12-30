@@ -834,6 +834,26 @@
       this.audio.preload(next?.term || "", accent);
     }
 
+    snapshotView() {
+      return {
+        tab: this.library ? "mine" : this.booksTab ? "books" : "study",
+        mode: this.mode,
+        libraryQuery: this.libraryQuery,
+        libraryTag: this.libraryTag,
+        libraryPaper: this.libraryPaper,
+      };
+    }
+
+    restoreView(saved) {
+      if (!saved) return;
+      this.library = saved.tab === "mine";
+      this.booksTab = saved.tab === "books";
+      if (MODES.some(([k]) => k === saved.mode)) this.mode = saved.mode;
+      if (typeof saved.libraryQuery === "string") this.libraryQuery = saved.libraryQuery;
+      if (typeof saved.libraryTag === "string") this.libraryTag = saved.libraryTag;
+      if (typeof saved.libraryPaper === "string") this.libraryPaper = saved.libraryPaper;
+    }
+
     nextAudio() {
       this.audio.stop();
       const auto = this.setting("auto_read") || this.mode === "meaning" && this.listenOnly;

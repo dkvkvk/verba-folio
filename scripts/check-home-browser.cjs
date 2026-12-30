@@ -17,8 +17,11 @@ async function main() {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
     for (const width of [390, 1440]) {
       const phone = width < 600;
+      const userAgent = phone
+        ? "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36"
+        : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36";
       const page = await browser.newPage({ viewport:{width, height:phone ? 844 : 920},
-        isMobile:phone, hasTouch:phone, colorScheme:"light" });
+        userAgent, isMobile:phone, hasTouch:phone, colorScheme:"light" });
       const errors = [];
       page.setDefaultTimeout(6500);
       page.on("pageerror", e => errors.push(e.message));
@@ -57,18 +60,51 @@ async function main() {
       assert.ok(await page.locator("#folio-theme .folio-sun").isHidden());
       assert.ok(await page.locator("#folio-theme .folio-moon").isVisible());
       await page.getByRole("button", { name: "返回首页", exact: true }).click();
-      await page.getByText("继续学习", {exact:true}).waitFor();
+      await page.locator("#folio-home").waitFor();
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+      assert.equal(await page.locator(".folio-start span").textContent(), "进入学习");
       await page.click(".folio-start");
       await page.locator(".today-header-top").waitFor();
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
       assert.equal(await page.locator("#sidebar [data-installer] span").textContent(), phone ? "下载安卓版" : "下载 Windows 版");
+      // Navigating from today to settings updates the URL and persists across reload.
+      if (phone) await page.click('[data-mobile-page="settings"]');
+      else await page.click('.nav-item[data-page="settings"]');
+      await page.locator("#set-preset").waitFor();
+      assert.match(page.url(), /\?page=settings$/);
+      await page.reload();
+      await page.locator("#set-preset").waitFor();
+      assert.match(page.url(), /\?page=settings$/);
+      // Returning home before any real study still shows 进入学习.
       if (phone) await page.click("#menu-toggle");
       await page.click(".brand-home");
-      await page.getByText("继续学习", {exact:true}).waitFor();
+      await page.locator("#folio-home").waitFor();
+      assert.equal(await page.locator(".folio-start span").textContent(), "进入学习");
       await page.locator(".folio-list a").first().click();
       await page.locator(".workbench-library, .workbench-header, #paper-picker").first().waitFor({state:"attached"});
       assert.equal(await page.locator(".nav-item.active").getAttribute("data-page"), "workbench");
+      // Answering a question counts as real study progress -> homepage switches to 继续学习.
+      await page.locator(".option-btn").first().click();
+      if (phone) await page.click("#menu-toggle");
+      await page.click(".brand-home");
+      await page.locator("#folio-home").waitFor();
+      assert.equal(await page.locator(".folio-start span").textContent(), "继续学习");
       assert.deepEqual(errors, []);
       console.log(width,"OK",download.url());
+      await page.close();
+    }
+    for (const [label, ua, mobile, expected] of [
+      ["ios", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1", true, "添加到主屏幕"],
+      ["macos", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15", false, "网页应用与安装包"],
+      ["linux", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36", false, "网页应用与安装包"],
+    ]) {
+      const page = await browser.newPage({ viewport: { width: mobile ? 390 : 1280, height: 844 },
+        userAgent: ua, isMobile: mobile, hasTouch: mobile, colorScheme: "light" });
+      await page.goto(base);
+      assert.equal((await page.locator(".folio-download span").textContent()).trim(), expected, label);
+      assert.equal(await page.locator(".folio-platform").isVisible(), true, label + " hint");
+      await page.click(".folio-download");
+      await page.locator(".platform-guide-dialog[open]").waitFor();
       await page.close();
     }
   } finally { await browser?.close(); site.close(); }

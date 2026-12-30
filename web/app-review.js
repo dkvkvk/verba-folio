@@ -393,8 +393,21 @@
       redraw();
     }
 
-    return { recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes,
-      drillPending: () => Boolean(drill && !drill.result) };
+    return {
+      recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes,
+      drillPending: () => Boolean(drill && !drill.result),
+      snapshotView: () => ({
+        tab: mistakesTab,
+        filters: { ...mistakeFilters },
+        phraseFilters: { ...phraseFilters },
+      }),
+      restoreView: (saved) => {
+        if (!saved) return;
+        if (["mistakes", "drill", "phrases"].includes(saved.tab)) mistakesTab = saved.tab;
+        if (saved.filters && typeof saved.filters === "object") Object.assign(mistakeFilters, saved.filters);
+        if (saved.phraseFilters && typeof saved.phraseFilters === "object") Object.assign(phraseFilters, saved.phraseFilters);
+      },
+    };
   }
 
   root.VerbaAppReview = { create };

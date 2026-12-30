@@ -1,8 +1,158 @@
-// Shared dialog focus, reading controls and service worker lifecycle.
+// Shared dialog focus, reading controls, appearance linkage, progress detection and service worker lifecycle.
 (function (root) {
   "use strict";
 
   const scales = { compact: "紧凑", normal: "标准", large: "舒阔" };
+  const APPEARANCE_KEY = "verba_folio_appearance_v1";
+  const LEGACY_COVER_THEME_KEY = "verba_folio_cover_theme";
+  const STATE_KEY = "verba_folio_web_state_v1";
+  const NAV_ORIGIN_KEY = "verba_folio_nav_origin_v1";
+  const VIEW_STATE_KEY = "verba_folio_view_state_v1";
+  const PRESETS = ["oxford", "modern", "notebook"];
+  const MODES = ["system", "light", "dark"];
+
+  function readAppearance() {
+    let preset = "";
+    let mode = "";
+    try {
+      const compact = localStorage.getItem(APPEARANCE_KEY);
+      if (compact) [preset, mode] = compact.split(":");
+    } catch {}
+    if (!PRESETS.includes(preset) || !MODES.includes(mode)) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+        if (!PRESETS.includes(preset) && PRESETS.includes(saved?.preset)) preset = saved.preset;
+        const savedMode = saved?.snapshot?.vocab_study?.settings?.theme_mode?.value ?? (saved?.dark ? "dark" : "");
+        if (!MODES.includes(mode) && MODES.includes(savedMode)) mode = savedMode;
+      } catch {}
+    }
+    if (!MODES.includes(mode)) {
+      try {
+        const legacy = localStorage.getItem(LEGACY_COVER_THEME_KEY);
+        if (legacy === "light" || legacy === "dark") mode = legacy;
+      } catch {}
+    }
+    return {
+      preset: PRESETS.includes(preset) ? preset : "oxford",
+      mode: MODES.includes(mode) ? mode : "system",
+    };
+  }
+
+  function resolveTheme(mode) {
+    if (mode === "light" || mode === "dark") return mode;
+    return root.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+
+  function writeAppearance(preset, mode, syncStoredState = false) {
+    const cleanPreset = PRESETS.includes(preset) ? preset : "oxford";
+    const cleanMode = MODES.includes(mode) ? mode : "system";
+    const compact = cleanPreset + ":" + cleanMode;
+    try {
+      if (localStorage.getItem(APPEARANCE_KEY) !== compact) localStorage.setItem(APPEARANCE_KEY, compact);
+      if (localStorage.getItem(LEGACY_COVER_THEME_KEY) !== null) localStorage.removeItem(LEGACY_COVER_THEME_KEY);
+      if (syncStoredState) {
+        const raw = localStorage.getItem(STATE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+            saved.preset = cleanPreset;
+            saved.dark = false;
+            saved.snapshot ||= {};
+            saved.snapshot.vocab_study ||= { settings: {}, book_progress: {}, daily_stats: {}, cleared: {} };
+            saved.snapshot.vocab_study.settings ||= {};
+            const prev = Number(saved.snapshot.vocab_study.settings.theme_mode?.at || 0);
+            saved.snapshot.vocab_study.settings.theme_mode = {
+              value: cleanMode,
+              at: Math.max(Date.now() / 1000, prev + 0.001),
+            };
+            localStorage.setItem(STATE_KEY, JSON.stringify(saved));
+          }
+        }
+      }
+    } catch {}
+    return { preset: cleanPreset, mode: cleanMode, theme: resolveTheme(cleanMode) };
+  }
+
+  function syncThemeColor() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const styles = getComputedStyle(document.documentElement);
+    const homeOrAccount = document.documentElement.hasAttribute("data-home")
+      || document.documentElement.hasAttribute("data-account");
+    const color = styles.getPropertyValue(homeOrAccount ? "--paper" : "--bg").trim()
+      || styles.getPropertyValue("--bg").trim();
+    if (color) meta.content = color;
+  }
+
+  function hasRealStudyProgress() {
+    try {
+      if (localStorage.getItem("verba-folio-exam-v1")) return true;
+      if (localStorage.getItem("verba-folio-last-smart-round")) return true;
+      const raw = localStorage.getItem(STATE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== "object") return false;
+      const rec = saved.webRecords || {};
+      if (Array.isArray(rec.attempts) && rec.attempts.length > 0) return true;
+      if (Array.isArray(rec.examSims) && rec.examSims.length > 0) return true;
+      if (Array.isArray(rec.mastery) && rec.mastery.length > 0) return true;
+      if (Array.isArray(rec.bookmarks) && rec.bookmarks.some((r) => r && !r.deleted)) return true;
+      if (Array.isArray(rec.highlights) && rec.highlights.some((r) => r && !r.deleted)) return true;
+      if (Array.isArray(rec.notes) && rec.notes.some((r) => r && !r.deleted && String(r.note || r.text || "").trim())) return true;
+      if (Array.isArray(rec.compositions) && rec.compositions.some((r) =>
+        r && (String(r.draft || "").trim() || r.completed_at || r.selfScore != null))) return true;
+      if (rec.mistakeTags && typeof rec.mistakeTags === "object"
+        && Object.values(rec.mistakeTags).some((r) => r && !r.deleted && ((r.tags && r.tags.length) || String(r.note || "").trim()))) return true;
+      if (Array.isArray(saved.customPapers) && saved.customPapers.length > 0) return true;
+      const snap = saved.snapshot || {};
+      if (Array.isArray(snap.study?.sessions) && snap.study.sessions.length > 0) return true;
+      if (Array.isArray(snap.study?.wrong_book) && snap.study.wrong_book.length > 0) return true;
+      if (Array.isArray(snap.vocabulary) && snap.vocabulary.some((c) =>
+        c && !c.deleted && (Number(c.reviewed_at || 0) > 0 || Number(c.stage || 0) > 0 || Number(c.added_at || 0) > 0))) return true;
+      const vs = snap.vocab_study || {};
+      if (vs.daily_stats && Object.keys(vs.daily_stats).length > 0) return true;
+      if (vs.book_progress && Object.values(vs.book_progress).some((b) =>
+        b && ((Number(b.chapter || 1) > 1) || Number(b.words || 0) > 0 || (Array.isArray(b.completed) && b.completed.length > 0)))) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function setNavOrigin(from, detail = "") {
+    try {
+      sessionStorage.setItem(NAV_ORIGIN_KEY, JSON.stringify({ from, detail, at: Date.now() }));
+    } catch {}
+  }
+
+  function peekNavOrigin() {
+    try {
+      const raw = sessionStorage.getItem(NAV_ORIGIN_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return data && typeof data === "object" ? data : null;
+    } catch { return null; }
+  }
+
+  function consumeNavOrigin() {
+    const data = peekNavOrigin();
+    try { sessionStorage.removeItem(NAV_ORIGIN_KEY); } catch {}
+    return data;
+  }
+
+  function readViewState() {
+    try {
+      const raw = sessionStorage.getItem(VIEW_STATE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  function writeViewState(value) {
+    try {
+      if (value) sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(VIEW_STATE_KEY);
+    } catch {}
+  }
 
   function readingPicker(value, id) {
     return `<select id="${id}" data-reading-scale class="select-control" aria-label="阅读字号">
@@ -123,5 +273,11 @@
     });
   }
 
-  root.VerbaExperience = { readingPicker, openDialog, ask, bindUpdates, bindPrint };
+  root.VerbaExperience = {
+    APPEARANCE_KEY, STATE_KEY,
+    readAppearance, writeAppearance, resolveTheme, syncThemeColor,
+    hasRealStudyProgress, setNavOrigin, peekNavOrigin, consumeNavOrigin,
+    readViewState, writeViewState,
+    readingPicker, openDialog, ask, bindUpdates, bindPrint,
+  };
 })(window);

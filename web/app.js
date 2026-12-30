@@ -99,7 +99,8 @@
       state, saveState, permitted: reviewAllowed,
     });
   }
-  const { recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes, drillPending } = window.VerbaAppReview.create({
+  const { recordAnswer, setMastery, currentMistakes, startRedo, renderMistakes, drillPending,
+          snapshotView: snapshotMistakes, restoreView: restoreMistakes } = window.VerbaAppReview.create({
     mountVideo, mountMistakeTags, reviewAllowed,
     state, tools, allPapers, paperByKey, questionLookup, showToast, saveState, escapeHtml, questionAiButtons, bindQuestionAI,
     navigate: (page) => navigate(page), renderPage: () => renderPage(),
@@ -188,11 +189,24 @@
 
   let pendingStudioTask = null;
 
-  const { navigate, recordRoute, goBack, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
+  const { navigate, recordRoute, goBack, goHome, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute,
+          restoreReloadState, restoreReloadScroll } =
     window.VerbaAppRouter.create({
-      state, saveState: saveInMemoryOnFailure, allPapersForExam, applyZen, workbench: workbenchPage,
+      state, saveState: saveInMemoryOnFailure, shouldPersist: (page) => hadStoredState || page !== "login",
+      onNavigate: () => updateSyncBadge(),
+      allPapersForExam, applyZen, workbench: workbenchPage,
       clearPageClock: () => workbenchPage.clearClock(),
       leaveVocab: () => vocabularyPage.leave(), leaveWorkbench: () => workbenchPage.leave(),
+      viewHooks: {
+        snapshotWorkbench: () => workbenchPage.snapshotView(),
+        restoreWorkbench: (saved) => workbenchPage.restoreView(saved),
+        snapshotMistakes,
+        restoreMistakes,
+        snapshotVocab: () => vocabularyPage.snapshotView(),
+        restoreVocab: (saved) => vocabularyPage.restoreView(saved),
+        snapshotStudio: () => window.Writing?.snapshotView?.() || null,
+        restoreStudio: (saved) => window.Writing?.restoreView?.(saved),
+      },
       renderers: {
         today: renderToday, vocab: (root) => vocabularyPage.render(root),
         studio: (root) => {
@@ -211,7 +225,10 @@
         login: root => {
           root.replaceChildren(document.getElementById("account-view").content.cloneNode(true));
           root.querySelector(".account-back").onclick = () => goBack("today");
-          root.querySelector(".account-start").onclick = () => navigate(lastStudyPage);
+          root.querySelector(".account-start").onclick = () => {
+            ensureStudyAssets();
+            navigate(lastStudyPage || "today");
+          };
           syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), true);
         },
         sync: (root) => window.VerbaSyncPage.render(root,
@@ -228,7 +245,15 @@
     const base = defaultState();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return base;
+      if (!raw) {
+        const storedAppearance = window.VerbaExperience?.readAppearance?.();
+        if (storedAppearance) {
+          base.preset = storedAppearance.preset;
+          base.snapshot.vocab_study = window.VerbaVocabStudy.normalize({});
+          window.VerbaVocabStudy.setSetting(base.snapshot.vocab_study, "theme_mode", storedAppearance.mode);
+        }
+        return base;
+      }
       hadStoredState = true;
       const parsed = JSON.parse(raw);
       if (!window.VerbaVocabCore.isObject(parsed)) throw new Error("本地学习档案格式无效。");
@@ -322,7 +347,10 @@
       reportStorageFailure(error);
       throw error;
     }
-    if (serialized !== lastSavedState) lastWriteParent = lastSavedState;
+    if (serialized !== lastSavedState) {
+      lastWriteParent = lastSavedState;
+      hadStoredState = true;
+    }
     savedStudy = signature;
     lastSavedState = serialized;
     const warning = document.getElementById("storage-warning");
@@ -416,6 +444,11 @@
   function updateAccountEntry(button, action) {
     const login = action === "登录";
     button.textContent = login && button.id !== "quick-sync-btn" ? "登录 / 注册" : action;
+    if (button.classList.contains("today-account")) {
+      button.classList.remove("btn-primary");
+      button.classList.add("btn-secondary");
+      return;
+    }
     button.classList.toggle("btn-primary", login);
     button.classList.toggle("btn-secondary", !login);
   }
@@ -440,7 +473,8 @@
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
     const sidebarLabel = document.getElementById("sidebar-account-label");
-    sidebarLabel.textContent = action === "登录" ? "登录 / 注册" : action;
+    const displayName = action === "登录" ? "登录 / 注册" : (syncController.verba.username || action);
+    sidebarLabel.textContent = displayName;
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
       const badge = document.getElementById(id);
       const message = id === "sync-badge" && text === "本机保存 · 登录后可同步" ? "本机保存" : text;
@@ -565,14 +599,16 @@
     const enabledPlugins = pluginManager.enabledPlugins();
     const monthDay = `${today.getMonth() + 1} 月 ${today.getDate()} 日`;
     root.innerHTML = `
-      <header class="today-header-minimal">
+      <header class="page-header today-header-minimal">
         <div class="row space-between today-header-top">
           <div>
             <h1 class="page-title">今日日课</h1>
             <p class="page-sub">${monthDay}</p>
           </div>
-          <button id="sprint-countdown" class="countdown-pill" aria-controls="today-schedule" aria-expanded="false">${countdown}</button>
-          <button class="btn-primary today-account" type="button" data-account-entry>登录 / 注册</button>
+          <div class="row today-header-actions">
+            <button id="sprint-countdown" class="countdown-pill" aria-controls="today-schedule" aria-expanded="false">${countdown}</button>
+            <button class="btn-secondary today-account" type="button" data-account-entry>登录 / 注册</button>
+          </div>
         </div>
         <div class="today-countdown-strip sprint-card" id="today-schedule" hidden>
           <div class="row sprint-fields">
@@ -591,33 +627,33 @@
 
       <div class="today-focus-grid">
         <section class="card today-continue-card">
-          <div class="row space-between">
+          <div class="row space-between today-card-head">
             <h2 class="card-title">继续学习</h2>
             <button class="btn-quiet" type="button" id="go-papers-all">全部真题 →</button>
           </div>
           <div class="today-continue-list">
             ${activeDraft ? `
               <div class="today-continue-item">
-                <div>
-                  <span class="plugin-badge">未完成写译草稿</span>
+                <div class="today-continue-body">
+                  <span class="today-item-kicker">未完成写译草稿</span>
                   <strong class="today-continue-title">${escapeHtml(allPapers().find(p => p.paper_key === activeDraft.paper_key)?.title || (activeDraft.customPrompt ? "自拟题目" : "写译练习"))}</strong>
-                  <div class="muted">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
+                  <div class="muted today-continue-excerpt">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
                 </div>
-                <button class="btn-secondary" type="button" id="resume-draft-btn">继续写译</button>
+                <button class="btn-primary" type="button" id="resume-draft-btn">继续写译</button>
               </div>` : ""}
             ${featuredPaper ? `
               <div class="today-continue-item">
-                <div>
-                  <span class="plugin-badge">${featuredPaper.paper_key === state.activePaperKey ? "上次研习" : "重点推荐"}</span>
+                <div class="today-continue-body">
+                  <span class="today-item-kicker">${featuredPaper.paper_key === state.activePaperKey ? "上次研习" : "重点推荐"}</span>
                   <strong class="today-continue-title">${escapeHtml(featuredPaper.title)}</strong>
-                  <div class="muted">${featuredPaper.count ?? featuredPaper.questions.length + (featuredPaper.tasks?.length || 0)} 道题 · 支持分大题精读与全真模考</div>
+                  <div class="muted">${featuredPaper.count ?? featuredPaper.questions.length + (featuredPaper.tasks?.length || 0)} 道题 · 分大题精读与全真模考</div>
                 </div>
-                <button class="btn-secondary open-paper-btn" id="go-practice-top" data-paper="${escapeHtml(featuredPaper.paper_key)}">打开案台</button>
-              </div>` : `<button class="btn-secondary" id="go-practice-top" type="button">进入研习案台</button>`}
+                <button class="${activeDraft ? "btn-secondary" : "btn-primary"} open-paper-btn" id="go-practice-top" data-paper="${escapeHtml(featuredPaper.paper_key)}">打开案台</button>
+              </div>` : `<button class="btn-primary" id="go-practice-top" type="button">进入研习案台</button>`}
           </div>
           ${enabledPlugins.length ? `
             <div class="today-plugins-shelf">
-              <div class="muted today-shelf-label">已挂载扩展</div>
+              <div class="muted today-shelf-label">已启用扩展</div>
               <div class="row">
                 ${enabledPlugins.slice(0, 2).map((p) =>
                   `<button class="btn-quiet" type="button" data-today-plugin="${escapeHtml(p.id)}">${escapeHtml(p.tabTitle || p.name)}</button>`).join("")}
@@ -626,8 +662,8 @@
         </section>
 
         <section class="card today-progress-card">
-          <div class="row space-between">
-            <h2 class="card-title">今日进度</h2>
+          <div class="row space-between today-card-head">
+            <h2 class="card-title">今日任务与进度</h2>
             <button class="btn-quiet" type="button" data-today-analytics>学情析微 →</button>
           </div>
           <div class="daily-goal-card daily-goal-compact">
@@ -636,12 +672,12 @@
             <p id="today-focus" class="muted">${focusSummary(study)}</p>
           </div>
           <details class="daily-checklist" ${matchMedia("(min-width: 921px)").matches ? "open" : ""}>
-            <summary>单项练习 ${done.filter(Boolean).length} / ${tasks.length}${practice ? " · 今天已完成练习" : ""}</summary>
+            <summary>今日清单 ${done.filter(Boolean).length} / ${tasks.length}${practice ? " · 今天已完成练习" : ""}</summary>
           <ul class="sprint-list sprint-list-compact">
-            ${tasks.map(([title, detail, action], i) => `<li class="row space-between" data-step="${i}" data-done="${done[i]}">
+            ${tasks.map(([title, detail, action], i) => `<li data-step="${i}" data-done="${done[i]}">
               <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
-                <div><strong>${title}</strong><div class="muted">${detail}</div></div></div>
-              <button class="btn-quiet" data-sprint-action="${i}">${action}</button></li>`).join("")}
+                <div class="sprint-step-copy"><strong>${title}</strong><div class="muted">${detail}</div></div></div>
+              <button class="btn-secondary" data-sprint-action="${i}">${action}</button></li>`).join("")}
           </ul>
           ${topTags.length ? `<div class="row sprint-tags" aria-label="按标签复习到期词卡">${topTags.slice(0, 5).map(([tag, count]) =>
             `<button class="btn-quiet" type="button" data-due-tag="${escapeHtml(tag)}">${escapeHtml(tag)} · ${count}</button>`).join("")}</div>` : ""}
@@ -1086,6 +1122,23 @@
     document.getElementById("menu-toggle").onclick = () => {
       setSidebar(!document.getElementById("sidebar").classList.contains("open"));
     };
+    const sidebarBackdrop = document.getElementById("sidebar-backdrop");
+    if (sidebarBackdrop) sidebarBackdrop.onclick = () => setSidebar(false);
+    const sidebarEl = document.getElementById("sidebar");
+    let drawerTouchX = null, drawerTouchY = null;
+    sidebarEl.addEventListener("touchstart", (e) => {
+      if (!sidebarEl.classList.contains("open") || e.touches.length !== 1) return;
+      drawerTouchX = e.touches[0].clientX;
+      drawerTouchY = e.touches[0].clientY;
+    }, { passive: true });
+    sidebarEl.addEventListener("touchend", (e) => {
+      if (drawerTouchX === null || !sidebarEl.classList.contains("open")) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - drawerTouchX;
+      const dy = Math.abs(t.clientY - drawerTouchY);
+      drawerTouchX = drawerTouchY = null;
+      if (dx < -48 && dy < 60) setSidebar(false);
+    }, { passive: true });
     const COLLAPSE_KEY = "verba_folio_sidebar_collapsed_v1";
     const collapseBtn = document.getElementById("sidebar-collapse-btn");
     const expandBtn = document.getElementById("sidebar-expand-btn");
@@ -1102,10 +1155,34 @@
       collapseBtn.onclick = () => applySidebarCollapsed(true);
       expandBtn.onclick = () => applySidebarCollapsed(false);
     }
+    let studyAssetsBooted = false;
+    function ensureStudyAssets() {
+      if (studyAssetsBooted) return;
+      studyAssetsBooted = true;
+      loadStarterVocab().then((added) => {
+        if (added && state.page === "today") renderPage();
+        if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
+      });
+      loadPaperCatalog().then(() => {
+        if (window.ExamRoom.read()) fullExam();
+      });
+    }
+
+    window.__verbaToggleTheme = () => {
+      appearance.toggleResolvedTheme(hadStoredState || !coverAccount());
+    };
+    document.querySelectorAll(".brand-home, .folio-brand").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        goHome();
+      });
+    });
+
     document.getElementById("sidebar-account").onclick = openAccount;
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       if (button.id === "quick-sync-btn" && !button.hasAttribute("data-backup")) {
-        if (coverAccount()) return window.location.replace("?page=home");
+        if (coverAccount()) return goHome();
         return ["sync", "login"].includes(state.page) ? goBack("today") : openAccount();
       }
       if (state.page !== "sync") navigate("sync");
@@ -1149,25 +1226,32 @@
       experience.openDialog(shortcuts, "button");
     });
 
-    loadStarterVocab().then((added) => {
-      if (added && state.page === "today") renderPage();
-      if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
-    });
     const requestedPage = requestedRoute(window.location);
     const resuming = window.ExamRoom.read();
     if (resuming) document.body.setAttribute("data-in-exam","");
+    const restoredReload = restoreReloadState(state.page);
+    if (hadStoredState || state.page !== "login" || resuming) {
+      studyAssetsBooted = true;
+      loadStarterVocab().then((added) => {
+        if (added && state.page === "today") renderPage();
+        if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
+      });
+    }
     navigate(state.page);
-    loadPaperCatalog().then(() => {
-      if (window.ExamRoom.read()) fullExam();
-      else if (resuming) { document.body.removeAttribute("data-in-exam"); renderPage(); }
-    });
+    if (restoredReload) restoreReloadScroll(state.page);
+    if (hadStoredState || state.page !== "login" || resuming) {
+      loadPaperCatalog().then(() => {
+        if (window.ExamRoom.read()) fullExam();
+        else if (resuming) { document.body.removeAttribute("data-in-exam"); renderPage(); }
+      });
+    }
     if (window.VerbaGuide) {
       if (!hadStoredState && !requestedPage && !resuming) {
         openWelcomeGuide();
-      } else if (!hadStoredState && requestedPage) {
+      } else if (!hadStoredState && requestedPage && state.page !== "login") {
         state.onboardingVersion = window.VerbaGuide.GUIDE_VERSION;
         saveInMemoryOnFailure();
-      } else if (Number(state.onboardingVersion || 0) < window.VerbaGuide.GUIDE_VERSION) {
+      } else if (hadStoredState && Number(state.onboardingVersion || 0) < window.VerbaGuide.GUIDE_VERSION) {
         state.onboardingVersion = window.VerbaGuide.GUIDE_VERSION;
         saveInMemoryOnFailure();
       }
