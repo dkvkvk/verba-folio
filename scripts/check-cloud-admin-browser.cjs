@@ -40,8 +40,41 @@ async function exercise({url, setup}) {
     await page.locator('[data-provider="postmark"] .connect-mail').waitFor();
     assert.equal(await page.locator("#mailRows .connect-mail").count(), 6);
     assert.equal(await page.locator("#mailRows .edit-limit").count(), 12);
-    assert.match(await page.textContent("#mailAcceptedSplit"), /验证码 0 · cloud-mail 0/);
-    assert.match(await page.locator('[data-provider="mailtrap"] .usage-split').first().textContent(), /验证码 0 · cloud-mail 0/);
+    assert.match(await page.textContent("#mailAcceptedSplit"), /验证码 0 · 外部应用 0/);
+    assert.match(await page.locator('[data-provider="mailtrap"] .usage-split').first().textContent(), /验证码 0 · 应用 0/);
+    // Paired mail clients: 2FA-style one-time pairing, rotate, manage, revoke and zero secret retention
+    await page.click("#addClient");
+    await page.fill("#clientName", "cloud-mail");
+    await page.fill("#clientDay", "200");
+    await page.fill("#clientMonth", "5000");
+    await page.click("#clientCreateSubmit");
+    await page.locator("#pairSecret").waitFor();
+    const firstKey = await page.inputValue("#pairSecret");
+    assert.match(firstKey, /^vfmail_[A-Za-z0-9_-]{30,}$/);
+    assert.match(await page.inputValue("#pairEndpoint"), /\/v1\/internal\/mail-send$/);
+    await page.click("#pairModeCurl");
+    assert.match(await page.inputValue("#pairSnippet"), /X-Verba-Mail-Key/);
+    await page.click("#clientPairDone");
+    await page.locator("#clientPairDialog").waitFor({state:"hidden"});
+    assert.equal(await page.inputValue("#pairSecret"), "");
+    assert.ok(!await page.evaluate(secret => [document.body.innerText, JSON.stringify(localStorage),
+      JSON.stringify(sessionStorage), document.cookie].some(s => s.includes(secret)), firstKey));
+    assert.equal(await page.locator("#clientRows li").count(), 1);
+    await page.click("#clientRows .manage-client");
+    await page.fill("#editClientName", "cloud-mail-prod");
+    await page.uncheck("#editClientEnable");
+    await page.click("#clientEditSave");
+    await page.locator("#clientEditDialog").waitFor({state:"hidden"});
+    assert.match(await page.textContent("#clientRows"), /cloud-mail-prod/);
+    assert.match(await page.textContent("#clientRows"), /已停用/);
+    await page.click("#clientRows .rotate-client");
+    await page.click("#clientConfirmOk");
+    await page.locator("#pairSecret").waitFor();
+    const secondKey = await page.inputValue("#pairSecret");
+    assert.match(secondKey, /^vfmail_[A-Za-z0-9_-]{30,}$/);
+    assert.notEqual(secondKey, firstKey);
+    await page.click("#clientPairDone");
+    await page.locator("#clientPairDialog").waitFor({state:"hidden"});
     const limits = page.locator('[data-provider="mailtrap"] .edit-limit');
     await limits.first().click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "mailDay");
@@ -88,7 +121,16 @@ async function exercise({url, setup}) {
         return dialog.scrollWidth <= dialog.clientWidth && dialog.offsetWidth <= innerWidth;
       }));
       await page.click("#connectionCancel");
+      await page.click("#clientRows .manage-client");
+      assert.ok(await page.evaluate(() => {
+        const dialog = document.getElementById("clientEditDialog");
+        return dialog.scrollWidth <= dialog.clientWidth && dialog.offsetWidth <= innerWidth;
+      }), "client edit width " + width);
+      await page.click("#clientEditCancel");
     }
+    await page.click("#clientRows .revoke-client");
+    await page.click("#clientConfirmOk");
+    await page.waitForFunction(() => document.querySelectorAll("#clientRows li").length === 0);
     await limits.first().click();
     await page.click("#mailReset");
     await page.click("#mailSave");

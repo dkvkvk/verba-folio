@@ -12,7 +12,7 @@ import httpx
 
 from .store import Problem, credential, digest, require
 from .mail_channels import (BEARER, CREDENTIALS, DAY, MAX_LIMIT, NAMES, Limited, Rejected, Source,
-                            default_limits, publish_sources, reserve, reserve_test)
+                            default_limits, lookup_client, overview, publish_sources, reserve, reserve_test)
 
 INTERNAL_KEY_ENV = "VERBA_INTERNAL_MAIL_KEY"
 MAX_ATTACHMENT_BYTES = 9 * 1024 * 1024
@@ -552,23 +552,77 @@ class Verification:
             self.required = bool(db.execute("SELECT 1 FROM registration_policy").fetchone())
 
     def verify_internal_key(self, provided):
-        require(self.internal_key, 503, "internal_mail_disabled")
+        with self.store.transaction(write=False) as (db, now):
+            if isinstance(provided, str) and provided:
+                client, has_clients = lookup_client(db, now, digest(provided))
+                if client is not None:
+                    return client
+            else:
+                _, has_clients = lookup_client(db, now, "")
+        require(self.internal_key or has_clients, 503, "internal_mail_disabled")
         require(isinstance(provided, str) and bool(provided), 401, "invalid_mail_key")
-        require(hmac.compare_digest(digest(provided), digest(self.internal_key)), 401, "invalid_mail_key")
+        require(self.internal_key and hmac.compare_digest(digest(provided), digest(self.internal_key)),
+                401, "invalid_mail_key")
+        return {"id": "legacy", "name": "env-default", "daily": 0, "monthly": 0, "usedDay": 0, "usedMonth": 0}
 
-    def send_internal(self, data):
+    def internal_status(self, client):
+        with self.store.transaction(write=False) as (db, now):
+            state = overview(db, now)
+            channels = [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "available": r["available"],
+                    "remainingDay": max(0, r["daily"] - r["usedDay"]) if r["active"] else 0,
+                    "remainingMonth": max(0, r["monthly"] - r["usedMonth"]) if r["active"] else 0,
+                }
+                for r in state["channels"] if r["active"]
+            ]
+            app_info = {"id": client["id"], "name": client["name"],
+                        "daily": client["daily"], "monthly": client["monthly"]}
+            if client["id"] == "legacy":
+                app_info["usedDay"] = state["legacyRelay"]["usedDay"]
+                app_info["usedMonth"] = state["legacyRelay"]["usedMonth"]
+            else:
+                match = next((c for c in state["clients"] if c["id"] == client["id"]), None)
+                app_info["usedDay"] = match["usedDay"] if match else 0
+                app_info["usedMonth"] = match["usedMonth"] if match else 0
+            live = [c for c in channels if c["available"]]
+            return {
+                "ok": True,
+                "app": app_info,
+                "availableChannels": len(live),
+                "primaryChannel": live[0]["name"] if live else "",
+                "channels": channels,
+            }
+
+    def send_internal(self, data, client=None):
         msg = validate_internal_mail(data)
         deliverable = {p: s for p, s in self.sources.items() if s.send_mail}
         require(deliverable, 503, "mail_unavailable")
         excluded = set()
         if msg["attachments"] or len(msg["to"]) > 1 or msg["cc"] or msg["bcc"]:
             excluded.add("sender")
-        key = "cloudmail:" + secrets.token_hex(16)
+        cid = client["id"] if client and client.get("id") and client["id"] != "legacy" else ""
+        key = f"app:{cid}:{secrets.token_hex(12)}" if cid else ("cloudmail:" + secrets.token_hex(16))
         attempted = 0
         last_outcome = "failed"
         while True:
             with self.store.transaction() as (db, now):
                 db.execute("DELETE FROM mail_delivery WHERE ts<=?", (now - 31 * DAY,))
+                if cid and attempted == 0:
+                    row = db.execute("SELECT enabled,daily,monthly FROM mail_clients WHERE id=?", (cid,)).fetchone()
+                    require(row is not None and bool(row["enabled"]), 403, "mail_client_disabled")
+                    if row["daily"] > 0 or row["monthly"] > 0:
+                        prefix = f"app:{cid}:%"
+                        used_day, used_month = db.execute(
+                            "SELECT count(CASE WHEN ts>? THEN 1 END), count(*) FROM mail_delivery "
+                            "WHERE ts>? AND invite LIKE ?",
+                            (now - DAY, now - 31 * DAY, prefix)
+                        ).fetchone()
+                        require((not row["daily"] or used_day < row["daily"])
+                                and (not row["monthly"] or used_month < row["monthly"]),
+                                429, "mail_client_limit")
                 try:
                     provider = reserve(db, now, key, deliverable, now, excluded)
                 except Problem:
@@ -592,8 +646,13 @@ class Verification:
             with self.store.transaction() as (db, _):
                 db.execute("UPDATE mail_delivery SET outcome=? WHERE ts=? AND invite=? AND provider=?",
                            (outcome, now, key, provider))
+                if outcome == "accepted" and cid:
+                    db.execute("UPDATE mail_clients SET last_used=? WHERE id=?", (now, cid))
             if outcome == "accepted":
-                return {"ok": True, "provider": provider, "channel": NAMES[provider], "id": msg_id}
+                result = {"ok": True, "provider": provider, "channel": NAMES[provider], "id": msg_id}
+                if cid and client:
+                    result["app"] = client["name"]
+                return result
             if fatal:
                 raise Problem(503, "mail_unavailable")
             last_outcome = outcome

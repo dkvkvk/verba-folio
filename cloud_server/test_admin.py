@@ -91,7 +91,8 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(res.headers["cache-control"], "no-store")
         with TestClient(app_for(self.sync)) as public:
             self.assertEqual(public.post("/api/invites", json={}).status_code, 404)
-        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test", "mail/connect"]:
+        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test", "mail/connect",
+                         "mail/clients/create", "mail/clients/update", "mail/clients/rotate", "mail/clients/delete"]:
             self.call(endpoint, 401)
         self.call("login", 400, password="wrong")
         self.call("begin", 401, setup="wrong")

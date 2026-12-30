@@ -1,9 +1,12 @@
 """Local policy for registration mail. Only the sending process owns credentials."""
 from dataclasses import dataclass
 import json
+import re
+import secrets
+import sqlite3
 from typing import Callable
 
-from .store import digest, require
+from .store import Problem, digest, require
 
 NAMES = {"resend": "Resend", "postmark": "Postmark", "sender": "Sender",
          "mailtrap": "Mailtrap", "mailjet": "Mailjet", "elastic": "Elastic Email"}
@@ -16,6 +19,8 @@ BEARER = frozenset(("resend", "sender", "mailtrap"))
 TESTS_PER_DAY = 5
 DAY = 86400
 MAX_LIMIT = 1_000_000
+MAX_CLIENTS = 64
+CLIENT_KEY_PREFIX = "vfmail_"
 
 
 def default_limits(provider):
@@ -92,7 +97,8 @@ def _usage(db, now):
     sql = f"""
         WITH attempts AS (
             SELECT ts,provider,outcome,ts>? AS today,
-                   invite LIKE 'test:%' AS probe,invite LIKE 'cloudmail:%' AS relay
+                   invite LIKE 'test:%' AS probe,
+                   (invite LIKE 'cloudmail:%' OR invite LIKE 'app:%') AS relay
             FROM mail_delivery WHERE ts>?
             UNION ALL
             SELECT m.ts,{legacy},'unknown',m.ts>?,0,0 FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
@@ -118,6 +124,191 @@ def _usage(db, now):
     return {row["provider"]: dict(row) for row in db.execute(sql, (day_cutoff, cutoff, day_cutoff, cutoff))}
 
 
+def _has_clients_table(db):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mail_clients'").fetchone())
+
+
+def _client_usage(db, now):
+    cutoff, day_cutoff = now - 31 * DAY, now - DAY
+    rows = db.execute("""
+        SELECT CASE
+                 WHEN invite LIKE 'app:%' THEN substr(invite, 5, instr(substr(invite, 5), ':') - 1)
+                 ELSE 'legacy'
+               END AS cid,
+               count(CASE WHEN ts>? THEN 1 END) AS usedDay,
+               count(*) AS usedMonth,
+               count(CASE WHEN ts>? AND outcome='accepted' THEN 1 END) AS accepted,
+               count(CASE WHEN ts>? AND outcome IN ('failed','limited') THEN 1 END) AS failed,
+               max(CASE WHEN outcome='accepted' THEN ts END) AS lastAccepted
+        FROM mail_delivery
+        WHERE ts>? AND (invite LIKE 'app:%' OR invite LIKE 'cloudmail:%')
+        GROUP BY cid
+    """, (day_cutoff, day_cutoff, day_cutoff, cutoff)).fetchall()
+    stats = {row["cid"]: dict(row) for row in rows}
+    last_providers = {}
+    for cid in stats:
+        prefix = "cloudmail:%" if cid == "legacy" else f"app:{cid}:%"
+        last = db.execute(
+            "SELECT provider FROM mail_delivery WHERE invite LIKE ? AND outcome='accepted' ORDER BY ts DESC LIMIT 1",
+            (prefix,)
+        ).fetchone()
+        if last:
+            last_providers[cid] = last["provider"]
+    return stats, last_providers
+
+
+def list_clients(db, now):
+    stats, last_providers = _client_usage(db, now)
+    legacy_row = stats.get("legacy", {})
+    legacy = dict(
+        usedDay=legacy_row.get("usedDay") or 0,
+        usedMonth=legacy_row.get("usedMonth") or 0,
+        accepted=legacy_row.get("accepted") or 0,
+        failed=legacy_row.get("failed") or 0,
+        lastProvider=last_providers.get("legacy", ""),
+    )
+    if not _has_clients_table(db):
+        return [], legacy
+    items = []
+    for row in db.execute("SELECT id,name,key_prefix,enabled,daily,monthly,created,rotated,last_used "
+                          "FROM mail_clients ORDER BY created DESC, id DESC").fetchall():
+        st = stats.get(row["id"], {})
+        provider_id = last_providers.get(row["id"], "")
+        items.append(dict(
+            id=row["id"],
+            name=row["name"],
+            keyPrefix=row["key_prefix"],
+            enabled=bool(row["enabled"]),
+            daily=row["daily"],
+            monthly=row["monthly"],
+            created=row["created"],
+            rotated=row["rotated"],
+            lastUsed=max(row["last_used"] or 0, st.get("lastAccepted") or 0),
+            lastProvider=NAMES.get(provider_id, ""),
+            usedDay=st.get("usedDay") or 0,
+            usedMonth=st.get("usedMonth") or 0,
+            accepted=st.get("accepted") or 0,
+            failed=st.get("failed") or 0,
+        ))
+    return items, legacy
+
+
+def _client_name(value):
+    require(isinstance(value, str), 400, "mail_client_name")
+    cleaned = value.strip()
+    require(1 <= len(cleaned) <= 40 and cleaned.isprintable() and not any(c in cleaned for c in "\r\n\t"),
+            400, "mail_client_name")
+    return cleaned
+
+
+def _client_limits(daily, monthly):
+    require(type(daily) is int and type(monthly) is int, 400, "mail_limits")
+    if daily == 0 and monthly == 0:
+        return 0, 0
+    if daily > 0 and monthly == 0:
+        require(1 <= daily <= MAX_LIMIT, 400, "mail_limits")
+        return daily, 0
+    if daily == 0 and monthly > 0:
+        require(1 <= monthly <= MAX_LIMIT, 400, "mail_limits")
+        return 0, monthly
+    require(1 <= daily <= monthly <= MAX_LIMIT, 400, "mail_limits")
+    return daily, monthly
+
+
+def _new_client_key():
+    secret = CLIENT_KEY_PREFIX + secrets.token_urlsafe(32)
+    return secret, digest(secret), secret[:len(CLIENT_KEY_PREFIX) + 6]
+
+
+def create_client(db, now, data):
+    require(isinstance(data, dict) and set(data) <= {"name", "daily", "monthly"} and "name" in data)
+    require(_has_clients_table(db), 503, "storage_unavailable")
+    require(db.execute("SELECT count(*) FROM mail_clients").fetchone()[0] < MAX_CLIENTS, 409, "mail_client_limit_count")
+    name = _client_name(data["name"])
+    daily, monthly = _client_limits(data.get("daily", 0), data.get("monthly", 0))
+    cid = secrets.token_hex(8)
+    secret, key_hash, key_prefix = _new_client_key()
+    try:
+        db.execute(
+            "INSERT INTO mail_clients(id,name,key_hash,key_prefix,enabled,daily,monthly,created,rotated,last_used) "
+            "VALUES (?,?,?,?,1,?,?,?,?,0)",
+            (cid, name, key_hash, key_prefix, daily, monthly, now, now)
+        )
+    except sqlite3.IntegrityError:
+        raise Problem(409, "mail_client_exists") from None
+    state = overview(db, now)
+    client = next(c for c in state["clients"] if c["id"] == cid)
+    return dict(client=client, secret=secret, header="X-Verba-Mail-Key", mail=state)
+
+
+def update_client(db, now, data):
+    require(isinstance(data, dict) and set(data) <= {"id", "name", "enabled", "daily", "monthly"} and "id" in data)
+    require(_has_clients_table(db), 503, "storage_unavailable")
+    cid = data["id"]
+    require(isinstance(cid, str) and re.fullmatch("[0-9a-f]{16}", cid))
+    row = db.execute("SELECT * FROM mail_clients WHERE id=?", (cid,)).fetchone()
+    require(row is not None, 404, "mail_client_missing")
+    name = _client_name(data["name"]) if "name" in data else row["name"]
+    enabled = row["enabled"]
+    if "enabled" in data:
+        require(type(data["enabled"]) is bool)
+        enabled = int(data["enabled"])
+    daily = data["daily"] if "daily" in data else row["daily"]
+    monthly = data["monthly"] if "monthly" in data else row["monthly"]
+    daily, monthly = _client_limits(daily, monthly)
+    try:
+        db.execute("UPDATE mail_clients SET name=?,enabled=?,daily=?,monthly=? WHERE id=?",
+                   (name, enabled, daily, monthly, cid))
+    except sqlite3.IntegrityError:
+        raise Problem(409, "mail_client_exists") from None
+    return overview(db, now)
+
+
+def rotate_client(db, now, data):
+    require(isinstance(data, dict) and set(data) == {"id"})
+    require(_has_clients_table(db), 503, "storage_unavailable")
+    cid = data["id"]
+    require(isinstance(cid, str) and re.fullmatch("[0-9a-f]{16}", cid))
+    row = db.execute("SELECT id FROM mail_clients WHERE id=?", (cid,)).fetchone()
+    require(row is not None, 404, "mail_client_missing")
+    secret, key_hash, key_prefix = _new_client_key()
+    db.execute("UPDATE mail_clients SET key_hash=?,key_prefix=?,rotated=? WHERE id=?",
+               (key_hash, key_prefix, now, cid))
+    state = overview(db, now)
+    client = next(c for c in state["clients"] if c["id"] == cid)
+    return dict(client=client, secret=secret, header="X-Verba-Mail-Key", mail=state)
+
+
+def delete_client(db, now, data):
+    require(isinstance(data, dict) and set(data) == {"id"})
+    require(_has_clients_table(db), 503, "storage_unavailable")
+    cid = data["id"]
+    require(isinstance(cid, str) and re.fullmatch("[0-9a-f]{16}", cid))
+    removed = db.execute("DELETE FROM mail_clients WHERE id=?", (cid,))
+    require(removed.rowcount == 1, 404, "mail_client_missing")
+    return overview(db, now)
+
+
+def lookup_client(db, now, key_hash):
+    if not _has_clients_table(db):
+        return None, False
+    has_any = bool(db.execute("SELECT 1 FROM mail_clients LIMIT 1").fetchone())
+    row = db.execute("SELECT id,name,enabled,daily,monthly FROM mail_clients WHERE key_hash=?", (key_hash,)).fetchone()
+    if row is None:
+        return None, has_any
+    require(bool(row["enabled"]), 403, "mail_client_disabled")
+    stats, _ = _client_usage(db, now)
+    st = stats.get(row["id"], {})
+    return dict(
+        id=row["id"],
+        name=row["name"],
+        daily=row["daily"],
+        monthly=row["monthly"],
+        usedDay=st.get("usedDay") or 0,
+        usedMonth=st.get("usedMonth") or 0,
+    ), has_any
+
+
 def overview(db, now):
     rows = _settings(db)
     revision = digest(json.dumps(rows, sort_keys=True))
@@ -132,7 +323,9 @@ def overview(db, now):
         row["active"] = row["enabled"] and row["configured"]
         row["available"] = (row["active"] and row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"]
                             and (not row["lastLimited"] or row["lastLimited"] + 60 <= now))
-    return dict(channels=rows, revision=revision, now=now, testsPerDay=TESTS_PER_DAY)
+    clients, legacy = list_clients(db, now)
+    return dict(channels=rows, clients=clients, legacyRelay=legacy,
+                revision=revision, now=now, testsPerDay=TESTS_PER_DAY)
 
 
 def reserve_test(db, now, provider, revision, key):

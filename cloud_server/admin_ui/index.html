@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=4f7d52129709c1b2">
-  <script defer src="/admin.js?v=efec13c85cb23347"></script>
+  <link rel="stylesheet" href="/admin.css?v=ba27dbbdc8038844">
+  <script defer src="/admin.js?v=c02e628b7961b193"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -113,14 +113,30 @@
           <section aria-labelledby="channelHeading">
             <div class="mail-heading">
               <h2 id="channelHeading">发信顺序</h2>
-              <p>点击用量数字可调整本站发信上限。验证码与 cloud-mail 按顺序选用渠道，测试邮件只走指定渠道。</p>
+              <p>点击用量数字可调整本站发信上限。验证码与已配对应用按顺序选用渠道，测试邮件只走指定渠道。</p>
             </div>
             <div class="mail-grid mail-labels" aria-hidden="true">
               <span>服务商</span><span>发信状态</span>
               <span>近 24 小时</span><span>近 31 天</span><span>操作</span>
             </div>
             <ol id="mailRows"></ol>
-            <p class="footer">用量统计本站的发信尝试，区分验证码与 cloud-mail 调用量（总额还包含测试、失败和限流）。受理表示服务商已接收请求，最终送达以收件箱为准。</p>
+            <p class="footer">用量统计本站的发信尝试，区分验证码与外部应用调用量（总额还包含测试、失败和限流）。受理表示服务商已接收请求，最终送达以收件箱为准。</p>
+          </section>
+          <section id="clientSection" aria-labelledby="clientHeading">
+            <div class="row mail-heading client-heading">
+              <div>
+                <h2 id="clientHeading">接入应用与发信接口</h2>
+                <p id="clientEndpointHint"></p>
+              </div>
+              <button id="addClient" class="primary"><svg aria-hidden="true"><use href="#plus"/></svg>接入新应用</button>
+            </div>
+            <div class="client-grid mail-labels" aria-hidden="true">
+              <span>接入应用</span><span>状态与最近调用</span>
+              <span>近 24 小时</span><span>近 31 天</span><span>操作</span>
+            </div>
+            <p class="empty" id="noClients" hidden>暂无已配对的应用。点击「接入新应用」一次性生成独立密钥（参考两步验证绑定），用于 cloud-mail 或其他自建项目。</p>
+            <ol id="clientRows"></ol>
+            <p class="footer" id="clientFooter"></p>
           </section>
         </div>
       </div>
@@ -240,6 +256,99 @@
         <button class="primary" id="mailSave">保存设置</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="clientPairDialog" aria-labelledby="clientPairTitle">
+    <form id="clientCreateForm" method="post" autocomplete="off">
+      <h2 id="clientPairTitle">接入新应用</h2>
+      <div id="clientCreateStep">
+        <p>为外部项目生成独立的发信接口密钥，复用上方全部渠道顺序与自动切换。密钥仅在创建后展示一次。</p>
+        <label for="clientName">应用名称</label>
+        <input id="clientName" type="text" maxlength="40" placeholder="例如 cloud-mail、博客通知" autocomplete="off" required>
+        <div class="mail-pair client-limit-pair">
+          <div>
+            <label for="clientDay">近 24 小时上限（可选）</label>
+            <input id="clientDay" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="留空不限">
+          </div>
+          <div>
+            <label for="clientMonth">近 31 天上限（可选）</label>
+            <input id="clientMonth" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="留空不限">
+          </div>
+        </div>
+        <p class="client-note">留空或填 0 表示不单独限制该应用，直接跟随上方各渠道的总额度。</p>
+        <p role="alert" id="clientCreateError"></p>
+        <div class="actions">
+          <button type="button" id="clientCreateCancel">取消</button>
+          <button type="submit" class="primary" id="clientCreateSubmit">生成配对密钥</button>
+        </div>
+      </div>
+      <div id="clientSecretStep" hidden>
+        <p class="pair-warn" id="pairLead">以下密钥仅展示这一次，关闭后无法再次查看完整内容。如遗失请点击「轮换密钥」。</p>
+        <div class="pair-field">
+          <label for="pairEndpoint">发信接口地址（POST）</label>
+          <div class="pair-copy">
+            <input id="pairEndpoint" type="text" readonly spellcheck="false">
+            <button type="button" id="copyEndpoint">复制</button>
+          </div>
+        </div>
+        <div class="pair-field">
+          <label for="pairSecret">应用密钥（请求头 <code>X-Verba-Mail-Key</code>）</label>
+          <div class="pair-copy">
+            <input id="pairSecret" type="text" readonly spellcheck="false">
+            <button type="button" id="copySecret" class="primary">复制密钥</button>
+          </div>
+        </div>
+        <p class="client-note" id="pairStatusHint"></p>
+        <div class="pair-field">
+          <div class="row pair-snippet-head">
+            <label for="pairSnippet">快速配对参考</label>
+            <div class="pair-tabs">
+              <button type="button" id="pairModeJson" aria-pressed="true">JSON 配置</button>
+              <button type="button" id="pairModeCurl" aria-pressed="false">cURL 示例</button>
+            </div>
+          </div>
+          <textarea id="pairSnippet" rows="6" readonly spellcheck="false"></textarea>
+        </div>
+        <p role="status" id="pairCopyNotice"></p>
+        <div class="actions">
+          <button type="button" id="copySnippet">复制上方示例</button>
+          <button type="button" class="primary" id="clientPairDone">我已保存，关闭</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="clientEditDialog" aria-labelledby="clientEditTitle">
+    <form id="clientEditForm" method="post" autocomplete="off">
+      <h2 id="clientEditTitle">管理接入应用</h2>
+      <p id="clientEditHint"></p>
+      <label for="editClientName">应用名称</label>
+      <input id="editClientName" type="text" maxlength="40" autocomplete="off" required>
+      <div class="mail-pair client-limit-pair">
+        <div>
+          <label for="editClientDay">近 24 小时上限</label>
+          <input id="editClientDay" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="0 为不限">
+        </div>
+        <div>
+          <label for="editClientMonth">近 31 天上限</label>
+          <input id="editClientMonth" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="0 为不限">
+        </div>
+      </div>
+      <p class="client-note">填 0 或留空表示不单独限额，跟随发信渠道总上限。</p>
+      <label class="enable-mail"><input id="editClientEnable" type="checkbox"> 允许通过发信接口发送邮件</label>
+      <p role="alert" id="clientEditError"></p>
+      <div class="actions">
+        <button type="button" id="clientEditCancel">取消</button>
+        <button type="submit" class="primary" id="clientEditSave">保存设置</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="clientConfirmDialog" aria-labelledby="clientConfirmTitle">
+    <h2 id="clientConfirmTitle"></h2>
+    <p id="clientConfirmDetail"></p>
+    <p role="alert" id="clientConfirmError"></p>
+    <div class="actions">
+      <button type="button" id="clientConfirmCancel">取消</button>
+      <button type="button" id="clientConfirmOk"></button>
+    </div>
   </dialog>
 </body>
 </html>

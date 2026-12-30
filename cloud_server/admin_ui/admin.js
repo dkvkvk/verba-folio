@@ -86,6 +86,10 @@ async function api(path, data = {}) {
     mail_protected: "无法安全更新该渠道的配置，原有密钥未更改。",
     mail_key_format: "请粘贴完整密钥，不要包含空格、换行或 Bearer 前缀。",
     mail_save_failed: "未能确认保存结果，请刷新后查看接入状态。",
+    mail_client_name: "请输入 1–40 个可见字符的应用名称。",
+    mail_client_exists: "已存在同名接入应用，请换一个名称。",
+    mail_client_missing: "该接入应用不存在或已被撤销，请刷新。",
+    mail_client_limit_count: "接入应用数量已达上限。",
     secure_required: "接入服务需要使用 HTTPS 管理台。",
     storage_unavailable: "暂时无法读取数据库，请稍后重试。"
   };
@@ -356,12 +360,16 @@ const mailPanel = (() => {
   const connection = byId("connectionDialog"), connectForm = byId("connectionForm");
   const connectSave = byId("connectionSave");
   const from = byId("connectionFrom"), key = byId("connectionKey"), secret = byId("connectionSecret");
+  const pairDialog = byId("clientPairDialog"), createForm = byId("clientCreateForm");
+  const editClientDialog = byId("clientEditDialog"), editClientForm = byId("clientEditForm");
+  const confirmDialog = byId("clientConfirmDialog");
   const keyNames = {resend:"API Key", postmark:"Server API Token", sender:"API Key", mailtrap:"API Token",
     mailjet:"API Key", elastic:"API Key"};
   const defaultSenders = {resend:"verify@mail.red2blue.xyz", sender:"noreply@red2blue.xyz", mailtrap:"verify@notify.red2blue.xyz",
     mailjet:"verify@notify.red2blue.xyz"};
   let connecting = null;
   let testing = null;
+  let pairingBundle = null, snippetMode = "json", editingClient = null, pendingConfirm = null;
   const values = ["mailFirst", "mailReady", "mailAccepted", "mailFailed"];
   let model, editing, revision, fetchId = 0;
 
@@ -377,11 +385,14 @@ const mailPanel = (() => {
     dialog.close();
     resetTest();
     resetConnection();
+    closePairDialog();
+    closeEditClient();
+    closeConfirmDialog();
     show(false);
     byId("mailData").hidden = true;
-    for (const id of [...values, "mailAcceptedSplit", "mailRows", "mailNotice", "mailHint", "mailTitle",
-                      "mailCap", "mailUpdated", "mailError", "mailWhy", "mailLimitError",
-                      "mailDayUsage", "mailMonthUsage"]) byId(id).replaceChildren();
+    for (const id of [...values, "mailAcceptedSplit", "mailRows", "clientRows", "clientFooter", "clientEndpointHint",
+                      "mailNotice", "mailHint", "mailTitle", "mailCap", "mailUpdated", "mailError", "mailWhy",
+                      "mailLimitError", "mailDayUsage", "mailMonthUsage"]) byId(id).replaceChildren();
     byId("mailForm").reset();
   }
   function meter(channel, label, value, max, codeValue, cloudValue, input) {
@@ -398,7 +409,7 @@ const mailPanel = (() => {
     bar.max = max;
     bar.value = Math.min(value, max);
     bar.setAttribute("aria-hidden", "true");
-    const split = element("span", "验证码 " + (codeValue || 0) + " · cloud-mail " + (cloudValue || 0));
+    const split = element("span", "验证码 " + (codeValue || 0) + " · 应用 " + (cloudValue || 0));
     split.className = "usage-split";
     button.append(element("small", label), numbers, bar, split);
     return button;
@@ -448,17 +459,77 @@ const mailPanel = (() => {
       buttons);
     return item;
   }
+  function clientMeter(label, used, limit) {
+    const box = element("div", "");
+    box.className = "client-usage";
+    const span = element("span", used + " / ");
+    span.append(element("strong", limit > 0 ? String(limit) : "不限"));
+    box.append(element("small", label), span);
+    return box;
+  }
+  function clientRow(client) {
+    const item = document.createElement("li");
+    item.className = "client-grid";
+    item.dataset.client = client.id;
+    const identity = element("div", "");
+    identity.append(element("strong", client.name), element("small", "密钥 " + client.keyPrefix + "…"));
+    const state = element("div", "");
+    state.className = "mail-state";
+    const status = element("strong", client.enabled ? "已启用" : "已停用");
+    status.className = client.enabled ? "available" : "idle";
+    state.append(status);
+    if (client.lastUsed) {
+      state.append(element("small", (client.lastProvider ? client.lastProvider + " · " : "") + date(client.lastUsed)));
+    } else {
+      state.append(element("small", "尚未调用"));
+    }
+    const buttons = element("div", "");
+    buttons.className = "mail-buttons";
+    const manageBtn = element("button", "管理");
+    manageBtn.className = "manage-client";
+    manageBtn.setAttribute("aria-label", "管理应用 " + client.name);
+    manageBtn.onclick = () => openEditClient(client);
+    const rotateBtn = element("button", "轮换密钥");
+    rotateBtn.className = "rotate-client";
+    rotateBtn.setAttribute("aria-label", "轮换密钥 " + client.name);
+    rotateBtn.onclick = () => openConfirm("rotate", client);
+    const revokeBtn = element("button", "撤销");
+    revokeBtn.className = "revoke-client danger-outline";
+    revokeBtn.setAttribute("aria-label", "撤销应用 " + client.name);
+    revokeBtn.onclick = () => openConfirm("delete", client);
+    buttons.append(manageBtn, rotateBtn, revokeBtn);
+    item.append(identity, state,
+      clientMeter("近 24 小时", client.usedDay, client.daily),
+      clientMeter("近 31 天", client.usedMonth, client.monthly),
+      buttons);
+    return item;
+  }
+  function renderClients(data) {
+    const clients = data.clients || [];
+    const endpoint = data.endpoint || "";
+    byId("clientEndpointHint").textContent = endpoint
+      ? "统一接口 " + endpoint + "（请求头 X-Verba-Mail-Key，自动按上方顺序切换渠道）"
+      : "为外部项目签发独立密钥，按上方顺序自动切换发信渠道。";
+    byId("noClients").hidden = clients.length > 0;
+    byId("clientRows").replaceChildren(...clients.map(clientRow));
+    const legacy = data.legacyRelay || {usedDay:0, usedMonth:0};
+    byId("clientFooter").textContent = legacy.usedMonth > 0
+      ? "服务器默认环境变量密钥：近 24 小时 " + legacy.usedDay + " 次 · 近 31 天 " + legacy.usedMonth +
+        " 次（仍可兼容使用，也建议在上方创建独立应用密钥以便单独启停与统计）。"
+      : "每个应用拥有独立密钥，数据库只存不可逆摘要。停用、轮换或撤销后立即生效。";
+  }
   function renderMail(data) {
     model = data;
     const channels = data.channels, live = channels.filter(p => p.available);
     const sum = prop => channels.reduce((n, p) => n + (p[prop] || 0), 0);
-    byId("mailUpdated").textContent = "验证码、cloud-mail 与测试邮件 · 更新于 " + date(data.now).slice(11);
+    byId("mailUpdated").textContent = "验证码、接入应用与测试邮件 · 更新于 " + date(data.now).slice(11);
     byId("mailFirst").textContent = live[0]?.name || "暂无";
     byId("mailReady").textContent = live.length + " / " + channels.length;
     byId("mailAccepted").textContent = sum("accepted");
-    byId("mailAcceptedSplit").textContent = "验证码 " + sum("codeAccepted") + " · cloud-mail " + sum("cloudMailAccepted");
+    byId("mailAcceptedSplit").textContent = "验证码 " + sum("codeAccepted") + " · 外部应用 " + sum("cloudMailAccepted");
     byId("mailFailed").textContent = sum("failed");
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
+    renderClients(data);
     if (testing) showTestUsage(channels.find(p => p.id === testing.channel.id));
     byId("mailData").hidden = false;
     notice.textContent = live.length ? "" : "暂无可用渠道。请检查发信配置和额度。";
@@ -615,7 +686,7 @@ const mailPanel = (() => {
       input.setAttribute("aria-invalid", String(!valid));
       const left = Math.max(0, input.valueAsNumber - used);
       byId(input.id + "Usage").textContent = "已用 " + used +
-        "（验证码 " + (codeUsed || 0) + " · cloud-mail " + (cloudUsed || 0) + "）" +
+        "（验证码 " + (codeUsed || 0) + " · 应用 " + (cloudUsed || 0) + "）" +
         (valid ? " · 剩余 " + left : "");
     }
     usage(day, editing.usedDay, editing.codeDay, editing.cloudMailDay, okDay);
@@ -698,6 +769,217 @@ const mailPanel = (() => {
     } catch (error) {
       if (current === generation) byId("mailError").textContent = explain(error);
     } finally { busy(false); }
+  };
+  function parseOptionalLimit(input) {
+    const raw = input.value.trim();
+    if (!raw) return 0;
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) && n >= 0 && n <= 1000000 ? n : null;
+  }
+  function updateSnippet() {
+    if (!pairingBundle) return;
+    byId("pairModeJson").setAttribute("aria-pressed", String(snippetMode === "json"));
+    byId("pairModeCurl").setAttribute("aria-pressed", String(snippetMode === "curl"));
+    if (snippetMode === "json") {
+      byId("pairSnippet").value = JSON.stringify({
+        app: pairingBundle.client.name,
+        endpoint: pairingBundle.endpoint,
+        statusEndpoint: pairingBundle.statusEndpoint,
+        header: pairingBundle.header,
+        key: pairingBundle.secret
+      }, null, 2);
+    } else {
+      byId("pairSnippet").value = [
+        "curl -X POST '" + pairingBundle.endpoint + "' \\",
+        "  -H 'Content-Type: application/json' \\",
+        "  -H '" + pairingBundle.header + ": " + pairingBundle.secret + "' \\",
+        "  -d '{\"from\":\"admin@red2blue.xyz\",\"to\":[\"you@example.com\"],\"subject\":\"Hello\",\"text\":\"Hi\"}'"
+      ].join("\n");
+    }
+  }
+  function showPairingResult(result, rotated = false) {
+    pairingBundle = result;
+    snippetMode = "json";
+    byId("clientPairTitle").textContent = (rotated ? "已轮换密钥 · " : "配对接入 · ") + result.client.name;
+    byId("pairLead").textContent = rotated
+      ? "旧密钥已立即失效。以下新密钥仅展示本次，关闭后无法再次查看，请尽快更新到接入方。"
+      : "以下密钥仅展示这一次，关闭后无法再次查看完整内容。如遗失请点击「轮换密钥」。";
+    byId("pairEndpoint").value = result.endpoint || "";
+    byId("pairSecret").value = result.secret || "";
+    byId("pairStatusHint").textContent = result.statusEndpoint
+      ? "状态与配额检查接口：GET " + result.statusEndpoint + "（同样携带 X-Verba-Mail-Key 请求头，不发邮件）"
+      : "";
+    byId("pairCopyNotice").textContent = "";
+    byId("clientCreateStep").hidden = true;
+    byId("clientSecretStep").hidden = false;
+    updateSnippet();
+    if (!pairDialog.open) pairDialog.showModal();
+    byId("copySecret").focus();
+  }
+  function closePairDialog() {
+    pairingBundle = null;
+    pairDialog.close();
+    createForm.reset();
+    for (const id of ["pairEndpoint", "pairSecret", "pairSnippet"]) byId(id).value = "";
+    for (const id of ["clientCreateError", "pairCopyNotice", "pairStatusHint"]) byId(id).textContent = "";
+    byId("clientCreateStep").hidden = false;
+    byId("clientSecretStep").hidden = true;
+    byId("clientCreateSubmit").disabled = byId("clientCreateCancel").disabled = false;
+  }
+  async function copyText(value, label, fallbackInput) {
+    try {
+      await navigator.clipboard.writeText(value);
+      byId("pairCopyNotice").textContent = "已复制" + label + "。";
+    } catch {
+      fallbackInput?.select();
+      byId("pairCopyNotice").textContent = "请手动复制选中的" + label + "。";
+    }
+  }
+  byId("addClient").onclick = () => {
+    closePairDialog();
+    byId("clientPairTitle").textContent = "接入新应用";
+    pairDialog.showModal();
+    byId("clientName").focus();
+  };
+  byId("clientCreateCancel").onclick = closePairDialog;
+  byId("clientPairDone").onclick = closePairDialog;
+  pairDialog.oncancel = e => {
+    e.preventDefault();
+    if (!byId("clientCreateSubmit").disabled) closePairDialog();
+  };
+  byId("pairModeJson").onclick = () => { snippetMode = "json"; updateSnippet(); };
+  byId("pairModeCurl").onclick = () => { snippetMode = "curl"; updateSnippet(); };
+  byId("copyEndpoint").onclick = () => copyText(byId("pairEndpoint").value, "接口地址", byId("pairEndpoint"));
+  byId("copySecret").onclick = () => copyText(byId("pairSecret").value, "应用密钥", byId("pairSecret"));
+  byId("copySnippet").onclick = () => copyText(byId("pairSnippet").value, snippetMode === "json" ? " JSON 配置" : " cURL 示例", byId("pairSnippet"));
+  createForm.onsubmit = async event => {
+    event.preventDefault();
+    if (byId("clientCreateSubmit").disabled || !byId("clientSecretStep").hidden) return;
+    const err = byId("clientCreateError");
+    err.textContent = "";
+    const name = byId("clientName").value.trim();
+    const daily = parseOptionalLimit(byId("clientDay"));
+    const monthly = parseOptionalLimit(byId("clientMonth"));
+    if (!name) { err.textContent = "请填写应用名称。"; return byId("clientName").focus(); }
+    if (daily === null || monthly === null || (daily > 0 && monthly > 0 && monthly < daily)) {
+      err.textContent = "限额请填 0 至 1,000,000 的整数，且 31 天上限不能低于 24 小时上限。";
+      return;
+    }
+    const submitBtn = byId("clientCreateSubmit"), cancelBtn = byId("clientCreateCancel");
+    submitBtn.disabled = cancelBtn.disabled = true;
+    const current = generation;
+    try {
+      ++fetchId;
+      const result = await api("mail/clients/create", {name, daily, monthly});
+      if (current !== generation) return;
+      renderMail(result.mail);
+      notice.textContent = "已生成「" + result.client.name + "」的独立密钥。";
+      showPairingResult(result, false);
+    } catch (e) {
+      if (current === generation) err.textContent = explain(e);
+    } finally {
+      submitBtn.disabled = cancelBtn.disabled = false;
+    }
+  };
+  function closeEditClient() {
+    editingClient = null;
+    editClientDialog.close();
+    editClientForm.reset();
+    byId("clientEditError").textContent = byId("clientEditHint").textContent = "";
+    byId("clientEditSave").disabled = byId("clientEditCancel").disabled = false;
+  }
+  function openEditClient(client) {
+    closeEditClient();
+    editingClient = client;
+    byId("clientEditTitle").textContent = client.name + " · 应用设置";
+    byId("clientEditHint").textContent = "当前密钥前缀 " + client.keyPrefix + "… · 创建于 " + date(client.created);
+    byId("editClientName").value = client.name;
+    byId("editClientDay").value = client.daily || "";
+    byId("editClientMonth").value = client.monthly || "";
+    byId("editClientEnable").checked = client.enabled;
+    editClientDialog.showModal();
+    byId("editClientName").focus();
+  }
+  byId("clientEditCancel").onclick = closeEditClient;
+  editClientDialog.oncancel = e => { e.preventDefault(); if (!byId("clientEditSave").disabled) closeEditClient(); };
+  editClientForm.onsubmit = async event => {
+    event.preventDefault();
+    if (!editingClient || byId("clientEditSave").disabled) return;
+    const err = byId("clientEditError");
+    err.textContent = "";
+    const name = byId("editClientName").value.trim();
+    const daily = parseOptionalLimit(byId("editClientDay"));
+    const monthly = parseOptionalLimit(byId("editClientMonth"));
+    if (!name) { err.textContent = "请填写应用名称。"; return byId("editClientName").focus(); }
+    if (daily === null || monthly === null || (daily > 0 && monthly > 0 && monthly < daily)) {
+      err.textContent = "限额请填 0 至 1,000,000 的整数，且 31 天上限不能低于 24 小时上限。";
+      return;
+    }
+    const target = editingClient, current = generation;
+    byId("clientEditSave").disabled = byId("clientEditCancel").disabled = true;
+    try {
+      ++fetchId;
+      const updated = await api("mail/clients/update", {
+        id: target.id, name, daily, monthly, enabled: byId("editClientEnable").checked
+      });
+      if (current !== generation) return;
+      renderMail(updated);
+      notice.textContent = "应用「" + name + "」设置已保存。";
+      closeEditClient();
+    } catch (e) {
+      if (current === generation) err.textContent = explain(e);
+    } finally {
+      byId("clientEditSave").disabled = byId("clientEditCancel").disabled = false;
+    }
+  };
+  function closeConfirmDialog() {
+    pendingConfirm = null;
+    confirmDialog.close();
+    byId("clientConfirmError").textContent = "";
+    byId("clientConfirmOk").disabled = byId("clientConfirmCancel").disabled = false;
+  }
+  function openConfirm(action, client) {
+    closeConfirmDialog();
+    pendingConfirm = {action, client};
+    const rotating = action === "rotate";
+    byId("clientConfirmTitle").textContent = rotating ? "轮换「" + client.name + "」密钥？" : "撤销应用「" + client.name + "」？";
+    byId("clientConfirmDetail").textContent = rotating
+      ? "将生成新的独立密钥，原前缀 " + client.keyPrefix + "… 会立即失效，原有统计与限额保留。"
+      : "撤销后该应用的密钥会立即失效，无法再调用发信接口。此操作不可恢复。";
+    const okBtn = byId("clientConfirmOk");
+    okBtn.textContent = rotating ? "确认轮换" : "确认撤销";
+    okBtn.className = rotating ? "primary" : "danger";
+    confirmDialog.showModal();
+  }
+  byId("clientConfirmCancel").onclick = closeConfirmDialog;
+  confirmDialog.oncancel = e => { e.preventDefault(); if (!byId("clientConfirmOk").disabled) closeConfirmDialog(); };
+  byId("clientConfirmOk").onclick = async () => {
+    if (!pendingConfirm || byId("clientConfirmOk").disabled) return;
+    const {action, client} = pendingConfirm, current = generation;
+    byId("clientConfirmOk").disabled = byId("clientConfirmCancel").disabled = true;
+    byId("clientConfirmError").textContent = "";
+    try {
+      ++fetchId;
+      if (action === "rotate") {
+        const result = await api("mail/clients/rotate", {id: client.id});
+        if (current !== generation) return;
+        closeConfirmDialog();
+        renderMail(result.mail);
+        notice.textContent = "已轮换「" + result.client.name + "」密钥，旧密钥已失效。";
+        showPairingResult(result, true);
+      } else {
+        const updated = await api("mail/clients/delete", {id: client.id});
+        if (current !== generation) return;
+        closeConfirmDialog();
+        renderMail(updated);
+        notice.textContent = "已撤销接入应用「" + client.name + "」。";
+      }
+    } catch (e) {
+      if (current === generation) byId("clientConfirmError").textContent = explain(e);
+    } finally {
+      byId("clientConfirmOk").disabled = byId("clientConfirmCancel").disabled = false;
+    }
   };
   return {clear, load};
 })();

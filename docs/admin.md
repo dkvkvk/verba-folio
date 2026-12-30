@@ -63,11 +63,21 @@
 
 独立管理台的 `POST /api/mail` 返回各渠道的 `daily`、`monthly`、`defaultDay`、`defaultMonth`、`usedDay`、`usedMonth`，以及区分来源的 `codeDay`、`codeMonth`、`cloudMailDay`、`cloudMailMonth`、`codeAccepted` 和 `cloudMailAccepted`。在已登录的同源管理会话中，`POST /api/mail/update` 只传 `id`、`revision`、`daily`、`monthly` 即可调整额度，使用最新的 `revision` 防止覆盖其他窗口的新设置。若同时修改顺序和启用状态，再一并提供 `position` 与 `enabled`。
 
-### 内部发信接口（cloud-mail 接入）
+### 接入应用与对外发信接口
 
-同步服务提供 `POST /v1/internal/mail-send`，供 `cloud-mail` 通过共享密钥调用。服务端须在环境变量（或 `0600` 私有配置 `verba-mail-extra.env`）中配置至少 24 位可打印 ASCII 的 `VERBA_INTERNAL_MAIL_KEY`，请求头携带 `X-Verba-Mail-Key`。未配置时返回 `503 internal_mail_disabled`，密钥不匹配时按固定长度摘要常量时间比对并返回 `401 invalid_mail_key`。密钥不写入数据库、前端页面或仓库。
+同步服务对外提供统一多渠道发信接口，并在管理台「邮箱管理」页面下方提供**「接入应用与发信接口」**配对管理，参考两步验证的绑定方式：
 
-请求 JSON 支持 `from`、`to`、`cc`、`bcc`、`subject`、`html`、`text`、`attachments`（base64，含内嵌 `contentId`）及回复头 `headers`。接口复用管理台配置的渠道优先级、24 小时 / 31 天额度上限与自动切换逻辑：未接入、未启用、额度耗尽、限流或审核未通过拒绝受理的渠道会自动跳过，发件地址自动适配各渠道已验证发件域名并保留原发件人 `Reply-To`，返回 `{"ok": true, "provider": "...", "channel": "...", "id": "..."}`。调用记录只写入渠道与结果，不落库收件人或邮件正文，并在管理台「邮箱管理」中与注册验证码用量分开统计。
+1. 点击「接入新应用」，填写应用名称（如 `cloud-mail` 或其他自建项目），可选设置该应用独立的近 24 小时 / 近 31 天发信上限（留空或填 `0` 则跟随渠道总额度）。
+2. 系统生成 `vfmail_` 前缀的高熵密钥，**仅在弹窗中展示一次**（含接口地址、请求头 `X-Verba-Mail-Key`、JSON 配对配置与 cURL 示例）。关闭窗口后不可再次查看，数据库仅保存不可逆的 SHA-256 摘要与短前缀。
+3. 接入后可在列表中查看每个应用的近 24 小时 / 近 31 天用量、最近命中渠道，并随时执行「管理」（改名、调限额、启停）、「轮换密钥」（生成新密钥并使旧密钥立即失效）或「撤销」。
+4. 服务端若通过环境变量或 `0600` 私有文件配置了 `VERBA_INTERNAL_MAIL_KEY`，继续向下兼容有效。
+
+接口清单（均需在请求头携带 `X-Verba-Mail-Key`）：
+
+- `POST /v1/internal/mail-send`：支持 `from`、`to`、`cc`、`bcc`、`subject`、`html`、`text`、`attachments`（base64，含内嵌 `contentId`）、`reply_to` 与 `headers`。复用管理台渠道顺序、额度与自动切换逻辑，自动跳过未接入、未启用、超额、限流、审核未通过及不兼容附件/抄送的渠道，返回 `{"ok": true, "provider": "...", "channel": "...", "id": "...", "app": "..."}`。
+- `GET /v1/internal/mail-status`：不发送邮件、不消耗额度，返回当前配对应用的用量限额以及可用渠道数量与各已启用渠道剩余额度，便于接入方做健康检查与连通性探测。
+
+调用记录只写入应用标识、渠道与结果，不落库收件人或邮件正文，并在管理台「邮箱管理」中区分验证码与外部应用调用量。
 
 每次申请先按邀请码和收件人限流。渠道本机额度耗尽时跳过，明确返回 HTTP 429 时尝试下一家。超时或响应不明时停止重发，避免多封邮件。各渠道按发送尝试分别计数，用户申请仍只算一次。受理仅代表发信接口确认接收。后台不显示收件人、验证码、邀请码内容及服务商原始响应。
 

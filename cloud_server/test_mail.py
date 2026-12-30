@@ -328,3 +328,106 @@ class MailTests(unittest.TestCase):
             raw_db = self.store.path.read_bytes().decode("latin1")
             for secret_or_pii in (shared_key, "external@example.org", "Report", "Greetings", "PDF-DATA"):
                 self.assertNotIn(secret_or_pii, raw_db)
+
+    def test_paired_mail_clients_lifecycle_status_quotas_and_rotation(self):
+        from .admin import AdminStore, admin_for, initialize
+        from .store import digest
+
+        legacy_key = secrets.token_urlsafe(32)
+        config = {
+            "VERBA_MAIL_FROM": "verify@mail.red2blue.xyz",
+            "VERBA_RESEND_API_KEY": secrets.token_hex(20),
+            "VERBA_SENDER_API_KEY": secrets.token_hex(20),
+        }
+        routes = sender_from_env(config)
+        setup = secrets.token_urlsafe(24)
+        key_file = self.store.path.with_name("admin-passkey-clients.json")
+        initialize(key_file, digest(setup), self.now)
+        key_file.chmod(0o600)
+        admin_origin = "https://admin.example.invalid"
+
+        with TestClient(app_for(self.store, mail_sender=routes, internal_mail_key=legacy_key)) as api, \
+                TestClient(admin_for(AdminStore(self.store.path, lambda: self.now), admin_origin, key_file,
+                                     clock=lambda: self.now),
+                           base_url=admin_origin, headers={"Origin": admin_origin}) as admin:
+            with patch("cloud_server.admin.Passkeys.finish"):
+                admin.post("/api/login", json={"ticket": "fixture", "credential": {}})
+
+            # Enable Sender first, Resend second
+            st = admin.post("/api/mail", json={}).json()
+            self.assertEqual(st["endpoint"], "https://example.invalid/v1/internal/mail-send")
+            self.assertEqual(st["statusEndpoint"], "https://example.invalid/v1/internal/mail-status")
+            for idx, prov in enumerate(("sender", "resend"), 1):
+                st = admin.post("/api/mail/update", json={
+                    "id": prov, "position": idx, "enabled": True,
+                    "daily": 50, "monthly": 500, "revision": st["revision"]
+                }).json()
+
+            # Create paired app with daily=1, monthly=5
+            created = admin.post("/api/mail/clients/create", json={"name": "cloud-mail", "daily": 1, "monthly": 5})
+            self.assertEqual(created.status_code, 200, created.text)
+            bundle = created.json()
+            app_id = bundle["client"]["id"]
+            app_key = bundle["secret"]
+            self.assertTrue(app_key.startswith("vfmail_"))
+            self.assertEqual(bundle["header"], "X-Verba-Mail-Key")
+            # Plaintext key never enters SQLite or subsequent /api/mail responses
+            self.assertNotIn(app_key.encode(), self.store.path.read_bytes())
+            self.assertNotIn(app_key, str(admin.post("/api/mail", json={}).json()))
+            # Duplicate name rejected
+            self.assertEqual(admin.post("/api/mail/clients/create", json={"name": "cloud-mail"}).status_code, 409)
+
+            # GET /v1/internal/mail-status works for paired app without sending email
+            status_res = api.get("/v1/internal/mail-status", headers={"X-Verba-Mail-Key": app_key})
+            self.assertEqual(status_res.status_code, 200, status_res.text)
+            status_json = status_res.json()
+            self.assertTrue(status_json["ok"])
+            self.assertEqual(status_json["app"]["name"], "cloud-mail")
+            self.assertEqual(status_json["availableChannels"], 2)
+            self.assertEqual(status_json["primaryChannel"], "Sender")
+            self.assertNotIn("verify@mail.red2blue.xyz", str(status_json))
+
+            # Send 1 email using paired app key -> succeeds and hits app daily limit (1) on 2nd call
+            msg = {"from": "admin@red2blue.xyz", "to": ["ext@example.org"], "subject": "App Test", "text": "Hello"}
+            with patch("httpx.post", return_value=httpx.Response(200, json={"success": True, "id": "s-1"})) as post:
+                res1 = api.post("/v1/internal/mail-send", json=msg, headers={"X-Verba-Mail-Key": app_key})
+                self.assertEqual(res1.status_code, 200, res1.text)
+                self.assertEqual(res1.json()["app"], "cloud-mail")
+                self.assertEqual(res1.json()["provider"], "sender")
+                res2 = api.post("/v1/internal/mail-send", json=msg, headers={"X-Verba-Mail-Key": app_key})
+                self.assertEqual((res2.status_code, res2.json()["error"]), (429, "mail_client_limit"))
+                # Legacy env key still works independently!
+                res_legacy = api.post("/v1/internal/mail-send", json=msg, headers={"X-Verba-Mail-Key": legacy_key})
+                self.assertEqual(res_legacy.status_code, 200)
+                self.assertEqual(post.call_count, 2)
+
+            # Check per-app and legacy stats
+            overview = admin.post("/api/mail", json={}).json()
+            client_row = next(c for c in overview["clients"] if c["id"] == app_id)
+            self.assertEqual((client_row["usedDay"], client_row["accepted"], client_row["lastProvider"]), (1, 1, "Sender"))
+            self.assertEqual((overview["legacyRelay"]["usedDay"], overview["legacyRelay"]["accepted"]), (1, 1))
+            sender_row = next(r for r in overview["channels"] if r["id"] == "sender")
+            self.assertEqual(sender_row["cloudMailDay"], 2)
+
+            # Disable app -> returns 403 mail_client_disabled
+            upd = admin.post("/api/mail/clients/update", json={"id": app_id, "enabled": False, "daily": 10, "monthly": 100})
+            self.assertEqual(upd.status_code, 200)
+            self.assertEqual(api.get("/v1/internal/mail-status", headers={"X-Verba-Mail-Key": app_key}).status_code, 403)
+            self.assertEqual(api.post("/v1/internal/mail-send", json=msg, headers={"X-Verba-Mail-Key": app_key}).json()["error"],
+                             "mail_client_disabled")
+
+            # Re-enable and rotate key -> old key rejected (401), new key works and keeps history
+            admin.post("/api/mail/clients/update", json={"id": app_id, "enabled": True})
+            rot = admin.post("/api/mail/clients/rotate", json={"id": app_id}).json()
+            new_key = rot["secret"]
+            self.assertNotEqual(new_key, app_key)
+            self.assertEqual(api.get("/v1/internal/mail-status", headers={"X-Verba-Mail-Key": app_key}).status_code, 401)
+            self.assertEqual(api.get("/v1/internal/mail-status", headers={"X-Verba-Mail-Key": new_key}).status_code, 200)
+            self.assertEqual(rot["client"]["usedDay"], 1)
+
+            # Revoke app -> key immediately invalid (401), channel stats remain intact
+            deleted = admin.post("/api/mail/clients/delete", json={"id": app_id})
+            self.assertEqual(deleted.status_code, 200)
+            self.assertEqual(deleted.json()["clients"], [])
+            self.assertEqual(api.get("/v1/internal/mail-status", headers={"X-Verba-Mail-Key": new_key}).status_code, 401)
+            self.assertEqual(next(r for r in deleted.json()["channels"] if r["id"] == "sender")["cloudMailDay"], 2)

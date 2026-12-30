@@ -158,16 +158,24 @@ def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_co
     def registration():
         return {"email_required": verification.required}
 
-    @api.post("/v1/internal/mail-send")
-    async def internal_mail_send(req: Request):
+    def authorize_internal(req: Request):
         try:
-            verification.verify_internal_key(req.headers.get("x-verba-mail-key"))
+            return verification.verify_internal_key(req.headers.get("x-verba-mail-key"))
         except Problem as exc:
             if exc.status == 401 and not internal_failures.admit(req.client.host if req.client else "local"):
                 raise Problem(429, "slow_down") from None
             raise
+
+    @api.get("/v1/internal/mail-status")
+    async def internal_mail_status(req: Request):
+        client = await run_in_threadpool(authorize_internal, req)
+        return await run_in_threadpool(verification.internal_status, client)
+
+    @api.post("/v1/internal/mail-send")
+    async def internal_mail_send(req: Request):
+        client = await run_in_threadpool(authorize_internal, req)
         data = unpack(await read_body(req, INTERNAL_MAIL_LIMIT))
-        return await run_in_threadpool(verification.send_internal, data)
+        return await run_in_threadpool(verification.send_internal, data, client)
 
     @api.post("/v1/accounts/{action}")
     async def account(action: str, req: Request):

@@ -61,6 +61,16 @@ class AdminStore:
                 return mail_channels.overview(db, now)
             return mail_channels.update(db, now, data)
 
+    def mail_client(self, action, data):
+        handlers = {
+            "create": mail_channels.create_client,
+            "update": mail_channels.update_client,
+            "rotate": mail_channels.rotate_client,
+            "delete": mail_channels.delete_client,
+        }
+        with self.transaction(write=True) as (db, now):
+            return handlers[action](db, now, data)
+
     def overview(self, query, page):
         with self.transaction() as (db, now):
             total = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
@@ -86,6 +96,9 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
     target = urlsplit(origin(public_origin))
     require(target.hostname.rstrip(".") not in {"red2blue.xyz", "rfid.red2blue.xyz", "sensor.red2blue.xyz",
                                                "control.red2blue.xyz", "dkvkvk.github.io"})
+    api_host = target.hostname[6:] if target.hostname.startswith("admin.") else target.netloc
+    mail_endpoint = f"{target.scheme}://{api_host}/v1/internal/mail-send"
+    mail_status_endpoint = f"{target.scheme}://{api_host}/v1/internal/mail-status"
     secure = target.scheme == "https"
     cookie = "__Host-vf-admin" if secure else "vf-local-admin"
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
@@ -225,18 +238,35 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         result["passwordEnabled"] = factors.enabled()
         return result
 
+    def with_endpoints(state):
+        return {**state, "endpoint": mail_endpoint, "statusEndpoint": mail_status_endpoint}
+
     @api.post("/api/mail")
     async def mail(req: Request):
         session(req)
         require(unpack(await read_body(req, 1024)) == {})
-        return await run_in_threadpool(store.mail)
+        return with_endpoints(await run_in_threadpool(store.mail))
 
     @api.post("/api/mail/update")
     async def edit_mail(req: Request):
         session(req)
         data = unpack(await read_body(req, 1024))
         require(mail_edits.admit("edit"), 429, "slow_down")
-        return await run_in_threadpool(store.mail, data)
+        return with_endpoints(await run_in_threadpool(store.mail, data))
+
+    @api.post("/api/mail/clients/{action}")
+    async def manage_mail_client(action: str, req: Request):
+        session(req)
+        require(action in ("create", "update", "rotate", "delete"), 404, "not_found")
+        data = unpack(await read_body(req, 2048))
+        require(mail_edits.admit("client"), 429, "slow_down")
+        result = await run_in_threadpool(store.mail_client, action, data)
+        if action in ("create", "rotate"):
+            result["endpoint"] = mail_endpoint
+            result["statusEndpoint"] = mail_status_endpoint
+            result["mail"] = with_endpoints(result["mail"])
+            return result
+        return with_endpoints(result)
 
     @api.post("/api/mail/connect")
     async def connect_mail(req: Request):
@@ -249,7 +279,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         require(session(req) == current, 401, "login_required")
         await mail_probe.connect(store.path, data)
         session(req)
-        return await run_in_threadpool(store.mail)
+        return with_endpoints(await run_in_threadpool(store.mail))
 
     @api.post("/api/mail/test")
     async def send_test(req: Request):
