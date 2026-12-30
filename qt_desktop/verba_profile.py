@@ -106,6 +106,10 @@ class Controller(QObject):
     def linked(self):
         return self.client is not None and bool(self.client.grant)
 
+    @property
+    def managed(self):
+        return self.linked and self.client.mode == "account"
+
     def recover(self):
         try:
             self.profile.resume()
@@ -233,6 +237,8 @@ class Controller(QObject):
         client = self.client
         automatic = dialog is None
         secret = (dialog.secret.text() if dialog else "") or self.secret
+        if self.managed:
+            secret = ""
         repeat = dialog.repeat.text() if dialog else ""
         if dialog:
             dialog.secret.clear()
@@ -247,9 +253,14 @@ class Controller(QObject):
                 if self.client is not client or automatic and not self.automatic:
                     raise ValueError(CANCELLED)
                 return self.profile.read()
+            def confirm(summary):
+                if (self.managed and self.digest and version is None and summary["local"] and
+                        not any(summary[k] for k in ("deleted", "remote_deleted", "conflicts"))):
+                    return True
+                return dialog.confirm(summary)
             return synchronize(client, secret, automatic=automatic, repeat=repeat, version=version,
                                read=lambda: main(read), commit=lambda b, r: main(lambda: commit(b, r)),
-                               confirm=lambda summary: main(lambda: dialog.confirm(summary)),
+                               confirm=lambda summary: main(lambda: confirm(summary)),
                                choose=lambda items: main(lambda: dialog.select_record(items)),
                                backup=lambda wire: main(lambda: dialog.backup(wire)))
 
@@ -274,7 +285,7 @@ class Controller(QObject):
 
     def can_auto(self):
         w = self.window
-        return (self.automatic and self.secret and not w.prefs.get("auto_sync") and w.isVisible() and
+        return (self.automatic and (self.secret or self.managed and self.digest) and not w.prefs.get("auto_sync") and w.isVisible() and
                 not w.isMinimized() and not w.cloud_closing and QApplication.activeModalWidget() is None and
                 not isinstance(QApplication.focusWidget(), (QLineEdit, QPlainTextEdit, QTextEdit)))
 

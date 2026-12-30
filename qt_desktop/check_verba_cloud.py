@@ -1,5 +1,6 @@
 """Synthetic, entirely offline Qt/transport tests. See scripts/cloud-interop.cjs for the real API."""
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -49,6 +50,29 @@ class Transport(unittest.TestCase):
         self.assertEqual(business(self.local), before)
         self.local = value
         return True
+
+    def test_account_key_first_sync_and_legacy_isolation(self):
+        key = "f" * 64
+        key_id = hashlib.sha256(key.encode()).hexdigest()
+        def service(req):
+            if req.url.path.endswith("/key"):
+                return httpx.Response(200, json=dict(key=key, key_id=key_id, archive=GRANT["archive"]))
+            if req.method == "PUT":
+                self.assertEqual(req.headers["X-Verba-Key-Id"], key_id)
+                self.puts.append(decrypt_payload(json.loads(req.content), key))
+                return httpx.Response(200, json={"version": 1}, headers={"ETag": TAG})
+            return httpx.Response(204, headers={"X-Archive-State": "empty"})
+        api = client(service)
+        api.accept(dict(GRANT, sync_mode="account"))
+        self.assertTrue(synchronize(api, "", **self.options)["sent"])
+        self.assertEqual(business(self.puts[0]), business(self.local))
+        self.assertNotIn(key, json.dumps(api.grant))
+        legacy = client(service)
+        legacy.accept(dict(GRANT, sync_mode="passphrase"))
+        with self.assertRaises(ValueError):
+            synchronize(legacy, "", **self.options)
+        with self.assertRaises(ValueError):
+            legacy.account_secret()
 
     def test_origin_envelope_and_ambiguous_errors(self):
         for bad in ("http://not-local.test", "https://u@test", "https://host/path", "https://host#test",
@@ -302,6 +326,43 @@ class Gui(unittest.TestCase):
             panel.close()
             panel.deleteLater()
 
+    def test_fields_match_archive_mode(self):
+        self.c.client = client(lambda _: self.fail("render must be offline"))
+        self.c.client.accept(dict(GRANT, sync_mode="account", username="学习者"))
+        panel = CloudPanel(self.window)
+        panel.show()
+        self.app.processEvents()
+        self.assertTrue(panel.sync_button.isVisible())
+        self.assertIn("学习者", panel.account.text())
+        self.assertFalse(panel.secret.isVisible() or panel.repeat.isVisible() or panel.remember.isVisible())
+        self.assertFalse(panel.remove.isVisible())
+        compact = panel.height()
+        panel.sync_toggle.click()
+        self.assertTrue(panel.remove.isVisible())
+        self.assertGreater(panel.height(), compact)
+        panel.sync_toggle.click()
+        self.assertEqual(panel.height(), compact)
+        self.c.client = client(lambda _: self.fail("render must be offline"))
+        self.c.client.accept(dict(GRANT, sync_mode="passphrase"))
+        panel.render()
+        self.assertTrue(panel.secret.isVisible())
+        self.assertFalse(panel.repeat.isVisible())
+        panel.close()
+        panel.deleteLater()
+
+    def test_account_backup_preview_uses_current_key_without_prompt(self):
+        self.c.client = client(lambda _: self.fail("import must be offline"))
+        self.c.client.accept(dict(GRANT, sync_mode="account"))
+        self.c.client.account_key = "c" * 64
+        path = self.path / "verba-before-account-recovery.json"
+        path.write_text(json.dumps(encrypt_payload(sample("recovered"), self.c.client.account_key)), encoding="utf-8")
+        with patch("desktop_main.QFileDialog.getOpenFileName", return_value=(str(path), "")), \
+             patch("desktop_main.QInputDialog.getText", side_effect=AssertionError("unexpected password form")), \
+             patch("desktop_main.ImportDialog.exec", return_value=0) as confirm:
+            self.window.preferences.import_backup()
+        confirm.assert_called_once()
+        self.assertNotIn("recovered", self.window.book.items)
+
     def test_narrow_sign_in_and_sync(self):
         c = self.c
         self.assertEqual(self.window.account_entry.text(), "登录 / 注册")
@@ -323,7 +384,10 @@ class Gui(unittest.TestCase):
         self.assertFalse(hasattr(panel, "url") or hasattr(panel, "advanced"))
         for mode in (1, 2, 0):
             panel.password.setText("mock-only")
+            panel.password.toggle.click()
+            self.assertEqual(panel.password.echoMode(), panel.password.EchoMode.Normal)
             panel.links[mode].click()
+            self.assertEqual(panel.password.echoMode(), panel.password.EchoMode.Password)
             self.assertEqual(panel.mode, mode)
             self.assertFalse(panel.links[mode].isVisible())
             self.assertFalse(panel.password.text())
@@ -353,8 +417,9 @@ class Gui(unittest.TestCase):
         self.assertNotIn("https://", panel.account.text())
         self.assertFalse(panel.password.text())
         check()
-        self.assertTrue(panel.remove.isVisible())
+        self.assertFalse(panel.remove.isVisible())
         panel.sync_toggle.click()
+        self.assertTrue(panel.remove.isVisible())
         panel.secret.setText(SECRET)
         with patch.object(panel, "confirm", return_value=True):
             panel.sync_button.click()
@@ -372,11 +437,11 @@ class Gui(unittest.TestCase):
             self.assertEqual(stored["secret"], "")
             self.assertEqual(stored["grant"]["device"], GRANT["device"])
         self.assertNotIn(SECRET, self.window.settings.read_text(encoding="utf-8"))
-        with patch("verba_panel.QInputDialog.getText", return_value=("wrong", True)), patch("verba_panel.choose", return_value=True):
+        with patch.object(panel, "current_password", return_value=("wrong", True)), patch("verba_panel.choose", return_value=True):
             panel.remove.click()
             self.wait(lambda: not c.job)
             self.assertTrue(c.linked)
-        with patch("verba_panel.QInputDialog.getText", return_value=("Synthetic-login-only", True)), patch("verba_panel.choose", return_value=True):
+        with patch.object(panel, "current_password", return_value=("Synthetic-login-only", True)), patch("verba_panel.choose", return_value=True):
             panel.remove.click()
             self.wait(lambda: not c.job)
             self.assertFalse(c.linked, c.message)

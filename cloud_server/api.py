@@ -19,7 +19,8 @@ from .store import REFRESH_TTL, Problem, Store, digest, require, username
 LIMIT = 9 * 1024 * 1024
 META = 8192
 EXPOSE = ["ETag", "Retry-After", "X-Archive-State"]
-ALLOWED = ["Authorization", "Content-Type", "If-Match", "If-None-Match", "Idempotency-Key", "X-Verba-Web"]
+ALLOWED = ["Authorization", "Content-Type", "If-Match", "If-None-Match", "Idempotency-Key", "X-Verba-Web",
+           "X-Verba-Key-Id"]
 
 
 def unpack(raw):
@@ -250,6 +251,10 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
     def archive(req: Request):
         return read(req)
 
+    @api.get("/v1/archive/key")
+    def sync_key(req: Request):
+        return store.sync_key(bearer(req))
+
     @api.get("/v1/versions")
     def versions(req: Request, before: int = 2**63 - 1, limit: int = 10):
         require(0 < before < 2**63 and 0 < limit <= 10)
@@ -278,7 +283,8 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
             raw = await read_body(req, LIMIT)
             await run_in_threadpool(envelope, raw)
             etag, number = await run_in_threadpool(store.write, secret, raw, req.headers.get("idempotency-key"),
-                                                  req.headers.get("if-match"), req.headers.get("if-none-match"))
+                                                  req.headers.get("if-match"), req.headers.get("if-none-match"),
+                                                  req.headers.get("x-verba-key-id"))
             return JSONResponse({"version": number}, headers={"ETag": etag})
         finally:
             uploads.release()

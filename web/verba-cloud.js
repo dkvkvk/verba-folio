@@ -45,7 +45,9 @@
         archive_limit: "试用档案已满，未创建新档案。",
         invalid_login: "用户名或登录密码不正确，请重试。",
         username_format: "用户名用 3–32 个汉字、字母、数字、下划线或短横线。",
-        password_length: "登录密码需要 15–128 个字符，请勿与档案口令相同。",
+        password_length: "登录密码需要 6–128 个字符。",
+        passphrase_required: "另一台设备已设置原同步口令，请重新登录。",
+        sync_key_unavailable: "云端暂时无法打开档案，记录已保存在本机。",
         registration_failed: "注册未完成，请核对用户名和邀请或恢复信息。",
       })[detail] || ({
         editing: "正在编辑，完成后将继续自动同步。",
@@ -81,13 +83,15 @@
 
   function connect(url, transport = fetch) {
     const base = endpoint(url);
-    let grant, ticket, expires = 0, cached, pending, closed = false;
+    let grant, ticket, expires = 0, cached, pending, accountKey, closed = false;
     let refreshing, browser = false;
     const lifetime = new AbortController();
     function accept(data, remembered = false) {
       requireThat(!closed && token(data?.access) && (remembered ? !data.refresh : token(data.refresh)) && id(data.archive) && id(data.device) &&
         Number.isSafeInteger(data.expires_in) && data.expires_in > 0);
       requireThat(!grant || (data.archive === grant.archive && data.device === grant.device));
+      requireThat(data.sync_mode === undefined || ["account", "passphrase"].includes(data.sync_mode));
+      requireThat(!grant?.sync_mode || grant.sync_mode === data.sync_mode, "档案同步方式已变化，请重新登录。");
       const { recovery, ...session } = data;
       browser = remembered;
       grant = session;
@@ -188,11 +192,25 @@
     function close() {
       closed = true;
       lifetime.abort();
-      grant = cached = ticket = pending = null;
+      grant = cached = ticket = pending = accountKey = null;
     }
     return {
       base,
       get account() { return grant?.archive; },
+      get username() { return grant?.username || ""; },
+      get mode() { return grant?.sync_mode; },
+      async accountSecret() {
+        requireThat(grant?.sync_mode === "account");
+        if (!accountKey) {
+          const { data } = await request("/archive/key");
+          const valid = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+          requireThat(data.archive === grant?.archive && valid(data.key) && valid(data.key_id));
+          const hash = await crypto.subtle.digest("SHA-256", bytes.encode(data.key));
+          requireThat(!closed && Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("") === data.key_id);
+          accountKey = data;
+        }
+        return accountKey.key;
+      },
       get device() { return grant?.device; },
       get awaiting() { return !!ticket; },
       get remembered() { return browser; },
@@ -261,6 +279,7 @@
         const { tag, wire, key } = prepared;
         requireThat(wire.format === sync.ENCRYPTED_FORMAT && (tag === null || strong(tag)));
         const headers = { "Idempotency-Key": key, ...(tag ? { "If-Match": tag } : { "If-None-Match": "*" }) };
+        if (accountKey && prepared.secret === accountKey.key) headers["X-Verba-Key-Id"] = accountKey.key_id;
         const result = await request("/archive", "PUT", wire, true, headers, true, () => {
           requireThat(current(), "保存过程中记录已变化，待重新同步。");
           // Only an attempted PUT needs replay protection, including after a lost response.

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理台 · 素笺研习</title>
+  <link rel="stylesheet" href="/admin.css?v=23e07f122229c04f">
+  <script defer src="/admin.js?v=29b7ddc97dd58e96"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 32 32">
+      <path d="M3 6q7-2 13 2 6-4 13-2v20q-7-2-13 2-6-4-13-2zM16 8v20M7 11l5 1m-5 4 5 1"/>
+      <path d="M21 5v10l2.5-2 2.5 2V5" fill="currentColor"/>
+    </symbol>
+    <symbol id="reload" viewBox="0 0 24 24"><path d="M20 4v6h-6m6-1A8.5 8.5 0 1 0 20 16"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="ticket" viewBox="0 0 24 24"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3"/></symbol>
+  </svg>
+  <header><div class="wrap row">
+    <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg>Verba Folio<span>管理台</span></div>
+    <div id="tools" hidden>
+      <button id="refresh"><svg aria-hidden="true"><use href="#reload"/></svg>刷新</button>
+      <button id="logout">退出<span>登录</span></button>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <form id="login" hidden>
+      <h1>管理员登录</h1>
+      <p>管理素笺研习的账号与注册邀请</p>
+      <div id="enroll" hidden>
+        <label for="setup">首次绑定设置码</label>
+        <input type="password" autocomplete="off" maxlength="128" id="setup" spellcheck="false">
+      </div>
+      <button class="primary" id="signIn">使用通行密钥登录</button>
+      <p>按设备提示使用 Windows Hello、指纹或手机确认。</p>
+      <p role="alert" id="loginMessage"></p>
+    </form>
+    <p id="loading" role="status">正在检查登录状态…</p>
+    <div id="dashboard" hidden>
+      <div class="row title">
+        <div><h1>账号与邀请</h1><p id="updated"></p></div>
+        <button id="create" class="primary"><svg aria-hidden="true"><use href="#plus"/></svg>生成邀请码</button>
+      </div>
+      <p role="status" id="message"></p>
+      <dl>
+        <div><dt>注册账号</dt><dd id="total"></dd></div>
+        <div><dt>待使用邀请码</dt><dd id="pending"></dd></div>
+        <div><dt>加密档案占用</dt><dd id="bytes"></dd></div>
+        <div><dt>数据库文件</dt><dd id="database"></dd></div>
+      </dl>
+      <div class="columns">
+        <section>
+          <div class="row section-title">
+            <h2>账号列表</h2>
+            <form id="searchForm" role="search"><svg aria-hidden="true"><use href="#search"/></svg>
+              <input id="query" type="search" aria-label="搜索用户名" placeholder="搜索用户名" maxlength="32">
+            </form>
+          </div>
+          <table aria-label="已注册账号">
+            <thead><tr><th>用户名</th><th>最近上传</th><th>保留版本</th><th>档案占用</th></tr></thead>
+            <tbody id="users"></tbody>
+          </table>
+          <p class="empty" id="empty" hidden></p>
+          <div class="row footer">
+            <span id="summary"></span>
+            <div id="pager" hidden><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+          </div>
+        </section>
+        <section>
+          <h2 class="section-title">待使用邀请码</h2>
+          <div class="empty" id="noInvites"><svg aria-hidden="true"><use href="#ticket"/></svg>暂无待使用的邀请码</div>
+          <ul id="invites"></ul>
+          <p class="footer">每个邀请码仅限注册一次。已使用或过期的邀请码会从列表移除。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2><p id="detail"></p>
+    <div id="options" hidden>
+      <label for="lifetime">有效期</label>
+      <select id="lifetime"><option value="900">15 分钟</option><option value="3600" selected>1 小时</option><option value="86400">1 天</option><option value="604800">7 天</option></select>
+      <label for="count">生成数量</label>
+      <select id="count"><option value="1">1 个</option><option value="5">5 个</option><option value="10">10 个</option></select>
+    </div>
+    <div id="issued" hidden>
+      <label for="code">一次性邀请码</label>
+      <textarea rows="3" id="code" spellcheck="false" readonly></textarea>
+    </div>
+    <p role="alert" id="feedback"></p>
+    <div class="actions"><button id="dismiss"></button><button id="confirm"></button></div>
+  </dialog>
+</body>
+</html>

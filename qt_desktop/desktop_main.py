@@ -1081,9 +1081,15 @@ class Preferences(QWidget):
         path = Path(filename)
         phrase = ""
         if is_encrypted_backup(path):
-            phrase, ok = QInputDialog.getText(self, "解密学习备份", "该备份已加密，请输入备份口令：", QLineEdit.EchoMode.Password)
-            if not ok or not phrase:
-                return
+            if path.name.startswith("verba-before-account-"):
+                cloud = self.window.verba
+                if not cloud.managed or not cloud.client.account_key:
+                    raise ValueError("请先用原账号同步一次，再导入这份备份。")
+                phrase = cloud.client.account_key
+            else:
+                phrase, ok = QInputDialog.getText(self, "解密学习备份", "该备份已加密，请输入备份口令：", QLineEdit.EchoMode.Password)
+                if not ok or not phrase:
+                    return
         plan = preview_import(self.window, path, phrase)
         dialog = ImportDialog(self, path.name, plan)
         try:

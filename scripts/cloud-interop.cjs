@@ -19,7 +19,8 @@ cfg = json.load(sys.stdin)
 assert re.fullmatch("http://127[.]0[.]0[.]1:[0-9]+", cfg["url"])
 api = VerbaClient(cfg["url"])
 api.account(cfg["username"], cfg["password"], "Qt")
-secret = cfg["secret"]
+secret = cfg.get("secret", "")
+backup_key = api.account_secret() if api.mode == "account" else secret
 local = [validate(dict(format=SYNC_FORMAT, snapshot=dict(format=LAN_FORMAT, study=None,
             vocabulary=[dict(term="desktop", meaning="桌面", updated_at=2)]),
             web_records=dict(notes=[dict(uid="shared", note="", updated_at=2, deleted=True)])))]
@@ -31,9 +32,9 @@ result = synchronize(api, secret, read=lambda:local[0], commit=commit, confirm=l
 assert result["clean"]
 assert result["sent"] == ("mobile" not in cfg), "Unexpected Qt upload"
 if "mobile" in cfg:
-    assert business(local[0]) == business(decrypt_payload(cfg["mobile"], secret))
+    assert business(local[0]) == business(decrypt_payload(cfg["mobile"], backup_key))
 assert not synchronize(api, secret, read=lambda:local[0], commit=commit, confirm=lambda _:True)["sent"]
-print(json.dumps(encrypt_payload(local[0], secret)))
+print(json.dumps(encrypt_payload(local[0], backup_key)))
 api.logout()
 `;
 
@@ -63,21 +64,24 @@ function android(config) {
     fs.rmdirSync(dir);
   }
 }
-async function main({ url, invites }) {
+async function exercise(url, invite, managed) {
   const web = VerbaCloud.connect(url);
-  const cfg = { url, username: "study-" + randomUUID().slice(0, 10), password: randomUUID(), secret: "三端🌱" + randomUUID() };
-  await web.signIn(cfg.username, cfg.password, "Web", invites[0]);
+  const cfg = { url, username: "study-" + randomUUID().slice(0, 10), password: randomUUID() };
+  if (!managed) cfg.secret = "三端🌱" + randomUUID();
+  await web.signIn(cfg.username, cfg.password, "Web", invite);
+  // Only legacy clients exchange a user-supplied passphrase through the fixture.
+  const key = managed ? await web.accountSecret() : cfg.secret;
   const io = {
     doc: VerbaSync.buildPayload(sample.snapshot, { ...sample.web_records,
       notes: [{ uid: "shared", note: "original note", updated_at: 1, deleted: false }] }),
     read() { return this.doc; }, commit(next) { this.doc = next; }, current: () => true, confirm: () => true,
   };
-  const run = () => VerbaCloud.synchronize(web, cfg.secret, io, { repeat: cfg.secret });
-  const decode = wire => VerbaSync.decryptPayload(wire, cfg.secret);
+  const run = () => VerbaCloud.synchronize(web, key, io, { repeat: key });
+  const decode = wire => VerbaSync.decryptPayload(wire, key);
   assert.ok((await run()).sent);
   const qtCopy = await decode(qt(cfg));
   assert.equal(qtCopy.web_records.notes[0].deleted, true);
-  assert.equal(VerbaCloud.business((await web.pull(cfg.secret)).payload), VerbaCloud.business(qtCopy));
+  assert.equal(VerbaCloud.business((await web.pull(key)).payload), VerbaCloud.business(qtCopy));
   const mobile = android(cfg);
   const restored = await decode(mobile);
   assert.equal(restored.web_records.notes[0].note, "original note");
@@ -89,6 +93,9 @@ async function main({ url, invites }) {
   assert.equal((await web.history()).length, 4);
   assert.equal((await web.devices()).devices.length, 1);
   await web.logout();
-  console.log("Web → Qt → Android → Web + Qt: signup, independent sessions, encrypted CAS, tombstone recovery and four stable versions passed.");
+  console.log((managed ? "Account" : "Legacy") + " Web → Qt → Android → Web + Qt: signup, independent sessions, encrypted CAS, tombstone recovery and four stable versions passed.");
 }
-withCloud([], main).catch(error => { console.error(error); process.exitCode = 1; });
+withCloud([], async ({url, invites}) => {
+  await exercise(url, invites[0], true);
+  await exercise(url, invites[1], false);
+}).catch(error => { console.error(error); process.exitCode = 1; });

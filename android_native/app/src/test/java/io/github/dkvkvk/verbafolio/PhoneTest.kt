@@ -90,8 +90,8 @@ class PhoneTest {
         Assert.assertTrue(bitmap.width > 0 && bitmap.height > 0)
     }
 
-    private fun selectBackup(archive: JsonObject, password: String = "", entered: String = password) {
-        val file = File(compose.activity.application.filesDir, "preview-test.json")
+    private fun selectBackup(archive: JsonObject, password: String = "", entered: String = password, name: String = "preview-test.json") {
+        val file = File(compose.activity.application.filesDir, name)
         val payload = if (password.isEmpty()) archive else Crypto.encrypt(archive, password)
         file.writeBytes(Crypto.bytes(payload, Crypto.BACKUP_LIMIT))
         compose.runOnIdle { model.import(android.net.Uri.fromFile(file), entered) }
@@ -100,12 +100,36 @@ class PhoneTest {
     }
 
     @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
-    fun cloudLoginPreviewAndCancelOnSmallPhone() {
+    fun cloudLoginPreviewAndCancelOnSmallPhone() = loginAndPreview(false)
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun cloudAccountSyncNeedsNoExtraFields() = loginAndPreview(true)
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h640dp-port-xhdpi")
+    fun signedInAccountFromHome() {
+        compose.runOnIdle {
+            model.page.value = Destination.Today
+            model.cloud.view.value = CloudView(account = "轻松同步 · 已登录", mode = "account",
+                report = "首次同步前请确认本机记录属于你。", stays = true)
+        }
+        compose.onNodeWithTag("home-account").assertTextEquals("我的账号").performClick()
+        compose.onNodeWithText("开始同步").assertIsDisplayed()
+        compose.onNodeWithText("删除账号").assertDoesNotExist()
+        compose.onNodeWithText("同步口令", substring = true).assertDoesNotExist()
+        capture("account-android", sheet = true)
+        compose.onNodeWithText("同步与账号设置").performClick()
+        compose.onNodeWithText("历史版本").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("删除账号").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun loginAndPreview(managed: Boolean) {
         compose.runOnIdle { model.page.value = Destination.Settings }
         compose.onNodeWithText("账号登录与云同步").performScrollTo().performClick()
         compose.onNodeWithText("GitHub Gist").assertDoesNotExist()
         compose.onNodeWithText("更多备份方式").performScrollTo().performClick()
         compose.onNodeWithText("GitHub Gist").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("收起更多备份方式").performScrollTo().performClick()
+        compose.onNodeWithText("与其他设备相同的同步口令").assertDoesNotExist()
         compose.onNodeWithText("登录 / 注册").performScrollTo().performClick()
         compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("服务地址").assertDoesNotExist()
@@ -123,11 +147,23 @@ class PhoneTest {
             val grant = buildJsonObject {
                 put("access", "a".repeat(43)); put("refresh", "b".repeat(43)); put("expires_in", 900)
                 put("device", "c".repeat(32)); put("archive", "d".repeat(32))
+                put("username", "学习测试")
+                put("sync_mode", if (managed) "account" else "passphrase")
             }
             server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json").setBody(grant.toString()))
+            val secret = if (managed) "3".repeat(64) else "fresh-secret"
+            if (managed) {
+                val key = buildJsonObject {
+                    put("key", secret)
+                    put("key_id", java.security.MessageDigest.getInstance("SHA-256").digest(secret.encodeToByteArray())
+                        .joinToString("") { "%02x".format(it.toInt() and 255) })
+                    put("archive", grant.str("archive"))
+                }
+                server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json").setBody(key.toString()))
+            }
             server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json")
                 .setHeader("ETag", "\"" + "e".repeat(32) + "\"")
-                .setBody(Crypto.encrypt(roundArchive(), "fresh-secret").toString()))
+                .setBody(Crypto.encrypt(roundArchive(), secret).toString()))
             val original = model.archive.value
             fun fill(label: String, text: String) {
                 compose.onNodeWithText(label).performScrollTo().performTextReplacement(text)
@@ -139,17 +175,29 @@ class PhoneTest {
             compose.onNodeWithText("登录").performScrollTo().performClick()
             compose.waitUntil(15000) { !model.cloud.view.value.busy }
             Assert.assertTrue(model.cloud.view.value.report, model.cloud.view.value.account.isNotEmpty())
-            fill("同步口令（仅在本机解密）", "fresh-secret")
-            compose.onNodeWithText("预览并同步").performScrollTo().performClick()
+            compose.onNodeWithText("首次创建请再次输入").assertDoesNotExist()
+            compose.onNodeWithText("删除账号").assertDoesNotExist()
+            if (managed) compose.onNodeWithText("同步口令", substring = true).assertDoesNotExist()
+            else fill("原同步口令", secret)
+            compose.onNodeWithText(if (managed) "开始同步" else "解锁并同步").performScrollTo().performClick()
             compose.waitUntil(15000) { model.cloud.prompt.value != null || !model.cloud.view.value.busy }
             compose.onNodeWithText("Verba 云同步预览").assertIsDisplayed()
             compose.onNodeWithText("取消").performClick()
             compose.waitUntil(15000) { !model.cloud.view.value.busy }
             Assert.assertEquals(original, model.archive.value)
-            Assert.assertEquals(2, server.requestCount)
+            val requests = if (managed) 3 else 2
+            Assert.assertEquals(requests, server.requestCount)
+            if (managed) {
+                selectBackup(roundArchive(), secret, entered = "", name = "verba-before-account-recovery.json")
+                Assert.assertNotNull(model.preview.value)
+                compose.runOnIdle { model.finishImport(false) }
+                compose.waitForIdle()
+                Assert.assertEquals(original, model.archive.value)
+            }
+            compose.onNodeWithText("同步与账号设置").performScrollTo().performClick()
             compose.onNodeWithText("删除账号").performScrollTo().performClick()
             compose.onNodeWithText("取消").performScrollTo().performClick()
-            Assert.assertEquals(2, server.requestCount)
+            Assert.assertEquals(requests, server.requestCount)
             server.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json")
                 .setBody("""{"ok":true}"""))
             compose.onNodeWithText("删除账号").performScrollTo().performClick()
@@ -158,7 +206,7 @@ class PhoneTest {
             compose.waitUntil(15000) { !model.cloud.view.value.busy }
             Assert.assertTrue(model.cloud.view.value.report, model.cloud.view.value.account.isEmpty())
             Assert.assertEquals(original, model.archive.value)
-            Assert.assertEquals(3, server.requestCount)
+            Assert.assertEquals(requests + 1, server.requestCount)
         }
     }
 

@@ -48,6 +48,31 @@ private fun grant() = buildJsonObject {
 }
 
 class CloudInteropTest {
+    @Test fun managedSyncNeedsNoPassphraseAndStoresOnlyTheGrant() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = VerbaApi(server.url("/").toString())
+            val key = "9".repeat(64)
+            val id = java.security.MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            server.enqueue(response(JsonObject(grant() + ("sync_mode" to JsonPrimitive("account")))))
+            api.signIn("phone", "tester", "account-login")
+            server.takeRequest()
+            server.enqueue(response(buildJsonObject { put("archive", api.archive); put("key", key); put("key_id", id) }))
+            repeat(2) { server.enqueue(MockResponse().setResponseCode(204).setHeader("X-Archive-State", "empty")) }
+            server.enqueue(response(buildJsonObject { put("version", 1) }))
+            val local = Memory(fixture("account"))
+            assertTrue(checkNotNull(synchronize(api, local, "", confirm = { true })).sent)
+            assertEquals("/v1/archive/key", server.takeRequest().path)
+            repeat(2) { assertEquals("/v1/archive", server.takeRequest().path) }
+            val upload = server.takeRequest()
+            assertEquals(id, upload.getHeader("X-Verba-Key-Id"))
+            assertEquals(local.data, Crypto.decrypt(Crypto.parse(upload.body.readByteArray()), key))
+            assertFalse(api.grant.toString().contains(key))
+            assertTrue(CloudDevice(api).apply { digest = "confirmed"; automatic = true }.canAutoSync)
+        }
+    }
+
     @Test fun deleteNeedsPasswordAndAnAuthenticatedSession() {
         MockWebServer().use { server ->
             server.start()
@@ -191,7 +216,8 @@ class CloudInteropTest {
         require(cfg.str("url").matches(Regex("http://127[.]0[.]0[.]1:[0-9]+")))
         val api = VerbaApi(cfg.str("url"))
         api.signIn("Android", cfg.str("username"), cfg.str("password"))
-        val secret = cfg.str("secret")
+        val secret = if (api.managed) "" else cfg.str("secret")
+        val backupKey = if (api.managed) api.accountSecret() else secret
         val local = Memory(fixture("mobile", "", 3, true))
         val sync = checkNotNull(synchronize(api, local, secret, confirm = { true }))
         assertTrue(sync.sent && sync.clean)
@@ -201,14 +227,14 @@ class CloudInteropTest {
         val restore = synchronize(api, local, secret, version = 1, confirm = { true },
             choose = { list -> list.single { it.field == "notes" && it.key == "shared" } },
             backup = { wire ->
-                assertEquals(local.data, Crypto.decrypt(wire, secret))
+                assertEquals(local.data, Crypto.decrypt(wire, backupKey))
                 backedUp = true
                 true
             })
         assertTrue(restore?.sent == true && backedUp)
         assertFalse(checkNotNull(synchronize(api, local, secret, automatic = true)).sent)
         assertEquals(4, api.history().size)
-        File(path, "mobile.json").writeText(Crypto.encrypt(local.data, secret).toString())
+        File(path, "mobile.json").writeText(Crypto.encrypt(local.data, backupKey).toString())
         api.logout()
     }
 }

@@ -5,3 +5,9 @@ __pycache__/
 /.verba-cloud/
 /cloud_server/*.sqlite*
 /cloud_server/*.db*
+*.sync-key
+*.admin-auth
+admin-key.json
+.env
+.env.*
+!.env.example

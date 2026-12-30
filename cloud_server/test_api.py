@@ -50,14 +50,73 @@ class Contracts(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()
 
-    def put(self, raw, tag=None, nonce=None, device=None):
+    def put(self, raw, tag=None, nonce=None, device=None, key_id=None):
         headers = {**auth(device or self.account), "Content-Type": "application/json",
                    "Idempotency-Key": nonce or secrets.token_hex(16)}
         headers.update({"If-Match": tag} if tag else {"If-None-Match": "*"})
+        if key_id is not None:
+            headers["X-Verba-Key-Id"] = key_id
         return self.client.put("/v1/archive", headers=headers, content=raw)
 
     def get(self, path="archive", device=None, **headers):
         return self.client.get("/v1/" + path, headers={**auth(device or self.account), **headers})
+
+    def test_managed_key_is_bound_to_one_account_and_survives_reset_restart_restore(self):
+        user = dict(username="轻松同步", password=secrets.token_hex(12), name="test")
+        first = self.store.account(user["username"], user["password"], "test", self.store.invite())
+        self.assertEqual(first["sync_mode"], "account")
+        self.assertEqual(self.client.get("/v1/archive/key").status_code, 401)
+        self.assertEqual(self.get("archive/key").status_code, 409)
+        key = self.get("archive/key", first)
+        self.assertEqual(key.headers["cache-control"], "no-store")
+        managed = key.json()
+        self.assertEqual(managed["archive"], first["archive"])
+        self.assertEqual(self.get(device=first).status_code, 204)
+        other = self.store.account("another", user["password"], "test", self.store.invite())
+        self.assertNotEqual(self.get("archive/key", other).json()["key"], managed["key"])
+        self.assertEqual(self.put(wire(), device=other, key_id=managed["key_id"]).status_code, 409)
+        raw = wire()
+        save = self.put(raw, device=first, key_id=managed["key_id"])
+        self.assertEqual(save.status_code, 200)
+        self.assertEqual(self.put(wire(), save.headers["etag"], device=first).status_code, 409)
+        self.assertEqual(self.get(device=first).content, raw)
+        self.assertNotIn(managed["key"].encode(), self.path.read_bytes())
+        fresh = Store(self.path, clock=lambda: self.now)
+        second = fresh.account(user["username"], "new-password", "phone", first["recovery"])
+        self.assertEqual(self.get("archive/key", first).status_code, 401)
+        self.assertEqual(self.get("archive/key", second).json(), managed)
+        snap, dest = self.path.with_name("backup.sqlite"), self.path.with_name("restored.sqlite")
+        fresh.backup(snap)
+        self.assertNotIn(fresh.key_file.read_bytes(), snap.read_bytes())
+        with self.assertRaises(Problem):
+            Store.restore(snap, dest)
+        self.assertFalse(dest.exists())
+        dest.with_name(dest.name + ".sync-key").write_bytes(fresh.key_file.read_bytes())
+        restored = Store.restore(snap, dest)
+        recovered = restored.account(user["username"], "restored", "test", restored.recovery(first["archive"]))
+        self.assertEqual(restored.sync_key(recovered["access"]), managed)
+        fresh.key_file.write_bytes(secrets.token_bytes(32))
+        self.assertEqual(self.get("archive/key", second).status_code, 503)
+        self.assertEqual(self.get("archive/key", other).status_code, 503)
+        fresh.key_file.unlink()
+        self.assertEqual(self.get("archive/key", second).status_code, 503)
+        self.assertEqual(self.get("archive/key", other).status_code, 503)
+        self.assertFalse(fresh.key_file.exists())
+        fresh.delete_account(second["access"], "new-password")
+        with fresh.transaction(False) as (db, _):
+            self.assertFalse(db.execute("SELECT * FROM account_sync").fetchall())
+
+    def test_first_legacy_write_pins_mode_even_after_a_managed_preview(self):
+        device = self.store.account("existing", "secret", "test", self.store.invite())
+        preview = self.get("archive/key", device).json()
+        raw = wire()
+        saved = self.put(raw, device=device)
+        self.assertEqual(saved.status_code, 200)
+        legacy = self.store.account("existing", "secret", "test")
+        self.assertEqual(legacy["sync_mode"], "passphrase")
+        self.assertEqual(self.get("archive/key", device).status_code, 409)
+        self.assertEqual(self.put(wire(), saved.headers["etag"], device=device, key_id=preview["key_id"]).status_code, 409)
+        self.assertEqual(self.get(device=legacy).content, raw)
 
     def test_accounts_share_archives_rotate_sessions_and_preserve_invitations(self):
         password = secrets.token_urlsafe(32)
@@ -100,6 +159,18 @@ class Contracts(unittest.TestCase):
         self.assertEqual(login().status_code, 429)
         self.limiter_clock.return_value = 60
         self.assertEqual(login(password=new).status_code, 200)
+
+    def test_six_characters_for_signup_and_reset(self):
+        values = dict(username="six_chars", name="web", code=self.store.invite())
+        def register(password):
+            return self.client.post("/v1/accounts/register", json={**values, "password": password})
+        for bad in ("a1234", "       ", "x"*129):
+            self.assertEqual(register(bad).json()["error"], "password_length")
+        values["code"] = register("a12345").json()["recovery"]
+        self.assertEqual(register("12345").status_code, 400)
+        self.assertEqual(register("一二三四五六").status_code, 200)
+        values.pop("code")
+        self.assertEqual(self.client.post("/v1/accounts/login", json={**values, "password": "一二三四五六"}).status_code, 200)
 
     def test_delete_requires_current_password_and_removes_only_own_archive(self):
         user = dict(username="reader", password=secrets.token_urlsafe(24), name="desktop")

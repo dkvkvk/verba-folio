@@ -36,9 +36,9 @@ internal class CloudDevice(val api: VerbaApi) {
     var needsPreview = false
     private var failedTransfers = 0
     val workName get() = "verba-sync-" + api.archive
-    val unlocked get() = api.grant != null && secret.isNotBlank() && digest.isNotBlank()
+    val unlocked get() = api.grant != null && (api.managed || secret.isNotBlank()) && digest.isNotBlank()
     val canAutoSync get() = automatic && unlocked && !needsPreview
-    val canResumeInBackground get() = stay && remember && background && canAutoSync
+    val canResumeInBackground get() = stay && (api.managed || remember) && background && canAutoSync
 
     fun sameLogin(other: CloudDevice) = api.base == other.api.base && api.archive == other.api.archive &&
         api.device == other.api.device && api.grant != null
@@ -108,7 +108,7 @@ internal class CloudDevice(val api: VerbaApi) {
                 if (remember) secret = doc.str("secret")
                 digest = doc.str("digest")
                 automatic = digest.isNotBlank() && doc.str("automatic") == "true"
-                background = remember && automatic && doc.str("background") == "true"
+                background = (api.managed || remember) && automatic && doc.str("background") == "true"
                 retryAt = doc.str("retryAt").toLongOrNull() ?: 0
                 failedTransfers = doc.str("failedTransfers").toIntOrNull()?.coerceIn(0, 6) ?: 0
                 needsPreview = doc.str("needsPreview") == "true"

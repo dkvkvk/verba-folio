@@ -1,0 +1,117 @@
+* { box-sizing:border-box }
+:root {
+  --ink:#162641; --muted:#54657e; --line:#dce3ed; --blue:#214ebe;
+  --surface:#fff; --paper:#f5f7fb; --red:#ad302a;
+  font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums;
+}
+[hidden], p:empty { display:none!important }
+body,h1,h2,p,dl,dd,ul { margin:0 }
+svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.symbols { position:absolute; width:0; height:0 }
+.wrap { width:min(1160px,100% - 64px); margin:auto }
+.row, .brand, #tools, .actions, #pager, li { display:flex; align-items:center; gap:8px }
+.row, li { justify-content:space-between }
+header { background:var(--surface); border-bottom:1px solid var(--line) }
+header .row { min-height:72px }
+.brand { font: bold 22px Georgia,serif; white-space:nowrap }
+.brand svg { width:32px; height:32px; color:var(--blue) }
+.brand span { padding-left:16px; margin-left:8px; border-left:1px solid var(--line); font:15px/1.3 "Microsoft YaHei",sans-serif; color:var(--muted) }
+main { padding:40px 0 48px }
+h1 { font: bold 32px/1.4 Georgia,"Songti SC","SimSun",serif; letter-spacing:.02em }
+h2 { font-size:18px; font-weight:600 }
+p, .footer, dt, small, th { font-size:14px; color:var(--muted) }
+h1+p, h2+p { margin-top:4px }
+button, input, textarea, select { font:inherit; color:inherit; background:var(--surface); border:1px solid #bcc9dc; border-radius:8px; min-height:44px; padding:8px 12px }
+button { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; font-size:14px; font-weight:500 }
+button svg { margin-right:8px }
+button:hover { background:var(--paper) }
+button:disabled { cursor:default; opacity:.55 }
+button:focus-visible, input:focus, textarea:focus { outline:3px solid var(--blue); outline-offset:2px }
+#tools button, li button { border:0; background:none; color:var(--muted) }
+#tools button:hover, li button:hover { background:var(--paper) }
+.primary, .danger { background:var(--blue); border:0; color:white; padding-inline:20px; font-size:15px }
+.primary:hover { background:#163993 }
+.danger, .danger:hover { background:var(--red) }
+dl,section,#login,dialog { background:var(--surface); border-radius:16px; border:1px solid var(--line) }
+dl { display:grid; grid-template-columns:repeat(4,1fr); padding:24px 0; margin:24px 0 }
+dl div { padding:0 32px }
+dl div+div { border-left:1px solid var(--line) }
+dd { font-size:30px; line-height:1.3; font-weight:600; margin-top:8px }
+dd small { margin-left:4px; font-weight:500 }
+#pending { color:var(--blue) }
+.columns { display:grid; grid-template-columns:minmax(0,2fr) minmax(320px,1fr); align-items:start; gap:24px }
+.section-title { padding:16px 24px; min-height:76px; display:flex; align-items:center }
+#searchForm { position:relative; width:min(220px,60%) }
+#searchForm svg { position:absolute; left:12px; top:13px; color:var(--muted) }
+input, textarea, select { display:block; width:100%; min-width:0 }
+input::placeholder { color:var(--muted) }
+#query { padding-left:40px; font-size:14px; background:var(--paper); border-color:var(--line) }
+table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:14px }
+th, td { text-align:right; padding:16px 8px; overflow-wrap:anywhere }
+th { font-weight:500; background:var(--paper); padding-block:8px }
+th:first-child,td:first-child { text-align:left; padding-left:24px; width:32% }
+th:nth-child(2) { width:29% }
+td:first-child { font-weight:600 }
+th:last-child, td:last-child { padding-right:24px; width:22% }
+tr+tr, li, .footer { border-top:1px solid var(--line) }
+.footer { padding:16px 24px; flex-wrap:wrap }
+ul { list-style:none; padding:0; max-height:480px; overflow:auto }
+li { padding:12px 12px 12px 24px }
+li button { color:var(--red) }
+li small { display:block; margin-top:4px }
+code,textarea { font:15px/1.5 Consolas,monospace; overflow-wrap:anywhere }
+.empty { padding:40px 16px; text-align:center; color:var(--muted); font-size:14px }
+.empty svg { display:block; width:36px; height:36px; margin:0 auto 12px; stroke-width:1.25 }
+#login, dialog { width:min(100%,420px); margin:8vh auto 0; padding:32px; box-shadow:0 8px 32px #20375c0a }
+#login h1 { font-size:28px }
+label { display:block; margin:24px 0 8px }
+#login button { margin:24px 0 12px; width:100% }
+#code { white-space:pre-wrap; word-break:break-all; max-height:35dvh }
+dialog { width:min(100% - 32px,440px); margin:auto; color:var(--ink); max-height:90dvh; overflow:auto }
+dialog::backdrop { background:#0a193c66 }
+.actions { justify-content:flex-end; margin-top:24px }
+#message, [role=alert] { margin-top:12px; color:var(--red) }
+#loading { text-align:center }
+@media(max-width:940px) {
+  .columns { grid-template-columns:1fr }
+  dl div { padding:0 16px }
+  dd { font-size:26px }
+}
+@media(max-width:640px) {
+  .wrap { width:calc(100% - 32px) }
+  header .row { min-height:64px }
+  .brand { font-size:18px }
+  .brand svg { width:26px; height:26px }
+  .brand span, #tools span, #tools svg { display:none }
+  #tools, .columns { gap:4px }
+  #tools button { padding:8px }
+  main { padding:24px 0 }
+  h1 { font-size:24px }
+  #updated { font-size:12px }
+  #create { padding:8px 12px; font-size:14px }
+  dl { grid-template-columns:1fr 1fr; gap:20px 0; margin:16px 0; padding:16px 0 }
+  dl div:nth-child(3) { border:0 }
+  dd { font-size:24px; margin-top:4px }
+  .columns { gap:16px }
+  .section-title, .footer, li { padding:12px 16px; min-height:0 }
+  .section-title { font-size:16px }
+  #query { font-size:16px }
+  #login,dialog { padding:24px }
+  thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  table, tbody { display:block }
+  tr { padding:12px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; border-top:1px solid var(--line) }
+  td, td:first-child, td:last-child { width:auto; padding:0; text-align:left }
+  td:nth-child(2),td:nth-child(3) { grid-row:2; font-size:12px; color:var(--muted) }
+  td:nth-child(2)::before { content:"最近上传 " }
+  td:nth-child(3)::after { content:" 个版本" }
+  td:nth-child(3),td:last-child { text-align:right }
+  td:last-child { grid-area:1/2 }
+}
+@media(max-width:360px) {
+  #create svg { display:none }
+  .brand { font-size:16px }
+  h1 { font-size:21px }
+  .section-title { padding-inline:12px }
+  h2 { font-size:16px }
+}

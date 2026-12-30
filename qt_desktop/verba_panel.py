@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, Qt, Slot
-from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QInputDialog, QLineEdit, QListWidget,
-                               QListWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QLineEdit, QListWidget,
+                               QListWidgetItem, QVBoxLayout, QWidget)
 
 from runtime import write_json
 from ui import box, button, choose, label, scroll_body, toolbar
@@ -21,6 +21,19 @@ def field(placeholder="", *, secret=False):
     edit.setPlaceholderText(placeholder)
     if secret:
         edit.setEchoMode(QLineEdit.EchoMode.Password)
+        edit.container = QWidget()
+        edit.toggle = button("显示", style="Quiet")
+        edit.toggle.setCheckable(True)
+        def reveal(visible):
+            edit.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
+            edit.toggle.setText("隐藏" if visible else "显示")
+            edit.toggle.setAccessibleName(edit.toggle.text() + edit.accessibleName())
+        edit.toggle.toggled.connect(reveal)
+        edit.textChanged.connect(lambda text: None if text else edit.toggle.setChecked(False))
+        row = toolbar(edit, edit.toggle)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setStretch(0, 1)
+        edit.container.setLayout(row)
     return edit
 
 
@@ -33,6 +46,8 @@ class CloudPanel(QDialog):
         super().__init__(window)
         self.control = c = window.verba
         self.resize(480, 420)
+        self.compact = False
+        self.expanded_height = self.height()
         layout = QVBoxLayout(self)
         scroll, body = scroll_body()
         body.setContentsMargins(14, 12, 14, 12)
@@ -49,12 +64,12 @@ class CloudPanel(QDialog):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.username = field("3–32 个字，支持中文")
         self.username.setMaxLength(32)
-        self.password = field("15–128 个字符", secret=True)
+        self.password = field(secret=True)
         self.again = field(secret=True)
         self.code = field(secret=True)
         for text, edit in (("用户名", self.username), ("登录密码", self.password), ("确认登录密码", self.again),
                            ("邀请码", self.code)):
-            form.addRow(text, edit)
+            form.addRow(text, edit if edit is self.username else edit.container)
             edit.setAccessibleName(text)
         login.addLayout(form)
         self.stay = QCheckBox("保持登录（公用设备请取消）")
@@ -76,34 +91,39 @@ class CloudPanel(QDialog):
         self.sync_toggle = button("学习同步", style="Quiet")
         self.sync_toggle.setCheckable(True)
         self.sync_toggle.toggled.connect(self.render)
-        body.addWidget(self.sync_toggle)
         self.account = label("")
         body.addWidget(self.account)
         self.connected, inside = box("Flat", 0, 9)
         body.addWidget(self.connected)
-        inputs = QFormLayout()
+        body.addWidget(self.sync_toggle)
+        self.options, options = box("Flat", 0, 8)
+        body.addWidget(self.options)
+        self.inputs = inputs = QFormLayout()
         self.secret = field(secret=True)
         self.repeat = field("仅首次创建空档案时填写", secret=True)
-        inputs.addRow("同步口令", self.secret)
-        inputs.addRow("重复口令", self.repeat)
+        for caption, edit in (("同步口令", self.secret), ("重复口令", self.repeat)):
+            inputs.addRow(caption, edit.container)
+            edit.setAccessibleName(caption)
+            edit.toggle.setAccessibleName("显示" + caption)
         inside.addLayout(inputs)
         self.remember = QCheckBox("用此 Windows 用户保护并记住同步口令")
-        self.auto = QCheckBox("自动同步（先确认一次合并）")
+        self.auto = QCheckBox("自动同步")
         self.remember.toggled.connect(self.settings)
         self.auto.toggled.connect(self.settings)
-        inside.addWidget(self.remember)
-        inside.addWidget(self.auto)
+        options.addWidget(self.remember)
+        options.addWidget(self.auto)
         self.sync_button = button("预览并同步", lambda: c.sync(self), "Primary")
-        inside.addLayout(toolbar(self.sync_button, button("历史版本", self.history), None))
+        inside.addWidget(self.sync_button)
+        options.addLayout(toolbar(button("历史版本", self.history), None))
         self.listing = QListWidget()
         self.listing.setMinimumHeight(102)
         self.listing.setWordWrap(True)
         self.listing.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.listing.hide()
-        inside.addWidget(self.listing)
+        options.addWidget(self.listing)
         self.action = button("处理所选项", self.selection)
         self.action.hide()
-        inside.addWidget(self.action)
+        options.addWidget(self.action)
         body.addStretch(1)
         self.status = label("", "Muted")
         layout.addWidget(self.status)
@@ -129,14 +149,16 @@ class CloudPanel(QDialog):
         self.hint.setVisible(mode != 0)
         self.hint.setText("输入原用户名和上次保存的恢复码。重置后其他设备需重新登录。" if mode == 2 else
                           "注册后请保存恢复码，忘记密码时需要用到。")
-        self.password.setPlaceholderText("15–128 个字符" if mode else "输入登录密码")
-        self.form.setRowVisible(self.again, mode != 0)
-        self.form.setRowVisible(self.code, mode != 0)
+        self.password.setPlaceholderText("6–128 个字符" if mode else "输入登录密码")
+        self.form.setRowVisible(self.again.container, mode != 0)
+        self.form.setRowVisible(self.code.container, mode != 0)
         for edit, caption in ((self.password, "新密码" if mode == 2 else "登录密码"),
                               (self.again, "确认新密码" if mode == 2 else "确认登录密码"),
                               (self.code, "恢复码" if mode == 2 else "邀请码")):
             edit.setAccessibleName(caption)
-            self.form.labelForField(edit).setText(caption)
+            self.form.labelForField(edit.container).setText(caption)
+            edit.toggle.setChecked(False)
+            edit.toggle.setAccessibleName("显示" + caption)
             edit.clear()
         self.submit.setText(["登录", "创建账号", "重置密码"][mode])
         if hasattr(self, "status"):
@@ -150,23 +172,37 @@ class CloudPanel(QDialog):
         self.setWindowTitle("我的账号" if linked else "登录与注册")
         self.title.setText("我的账号" if linked else ["登录", "注册", "忘记密码"][self.mode])
         self.login.setVisible(not linked)
+        modern = linked and bool(c.client.mode)
         self.sync_toggle.setVisible(linked)
-        self.sync_toggle.setText("收起学习同步" if self.sync_toggle.isChecked() else "学习同步")
-        self.connected.setVisible(linked and self.sync_toggle.isChecked())
+        self.sync_toggle.setText("收起设置" if self.sync_toggle.isChecked() else "同步与账号设置")
+        self.connected.setVisible(linked)
+        self.options.setVisible(linked and self.sync_toggle.isChecked())
+        compact = linked and (c.managed or bool(c.secret)) and not self.sync_toggle.isChecked()
+        if compact != self.compact:
+            if compact:
+                self.expanded_height = self.height()
+            self.resize(self.width(), min(self.expanded_height, 260) if compact else self.expanded_height)
+            self.compact = compact
+        self.inputs.setRowVisible(self.secret.container, not c.managed and not c.secret)
+        self.inputs.setRowVisible(self.repeat.container, not modern and not c.secret)
+        self.remember.setVisible(not c.managed)
+        self.sync_button.setText("立即同步" if c.digest and (c.managed or c.secret) else
+                                 "开始同步" if c.managed else "解锁并同步")
         self.account.setVisible(linked)
         self.logout.setVisible(linked)
-        self.remove.setVisible(linked)
+        self.remove.setVisible(linked and self.sync_toggle.isChecked())
         self.status.setText(c.message)
-        for widget in (self.login, self.connected, self.sync_toggle, self.logout, self.remove):
+        for widget in (self.login, self.connected, self.options, self.sync_toggle, self.logout, self.remove):
             widget.setEnabled(not c.job)
         if linked:
             service = c.client.base.removesuffix("/v1")
-            self.account.setText("已登录" if service == DEFAULT_SERVICE else service)
-        self.secret.setPlaceholderText("本次已解锁" if c.secret else "仅在本机加解密")
+            name = c.client.grant.get("username", "")
+            self.account.setText(" · ".join(filter(None, [name, "已登录" if service == DEFAULT_SERVICE else service])))
+        self.secret.setPlaceholderText("输入以前设置的同步口令" if modern else "仅在本机加解密")
         with QSignalBlocker(self.auto), QSignalBlocker(self.remember):
             self.auto.setChecked(c.automatic)
             self.remember.setChecked(c.remember)
-        self.auto.setEnabled(bool(c.secret))
+        self.auto.setEnabled(bool(c.digest and (c.managed or c.secret)))
         self.remember.setEnabled(os.name == "nt" and c.stay)
 
     def settings(self):
@@ -193,8 +229,8 @@ class CloudPanel(QDialog):
         if mode and password != self.again.text():
             self.status.setText("两次密码不一致。")
             return
-        if mode and not 15 <= len(password) <= 128:
-            self.status.setText("密码需要 15–128 个字符。")
+        if mode and (not password.strip() or not 6 <= len(password) <= 128):
+            self.status.setText("密码需要 6–128 个字符。")
             return
         if mode and not code.startswith("invite-" if mode == 1 else "recover-"):
             self.status.setText("请填写有效的邀请码。" if mode == 1 else "请填写有效的恢复码。")
@@ -208,7 +244,8 @@ class CloudPanel(QDialog):
             c.stay = self.stay.isChecked()
             self.username.clear()
             self.code.clear()
-            c.message = "登录成功。"
+            c.message = ("首次同步前，请确认本机记录属于你。" if c.managed else
+                         "旧档案需要输入原同步口令。" if c.client.mode else "登录成功。")
             if recovery:
                 self.show_code("请保存恢复码，仅显示一次。忘记密码时需要用到，旧恢复码失效。", recovery)
             if c.linked:
@@ -247,12 +284,30 @@ class CloudPanel(QDialog):
         c.perform(c.client, lambda _, client=c.client: client.logout(),
                   lambda _: setattr(c, "message", "已退出，本机记录已保留。"), owner=self, logout=True)
 
+    def current_password(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("删除账号")
+        layout = QVBoxLayout(dialog)
+        edit = field(secret=True)
+        edit.setAccessibleName("当前登录密码")
+        edit.toggle.setAccessibleName("显示当前登录密码")
+        layout.addWidget(label("请输入当前登录密码"))
+        layout.addWidget(edit.container)
+        layout.addLayout(toolbar(None, button("取消", dialog.reject), button("继续", dialog.accept, "Primary")))
+        edit.returnPressed.connect(dialog.accept)
+        edit.setFocus()
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        password = edit.text() if accepted else ""
+        edit.clear()
+        dialog.deleteLater()
+        return password, accepted
+
     def delete_account(self):
         c = self.control
         client = c.client
         if not c.linked or c.job:
             return
-        password, ok = QInputDialog.getText(self, "删除账号", "请输入当前登录密码", QLineEdit.EchoMode.Password)
+        password, ok = self.current_password()
         if not ok or not password or not choose(self, "永久删除此账号、云端学习档案和历史版本？所有设备将退出，本机学习记录会保留。",
                                                  "确认删除账号"):
             return
@@ -269,7 +324,7 @@ class CloudPanel(QDialog):
     def history(self):
         c = self.control
         def show(data):
-            items = [(f"第 {r['version']} 版 · {when(r['ts'])} · {r['size'] // 1024} KiB · {r['device'][:8]}",
+            items = [(f"第 {r['version']} 版 · {when(r['ts'])} · {r['size'] // 1024} KiB",
                       "history", r["version"]) for r in data["versions"]]
             self.show_items(items, "选中版本可找回单条记录，恢复前会导出当前加密档案。" if items else "暂无历史版本。")
         c.perform(c.client, lambda _, client=c.client: client.request("/versions"), show, owner=self)
@@ -301,6 +356,8 @@ class CloudPanel(QDialog):
                   "本机新增 {added} 条，更新 {updated} 条，删除 {deleted} 条。\n"
                   "云端删除 {remote_deleted} 条。相同记录有差异的共 {conflicts} 条。\n"
                   "本机会把当前学习档案合并到此账号。请确认这些记录属于你。").format(**counts)
+        if self.control.managed:
+            prompt += "\n档案由服务器管理密钥，登录后即可同步。"
         return choose(self, prompt, "Verba 云同步预览")
 
     def select_record(self, choices):
@@ -333,7 +390,8 @@ class CloudPanel(QDialog):
         return choices[index] if accepted and index >= 0 else None
 
     def backup(self, wire):
-        path, _ = QFileDialog.getSaveFileName(self, "恢复前导出当前加密档案", "verba-before-recovery.json", "JSON (*.json)")
+        name = "verba-before-account-recovery.json" if self.control.managed else "verba-before-recovery.json"
+        path, _ = QFileDialog.getSaveFileName(self, "恢复前导出当前加密档案", name, "JSON (*.json)")
         if not path:
             return False
         write_json(Path(path), wire)

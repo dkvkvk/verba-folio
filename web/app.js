@@ -210,7 +210,7 @@
         login: root => {
           root.innerHTML = '<section class="vf-account-page"><div class="vf-header"><h1 class="page-title"></h1>' +
             '<p class="page-sub"></p></div><div class="card vf-cloud" id="vf-cloud"></div></section>';
-          syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), () => navigate("sync"));
+          syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), true);
         },
         sync: (root) => window.VerbaSyncPage.render(root,
           { state, openSyncHelp, saveState, showToast, applyAppearance, exportBackup, syncController,
@@ -434,13 +434,16 @@
     updateAccountEntry(quick, quickBackup ? "立即同步" : ["sync", "login"].includes(state.page) ? "返回" : action);
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
+    const sidebarLabel = document.getElementById("sidebar-account-label");
+    sidebarLabel.textContent = action === "登录" ? "登录 / 注册" : action;
     for (const id of ["sync-badge", "mobile-sync-badge"]) {
       const badge = document.getElementById(id);
-      if (badge.textContent !== text) badge.textContent = text;
+      const message = id === "sync-badge" && text === "本机保存 · 登录后可同步" ? "本机保存" : text;
+      if (badge.textContent !== message) badge.textContent = message;
       badge.classList.toggle("sync-pending", pending || failed);
     }
     document.getElementById("mobile-sync-badge").hidden = !pending && !offline && !weak && !failed;
-    document.querySelector("#sidebar [data-quick-sync]").hidden = (!pending && !failed) || offline;
+    document.querySelector("#sidebar [data-quick-sync]").hidden = !!live || (!pending && !failed) || offline;
   }
 
   async function loadStarterVocab() {
@@ -1094,6 +1097,7 @@
       collapseBtn.onclick = () => applySidebarCollapsed(true);
       expandBtn.onclick = () => applySidebarCollapsed(false);
     }
+    document.getElementById("sidebar-account").onclick = openAccount;
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       if (button.id === "quick-sync-btn" && !button.hasAttribute("data-backup")) {
         return ["sync", "login"].includes(state.page) ? goBack("today") : openAccount();

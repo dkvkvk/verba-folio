@@ -41,7 +41,7 @@ class CloudError(RuntimeError):
             401: "授权已过期或被撤销，请重新配对。",
             403: "当前设备尚未获准，请检查配对状态。",
             404: "同步地址或历史版本不存在。",
-            409: "请先在原设备确认配对，或重新生成配对码。",
+            409: "档案或设备状态已变化，请重新登录。",
             412: "云端仍有新记录，请重新预览合并。",
             413: "加密档案超过 9 MiB，请改用文件备份。",
             429: f"操作较频繁，请在 {delay} 秒后重试。",
@@ -63,6 +63,7 @@ class VerbaClient:
         self.rotated = rotated
         self.grant = self.ticket = self.cached = self.pending = None
         self.retry_at = 0
+        self.account_key = ""
         if grant:
             self.accept(grant, restored=True)
 
@@ -72,12 +73,28 @@ class VerbaClient:
                 and type(data.get("expires_in")) is int and data["expires_in"] > 0)
         if self.grant:
             require(all(self.grant[k] == data[k] for k in ("archive", "device")))
-        self.grant = {k: data[k] for k in ("access", "refresh", "archive", "device", "expires_in")}
+        require(data.get("sync_mode") in (None, "account", "passphrase"))
+        require(not self.mode or self.mode == data.get("sync_mode"), "档案同步方式已变化，请重新登录。")
+        self.grant = {k: data[k] for k in ("access", "refresh", "archive", "device", "expires_in", "sync_mode", "username") if k in data}
         self.expires = 0 if restored else time.monotonic() + data["expires_in"]
         self.ticket = None
         if not restored:
             self.rotated()
         return data.get("recovery")
+
+    @property
+    def mode(self):
+        return (self.grant or {}).get("sync_mode")
+
+    def account_secret(self):
+        require(self.mode == "account")
+        if not self.account_key:
+            data = self.request("/archive/key")
+            key = data.get("key")
+            require(data.get("archive") == self.grant["archive"] and isinstance(key, str)
+                    and re.fullmatch("[0-9a-f]{64}", key) and hashlib.sha256(key.encode()).hexdigest() == data.get("key_id"))
+            self.account_key = key
+        return self.account_key
 
     def request(self, path, method="GET", data=None, *, auth=True, headers=None, archive=False):
         require(self.active(), "任务已取消。")
@@ -188,6 +205,7 @@ class VerbaClient:
                 self.request("/session", "DELETE")
         finally:
             self.grant = self.cached = self.pending = self.ticket = None
+            self.account_key = ""
 
     def pull(self, secret, version=None):
         require(secret.strip(), "请填写同步口令。")
@@ -211,9 +229,11 @@ class VerbaClient:
         return self.pending
 
     def put(self, prepared):
-        (tag, _, _), wire, nonce = prepared
+        (tag, _, key_hash), wire, nonce = prepared
         require(wire.get("format") == ENCRYPTED_FORMAT)
         headers = {"If-Match": tag} if tag else {"If-None-Match": "*"}
+        if self.account_key and hashlib.sha256(self.account_key.encode()).digest() == key_hash:
+            headers["X-Verba-Key-Id"] = key_hash.hex()
         result, revision = self.request("/archive", "PUT", wire, archive=True,
                                         headers={**headers, "Idempotency-Key": nonce})
         require(type(result.get("version")) is int and result["version"] > 0)
@@ -225,6 +245,8 @@ class VerbaClient:
 def synchronize(api, secret, *, read, commit, confirm, repeat="", automatic=False, version=None,
                 choose=None, backup=None):
     """Worker-side loop. UI callbacks are synchronous, guarded and executed on the GUI thread."""
+    if not secret and api.mode == "account":
+        secret = repeat = api.account_secret()
     require(secret.strip(), "请填写同步口令。")
     past = api.pull(secret, version).payload if version else None
     for attempt in range(3):

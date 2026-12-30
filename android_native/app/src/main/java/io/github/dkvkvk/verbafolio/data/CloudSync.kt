@@ -27,20 +27,22 @@ internal suspend fun synchronize(
     choose: suspend (List<RestoreItem>) -> RestoreItem? = { null },
     backup: suspend (JsonObject) -> Boolean = { false },
 ): CloudResult? {
-    require(secret.isNotBlank()) { "请输入同步口令。" }
+    val managed = secret.isBlank() && api.managed
+    val credential = if (managed) api.accountSecret() else secret
+    require(credential.isNotBlank()) { "请输入同步口令。" }
     require(!automatic || version == null)
     suspend fun checkActive() {
         currentCoroutineContext().ensureActive()
         check(api.active()) { "同步目标已改变，请重新预览。" }
     }
-    var past = version?.let { api.read(secret, it).payload }
+    var past = version?.let { api.read(credential, it).payload }
     repeat(3) { attempt ->
         checkActive()
         val before = CloudArchive.validate(local.read())
-        val remote = api.read(secret)
+        val remote = api.read(credential)
         checkActive()
         if (remote.payload == null) {
-            require(!automatic && past == null && secret == repeated) { "首次创建请重复输入一致的同步口令。" }
+            require(!automatic && past == null && (managed || secret == repeated)) { "首次创建请重复输入一致的同步口令。" }
         }
         var merged = remote.payload?.let { SyncMerge.merge(before, it) } ?: before
         past?.let {
@@ -55,12 +57,12 @@ internal suspend fun synchronize(
         } else {
             if (!confirm(summary)) return null
             checkActive()
-            if (local.read() != before || api.read(secret).revision != remote.revision) return@repeat
+            if (local.read() != before || api.read(credential).revision != remote.revision) return@repeat
         }
         val digest = CloudArchive.digest(merged)
         val wire = if (digest == CloudArchive.digest(remote.payload)) null else
-            api.prepare(local.wire(merged), digest, secret, remote)
-        if (past != null && !backup(Crypto.encrypt(local.wire(before), secret))) return null
+            api.prepare(local.wire(merged), digest, credential, remote)
+        if (past != null && !backup(Crypto.encrypt(local.wire(before), credential))) return null
         checkActive()
         if (!local.commit(before, merged, api.active)) return@repeat
         past = null // Any selected history item is now a local edit, even on a 412 or timeout.

@@ -643,9 +643,13 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                         it.copyBounded(buffer, Crypto.BACKUP_LIMIT.toLong())
                     }
                     val wire = Crypto.parse(buffer.toByteArray())
-                    val data = Crypto.decrypt(wire, passphrase)
+                    val name = backupName(uri)
+                    val key = if (wire.str("format") == Crypto.FORMAT && name.startsWith("verba-before-account-")) {
+                        cloud.backupSecret().also { require(it.isNotEmpty()) { "请先用原账号同步一次，再导入这份备份。" } }
+                    } else passphrase
+                    val data = Crypto.decrypt(wire, key)
                     val format = if (wire.str("format") == Crypto.FORMAT) "加密备份" else "明文备份"
-                    val source = backupName(uri).let { if (it.isEmpty()) format else "$format · $it" }
+                    val source = if (name.isEmpty()) format else "$format · $name"
                     ArchiveHealth.preview(store.snapshot(), data).copy(source = source)
                 }
             } finally { loading.value = false }

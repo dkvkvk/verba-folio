@@ -409,7 +409,11 @@
         let passphrase = find("cloud-passphrase").value || "";
         let probe;
         try { probe = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { /* Handled by parseBackupAsync. */ }
-        if (probe?.format === sync.ENCRYPTED_FORMAT && !passphrase) {
+        let parsed;
+        if (probe?.format === sync.ENCRYPTED_FORMAT && file.name.startsWith("verba-before-account-")) {
+          parsed = await syncController.verba.readAccountBackup(text);
+        }
+        if (probe?.format === sync.ENCRYPTED_FORMAT && !passphrase && !parsed) {
           passphrase = await window.VerbaExperience.ask({
             title: "解密学习备份",
             message: "请输入导出备份时设置的口令。",
@@ -419,7 +423,7 @@
           });
           if (passphrase === null) { setStatus("已取消备份导入。"); return; }
         }
-        const parsed = await window.VerbaSync.parseBackupAsync(text, passphrase);
+        parsed ||= await window.VerbaSync.parseBackupAsync(text, passphrase);
         if (!input.isConnected) return;
         const version = progressVersion();
         const before = state.snapshot, records = state.webRecords;

@@ -1,0 +1,213 @@
+"""Independent loopback-only admin service. Never mount on the public sync API."""
+import argparse
+import os
+import re
+import sqlite3
+import time
+from contextlib import closing, contextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from .api import RateLimit, error, origin, read_body, unpack
+from .passkeys import Passkeys, initialize
+from .store import Problem, digest, issue_invite, require, token
+
+TTL = 1200
+UI = Path(__file__).with_name("admin_ui")
+
+
+class AdminStore:
+    """Use existing tables only. A wrong path must never create a database."""
+    def __init__(self, path, clock=time.time):
+        self.path = Path(path).resolve(strict=True)
+        self.clock = clock
+        with self.transaction() as (db, _):
+            for query in ("SELECT username,archive FROM accounts", "SELECT id FROM archives",
+                          "SELECT hash,expires FROM invites", "SELECT archive,version,ts,length(body) FROM versions"):
+                db.execute(query + " LIMIT 0")
+
+    @contextmanager
+    def transaction(self, write=False):
+        uri = self.path.as_uri() + ("?mode=rw" if write else "?mode=ro")
+        with closing(sqlite3.connect(uri, uri=True, timeout=4)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db, int(self.clock())
+
+    def create(self, count, lifetime):
+        with self.transaction(True) as (db, now):
+            items = []
+            for _ in range(count):
+                code, expires = issue_invite(db, now, lifetime)
+                items.append(dict(code=code, id=digest(code)[:16], expires=expires))
+            return {"items": items}
+
+    def revoke(self, key):
+        require(isinstance(key, str) and re.fullmatch("[0-9a-f]{16}", key))
+        with self.transaction(True) as (db, now):
+            removed = db.execute("DELETE FROM invites WHERE substr(hash,1,16)=? AND expires>?", (key, now))
+            require(removed.rowcount == 1, 409, "invite_unavailable")
+
+    def overview(self, query, page):
+        with self.transaction() as (db, now):
+            total = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
+            archives = db.execute("SELECT count(*) FROM archives").fetchone()[0]
+            retained, size = db.execute("SELECT count(*),coalesce(sum(length(body)),0) FROM versions").fetchone()
+            match = db.execute("SELECT count(*) FROM accounts WHERE instr(username,?)", (query,)).fetchone()[0]
+            page = min(page, max(1, (match + 19) // 20))
+            users = db.execute("""
+                SELECT a.username, count(v.version) AS versions, max(v.ts) AS updated,
+                       coalesce(sum(length(v.body)),0) AS bytes
+                FROM (SELECT username,archive FROM accounts WHERE instr(username,?)
+                      ORDER BY username LIMIT 20 OFFSET ?) AS a
+                LEFT JOIN versions v ON v.archive=a.archive GROUP BY a.username ORDER BY a.username
+            """, (query, (page - 1) * 20))
+            invites = db.execute("SELECT substr(hash,1,16) AS id, expires FROM invites "
+                                 "WHERE expires>? ORDER BY expires DESC, rowid DESC", (now,))
+            return dict(total=total, archives=archives, versions=retained, bytes=size,
+                        database=self.path.stat().st_size, match=match, page=page,
+                        users=list(map(dict, users)), invites=list(map(dict, invites)), now=now)
+
+
+def admin_for(store, public_origin, key_file, *, clock=time.time):
+    target = urlsplit(origin(public_origin))
+    require(target.hostname.rstrip(".") not in {"red2blue.xyz", "rfid.red2blue.xyz", "sensor.red2blue.xyz",
+                                               "control.red2blue.xyz", "dkvkvk.github.io"})
+    secure = target.scheme == "https"
+    cookie = "__Host-vf-admin" if secure else "vf-local-admin"
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    sessions = {}
+    attempts, creation = RateLimit(6), RateLimit(20)
+    keys = Passkeys(key_file, public_origin, clock)
+
+    @api.exception_handler(Problem)
+    async def problem(_, exc):
+        return error(exc.status, exc.code)
+
+    @api.middleware("http")
+    async def guard(req: Request, call_next):
+        headers = req.headers
+        if (headers.getlist("host") != [target.netloc] or
+                any(len(headers.getlist(k)) > 1 for k in ("origin", "cookie", "content-type", "content-length")) or
+                ("origin" in headers and headers["origin"] != public_origin) or
+                (req.method == "POST" and headers.get("origin") != public_origin)):
+            response = error(403, "origin_denied")
+        else:
+            try:
+                response = await call_next(req)
+            except (OSError, sqlite3.Error):
+                response = error(503, "storage_unavailable")
+        response.headers.update({
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+                                       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        })
+        return response
+
+    @api.get("/")
+    def index():
+        return Response((UI / "index.html").read_bytes(), media_type="text/html")
+
+    @api.get("/admin.css")
+    def css():
+        return Response((UI / "admin.css").read_bytes(), media_type="text/css")
+
+    @api.get("/admin.js")
+    def js():
+        return Response((UI / "admin.js").read_bytes(), media_type="text/javascript")
+
+    def session(req):
+        key = digest(req.cookies.get(cookie, ""))
+        require(sessions.get(key, 0) > clock(), 401, "login_required")
+        return key
+
+    @api.post("/api/begin")
+    async def begin(req: Request):
+        data = unpack(await read_body(req, 1024))
+        require(set(data) <= {"setup"})
+        require(attempts.admit("begin"), 429, "slow_down")
+        return keys.begin(data.get("setup"))
+
+    @api.post("/api/login")
+    async def login(req: Request):
+        data = unpack(await read_body(req, 32768))
+        require(set(data) == {"ticket", "credential"})
+        require(attempts.admit("finish"), 429, "slow_down")
+        keys.finish(data["ticket"], data["credential"])
+        for key in list(sessions):
+            if sessions[key] <= clock():
+                del sessions[key]
+        sessions.pop(digest(req.cookies.get(cookie, "")), None)
+        value = token()
+        sessions[digest(value)] = int(clock()) + TTL
+        response = JSONResponse({"ok": True})
+        response.set_cookie(cookie, value, max_age=TTL, secure=secure, httponly=True, samesite="strict")
+        return response
+
+    @api.post("/api/logout")
+    async def logout(req: Request):
+        require(not unpack(await read_body(req, 1024)))
+        sessions.pop(digest(req.cookies.get(cookie, "")), None)
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(cookie, secure=secure, httponly=True, samesite="strict")
+        return response
+
+    @api.post("/api/overview")
+    async def overview(req: Request):
+        data = unpack(await read_body(req, 1024))
+        session(req)
+        query, page = data.get("query", ""), data.get("page", 1)
+        require(isinstance(query, str) and len(query) <= 32 and query.isprintable()
+                and type(page) is int and page >= 1)
+        result = await run_in_threadpool(store.overview, query.strip().lower(), page)
+        result["sessionExpires"] = sessions[session(req)]
+        return result
+
+    @api.post("/api/invites")
+    async def invite(req: Request):
+        data = unpack(await read_body(req, 1024))
+        session(req)
+        count, lifetime = data.get("count", 1), data.get("lifetime", 3600)
+        require(set(data) <= {"count", "lifetime"} and type(count) is int and count in (1, 5, 10)
+                and type(lifetime) is int and lifetime in (900, 3600, 86400, 604800))
+        require(creation.admit("create"), 429, "slow_down")
+        return await run_in_threadpool(store.create, count, lifetime)
+
+    @api.post("/api/invites/revoke")
+    async def revoke(req: Request):
+        data = unpack(await read_body(req, 1024))
+        session(req)
+        require(set(data) == {"id"})
+        await run_in_threadpool(store.revoke, data["id"])
+        return {"ok": True}
+
+    return api
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--key-file", required=True, type=Path)
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("init").add_argument("--setup-hash", required=True)
+    start = actions.add_parser("serve")
+    start.add_argument("--db", type=Path, required=True)
+    start.add_argument("--origin", required=True)
+    start.add_argument("--port", type=int, default=8788)
+    args = parser.parse_args()
+    os.umask(0o077)
+    if args.action == "init":
+        initialize(args.key_file, args.setup_hash, time.time())
+        return
+    app = admin_for(AdminStore(args.db), args.origin, args.key_file)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False,
+                access_log=False, limit_concurrency=16, ws="none")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,6 @@
 """Single-node store. Device grants, receipts and immutable revisions share one transaction."""
 import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -19,6 +20,8 @@ CREATE TABLE IF NOT EXISTS archives(
 CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts(
     username TEXT PRIMARY KEY, archive TEXT NOT NULL UNIQUE REFERENCES archives(id), password_hash TEXT);
+CREATE TABLE IF NOT EXISTS account_sync(
+    archive TEXT PRIMARY KEY REFERENCES accounts(archive) ON DELETE CASCADE, key_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(
     id TEXT PRIMARY KEY, archive TEXT NOT NULL REFERENCES archives(id), name TEXT NOT NULL,
     access TEXT UNIQUE, refresh TEXT UNIQUE, access_until INTEGER, refresh_until INTEGER, seen INTEGER);
@@ -83,6 +86,13 @@ def event(db, now, action, archive, device=None):
     db.execute("DELETE FROM events WHERE rowid <= (SELECT max(rowid) FROM events) - 2000")
 
 
+def issue_invite(db, now, lifetime=3600):
+    code = "invite-" + token()
+    db.execute("DELETE FROM invites WHERE expires<=?", (now,))
+    db.execute("INSERT INTO invites VALUES (?,?)", (digest(code), now + lifetime))
+    return code, now + lifetime
+
+
 class Store:
     def __init__(self, path, *, clock=time.time, capacity=None):
         self.path = Path(path).absolute()
@@ -109,11 +119,8 @@ class Store:
             db.close()
 
     def invite(self, lifetime=3600):
-        code = "invite-" + token()
         with self.transaction() as (db, now):
-            db.execute("DELETE FROM invites WHERE expires<=?", (now,))
-            db.execute("INSERT INTO invites VALUES (?,?)", (digest(code), now + lifetime))
-        return code
+            return issue_invite(db, now, lifetime)[0]
 
     def recovery(self, archive):
         code = "recover-" + token()
@@ -133,7 +140,49 @@ class Store:
             event(db, now, "grant", archive, device)
         db.execute("UPDATE devices SET access=?,refresh=?,access_until=?,refresh_until=?,seen=? WHERE id=?",
                    (digest(access), digest(refresh), now + ACCESS_TTL, now + REFRESH_TTL, now, device))
-        return dict(archive=archive, device=device, access=access, refresh=refresh, expires_in=ACCESS_TTL)
+        grant = dict(archive=archive, device=device, access=access, refresh=refresh, expires_in=ACCESS_TTL)
+        row = Store._account_sync(db, archive)
+        if row:
+            grant.update(username=row["username"], sync_mode="account" if not row["head"] or row["key_id"] else "passphrase")
+        return grant
+
+    @staticmethod
+    def _account_sync(db, archive):
+        return db.execute("SELECT username, head, key_id FROM accounts JOIN archives ON archives.id=accounts.archive "
+                          "LEFT JOIN account_sync USING(archive) WHERE accounts.archive=?", (archive,)).fetchone()
+
+    @property
+    def key_file(self):
+        return self.path.with_name(self.path.name + ".sync-key")
+
+    def _account_key(self, db, archive, *, initialize=False, path=None):
+        # The SQLite writer lock serializes initialization and the first conditional PUT.
+        # Never generate a replacement for a missing key after a managed write.
+        path = path or self.key_file
+        known = db.execute("SELECT archive,key_id FROM account_sync LIMIT 1").fetchone() if initialize else None
+        if initialize and not os.path.lexists(path) and not known:
+            with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+                stream.write(secrets.token_bytes(32))
+                stream.flush()
+                os.fsync(stream.fileno())
+        require(not path.is_symlink() and path.is_file(), 503, "sync_key_unavailable")
+        master = path.read_bytes()
+        require(len(master) == 32, 503, "sync_key_unavailable")
+        def derive(identifier):
+            return hmac.digest(master, b"verba-folio/account-sync/v1/" + identifier.encode("ascii"), "sha256").hex()
+        # Reject an accidental key swap before a new account can commit under a
+        # different master and render the whole snapshot impossible to restore.
+        if known:
+            require(digest(derive(known["archive"])) == known["key_id"], 503, "sync_key_unavailable")
+        return derive(archive)
+
+    def sync_key(self, bearer):
+        with self.authorized(bearer) as (db, _, archive, _):
+            row = self._account_sync(db, archive)
+            require(row and (not row["head"] or row["key_id"]), 409, "passphrase_required")
+            key = self._account_key(db, archive, initialize=True)
+            require(not row["key_id"] or row["key_id"] == digest(key), 503, "sync_key_unavailable")
+            return dict(archive=archive, key=key, key_id=digest(key))
 
     @staticmethod
     def _revoke(db, now, archive, device):
@@ -146,7 +195,7 @@ class Store:
     def account(self, user, password, name, code=None):
         user = username(user)
         name = device_name(name)
-        require(isinstance(password, str) and 15 <= len(password) <= 128 and password.strip()
+        require(isinstance(password, str) and 6 <= len(password) <= 128 and password.strip()
                 and not re.search("[\ud800-\udfff]", password), 400, "password_length")
         # Expensive work never holds SQLite's writer lock. Recheck inside the grant transaction.
         if code is not None:
@@ -329,7 +378,7 @@ class Store:
                               "WHERE archive=? AND version<? ORDER BY version DESC LIMIT ?", (archive, before, limit))
             return dict(versions=list(map(dict, rows)))
 
-    def write(self, bearer, body, nonce, match, create):
+    def write(self, bearer, body, nonce, match, create, key_id=None):
         require(isinstance(nonce, str) and re.fullmatch(r"[a-zA-Z0-9_-]{16,96}", nonce), 400, "nonce_required")
         require((match is not None) != (create is not None), 428, "condition_required")
         require(create is None or create == "*")
@@ -347,6 +396,16 @@ class Store:
                 require(current and match == current[0], 412, "pull_again")
             else:
                 require(create == "*", 412, "pull_again")
+            # Only the first successful write can choose a mode. Old clients never
+            # send a key ID and cannot overwrite an account-managed revision.
+            row = self._account_sync(db, archive)
+            if key_id is not None:
+                require(row and (not head or row["key_id"] == key_id), 409, "sync_mode_changed")
+                require(digest(self._account_key(db, archive)) == key_id, 409, "sync_key_changed")
+                if not head:
+                    db.execute("INSERT INTO account_sync VALUES(?,?)", (archive, key_id))
+            else:
+                require(not row or not row["key_id"], 409, "update_client")
             version = head + 1
             etag = '"' + uid() + '"'
             db.execute("INSERT INTO versions VALUES(?,?,?,?,?,?)", (archive, version, etag, device, now, body))
@@ -387,7 +446,7 @@ class Store:
         dest = target.with_name(f".restore-{uid()}.sqlite")
         dest.touch(mode=0o600, exist_ok=False)
         try:
-            cls._restore_offline(source, dest)
+            cls._restore_offline(source, dest, target.with_name(target.name + ".sync-key"))
             # Never expose a database with old sessions or overwrite a live target.
             os.link(dest, target)
         finally:
@@ -395,7 +454,7 @@ class Store:
         return cls(target)
 
     @classmethod
-    def _restore_offline(cls, source, dest):
+    def _restore_offline(cls, source, dest, key_path):
         with closing(sqlite3.connect(Path(source).absolute().as_uri() + "?mode=ro", uri=True)) as db:
             require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", 500, "integrity")
             db.execute("SELECT id,head FROM archives").fetchall()
@@ -407,6 +466,9 @@ class Store:
                 db.backup(copy)
         result = cls(dest)
         with result.transaction() as (db, now):
+            # Provision the separately protected key before making a restored DB live.
+            for archive, key_id in db.execute("SELECT archive,key_id FROM account_sync"):
+                require(digest(result._account_key(db, archive, path=key_path)) == key_id, 503, "sync_key_unavailable")
             db.execute("DELETE FROM invites")
             db.execute("DELETE FROM pairings")
             db.execute("DELETE FROM receipts")

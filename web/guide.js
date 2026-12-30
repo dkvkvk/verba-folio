@@ -179,7 +179,7 @@
         mobileSide: "bottom",
         kicker: "三端无缝接力",
         title: "「云端互通」与命令面板（Ctrl+K）",
-        body: "所有记录默认保存在本机；配置同步口令后可与 Windows 桌面版、Android 原生版端到端加密同步，随时可在左下角重看指引。",
+        body: "学习记录先保存在本机。登录后确认一次合并，就能与 Windows 和 Android 同步。已有独立口令的旧档案仍用原口令。",
         finalActions: true,
       },
     ];
@@ -475,7 +475,7 @@
           <div class="guide-grid">
             <div class="guide-card">
               <strong>方式一 · 云端双向同步</strong>
-              <p class="muted">登录 Verba 账号并设置单独的同步口令。第一次确认合并后，三端默认加密保存到服务器。</p>
+              <p class="muted">登录后点「开始同步」，确认本机记录属于你。首次合并后默认自动保存。旧档案请用原同步口令。</p>
               <div class="row" style="margin-top:8px;">
                 <button type="button" class="guide-inline-link jump-tab" data-topic="cloud">其他通道配置 →</button>
                 <button type="button" class="guide-inline-link jump-sync" data-go="sync">前往云端互通 →</button>

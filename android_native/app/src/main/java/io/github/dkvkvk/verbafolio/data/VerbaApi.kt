@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -18,7 +19,7 @@ internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String 
         "account_required" -> "请用用户名和密码登录后再删除账号。"
         "invalid_login" -> "用户名或登录密码不正确。"
         "username_format" -> "用户名用 3–32 个汉字、字母、数字、短横线或下划线。"
-        "password_length" -> "登录密码需要 15–128 个字符。"
+        "password_length" -> "登录密码需要 6–128 个字符。"
         "registration_failed" -> "注册未完成，请核对用户名和邀请或恢复信息。"
         "invalid_credential" -> "邀请码或恢复码无效或已过期。"
         "approval_pending" -> "请先在原设备核对名称并批准，再点完成配对。"
@@ -61,6 +62,10 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
     var grant: JsonObject? = null
         private set
     val archive get() = grant?.str("archive").orEmpty()
+    val mode get() = grant?.str("sync_mode").orEmpty()
+    val managed get() = mode == "account"
+    @Volatile var accountKey = ""
+        private set
     val device get() = grant?.str("device").orEmpty()
     private var expiry = 0L
     private var retryAt = 0L
@@ -80,7 +85,9 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
         require(life in 1..86400 && listOf("archive", "device").all { id.matches(data.str(it)) } &&
             listOf("access", "refresh").all { token.matches(data.str(it)) } &&
             (grant == null || data.str("archive") == archive && data.str("device") == device)) { "授权响应无效。" }
-        grant = JsonObject(data.filterKeys { it in setOf("archive", "device", "access", "refresh", "expires_in") })
+        require(data.str("sync_mode") in setOf("", "account", "passphrase") &&
+            (mode.isEmpty() || mode == data.str("sync_mode"))) { "档案同步方式已变化，请重新登录。" }
+        grant = JsonObject(data.filterKeys { it in setOf("archive", "device", "access", "refresh", "expires_in", "username", "sync_mode") })
         expiry = if (restoring) 0 else System.currentTimeMillis() + life * 1000
         ticket = ""
         if (!restoring) rotated()
@@ -137,6 +144,21 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
     private fun post(path: String, data: JsonObject, auth: Boolean = true) =
         checkNotNull(request(path, "POST", data, auth).payload)
 
+    private fun keyId(key: String) = MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray())
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    fun accountSecret(): String {
+        check(managed)
+        if (accountKey.isBlank()) {
+            val data = checkNotNull(request("/archive/key").payload)
+            val key = data.str("key")
+            require(data.str("archive") == archive && key.matches(Regex("[a-f0-9]{64}")) &&
+                data.str("key_id") == keyId(key)) { "云端暂时无法打开档案，本机记录已保留。" }
+            accountKey = key
+        }
+        return accountKey
+    }
+
     fun signIn(name: String, user: String, password: String, code: String? = null): String {
         check(grant == null)
         val data = buildJsonObject {
@@ -173,7 +195,7 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
 
     fun logout() {
         try { if (grant != null) request("/session", "DELETE") }
-        finally { grant = null; cached = null; pending = null; ticket = "" }
+        finally { grant = null; cached = null; pending = null; ticket = ""; accountKey = "" }
     }
 
     override fun pull(): RemoteArchive {
@@ -204,8 +226,10 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
     override fun push(payload: JsonObject, previous: RemoteArchive): String {
         val tag = previous.revision
         require(payload.str("format") == Crypto.FORMAT && (tag == null && previous.payload == null || tag != null && strong.matches(tag)))
-        val nonce = pending?.takeIf { it.tag == tag && it.wire == payload }?.nonce ?: UUID.randomUUID().toString()
-        val headers = if (tag != null) mapOf("If-Match" to tag) else mapOf("If-None-Match" to "*")
+        val prepared = pending?.takeIf { it.tag == tag && it.wire == payload }
+        val nonce = prepared?.nonce ?: UUID.randomUUID().toString()
+        val headers = if (tag != null) mutableMapOf("If-Match" to tag) else mutableMapOf("If-None-Match" to "*")
+        if (accountKey.isNotEmpty() && prepared?.secret == accountKey) headers["X-Verba-Key-Id"] = keyId(accountKey)
         val result = request("/archive", "PUT", payload, headers = headers + ("Idempotency-Key" to nonce), file = true)
         require((result.payload?.str("version")?.toLongOrNull() ?: 0) > 0)
         cached = RemoteArchive(payload, result.revision)

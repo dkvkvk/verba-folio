@@ -62,11 +62,15 @@ async function login(page, code, username = "互通测试_a", password = loginPa
   await page.locator("#vf-join").click();
 }
 async function preview(page, create=false) {
-  await page.locator("#vf-secret").fill(secret);
+  await page.locator("#vf-sync:enabled").waitFor();
+  if (await page.locator("#vf-secret").isVisible()) await page.locator("#vf-secret").fill(secret);
   if (create) await page.locator("#vf-repeat").fill(secret);
   await page.locator("#vf-sync").click();
   const box = page.getByRole("dialog", { name:"Verba 云同步预览" });
-  await box.waitFor();
+  await box.waitFor().catch(async error => {
+    console.error("Preview state",await page.locator("#vf-detail").textContent(),errors);
+    throw error;
+  });
   return box;
 }
 const status = async (page, text) => page.locator("#vf-detail").filter({hasText:text}).waitFor();
@@ -114,9 +118,22 @@ async function directLogin(browser, plain) {
   assert.equal(await page.locator("#vf-url,#vf-name,#vf-advanced,[data-mode=pair],#other-sync,#archive-overview").count(),0);
   assert.ok(await page.locator("#vf-code").isHidden());
   await page.locator("#vf-password").fill(loginPassword);
+  await page.getByRole("button", {name:"显示登录密码", exact:true}).click();
+  assert.equal(await page.locator("#vf-password").getAttribute("type"), "text");
+  await page.getByRole("button", {name:"隐藏登录密码", exact:true}).click();
+  assert.equal(await page.locator("#vf-password").getAttribute("type"), "password");
+  assert.equal(await page.locator("#vf-password").inputValue(), loginPassword);
   for (const mode of ["register","reset","login"]) {
     await page.locator('[data-mode="' + mode + '"]').click();
     assert.equal(await page.locator("#vf-password").inputValue(),"");
+    assert.equal(await page.locator("#vf-password").getAttribute("type"), "password");
+    if (mode !== "login") {
+      await page.locator("#vf-user").fill("account");
+      await page.locator("#vf-password").fill("abc12");
+      await page.locator("#vf-join").click();
+      await page.getByText(/需要 6–128/).waitFor();
+      await page.locator('[aria-controls="vf-password"]').click();
+    }
     assert.equal(await page.locator("#vf-code").isVisible(),mode !== "login");
     assert.equal(await page.locator("#vf-again").isVisible(),mode !== "login");
     if (mode !== "login") assert.equal(await page.locator('label[for="vf-code"]').textContent(),mode === "reset" ? "恢复码" : "邀请码");
@@ -130,13 +147,138 @@ async function directLogin(browser, plain) {
   await status(page,"本次临时登录");
   assert.equal(await entry.innerText(), "返回");
   assert.deepEqual(calls,[["/v1/accounts/login","POST","网页浏览器"]]);
-  assert.equal(await page.locator("[data-device]").textContent(),"已登录 · 档案 dddddddd");
-  assert.ok(await page.locator("#vf-secret").isHidden());
-  assert.ok(await page.locator("#vf-delete").isVisible());
+  assert.equal(await page.locator("[data-device]").textContent(),"我的账号");
+  assert.ok(await page.locator("#vf-sync").isVisible());
+  assert.ok(await page.locator("#vf-delete").isHidden());
   await entry.click();
   await page.locator(".today-header-top").waitFor();
   assert.equal(await entry.innerText(), "我的账号");
   await context.close();
+}
+
+async function accountSync(browser, plain, nested, url, invite) {
+  const name = "轻松同步", page = await profile(browser,plain,375,archive,url);
+  const capture = async (target, filename) => {
+    if (process.env.VERBA_UI_PREVIEWS) await target.screenshot({
+      path: require("node:path").join(process.env.VERBA_UI_PREVIEWS, filename), animations: "disabled"
+    });
+  };
+  const writes = [], privateValues = [];
+  page.on("response", async r => {
+    if (r.url() === url + "/v1/archive/key" && r.status() === 200) privateValues.push((await r.json()).key);
+  });
+  page.on("request", req => {
+    if (req.method() === "PUT") {
+      assert.match(req.headers()["x-verba-key-id"], /^[a-f0-9]{64}$/);
+      writes.push(req.postDataJSON());
+    }
+  });
+  await page.goto(plain.base + "?page=login");
+  await login(page,invite,name);
+  const grant=page.getByRole("dialog",{name:"请单独保存恢复码"});
+  const recovery=await grant.locator("dd").textContent();
+  await grant.getByRole("button",{name:"已妥善保存"}).click();
+  await status(page,"首次同步前");
+  assert.equal(await page.locator("[data-device]").textContent(), name);
+  assert.equal(await page.locator("#sync-badge").textContent(), "已登录");
+  assert.equal(await page.locator("#vf-cloud").innerText().then(t=>/口令|待解锁|删除账号|档案 [a-f0-9]/.test(t)),false);
+  assert.ok(await page.locator("#vf-sync").isVisible());
+  await view(page);
+  await capture(page, "account-phone.png");
+  const cancel = await preview(page);
+  await cancel.getByText("取消",{exact:true}).click();
+  await status(page,"已取消");
+  assert.equal(writes.length,0);
+  const box = await preview(page);
+  await box.getByText("确认合并",{exact:true}).click();
+  await status(page,/已同步 · \d{1,2}:\d{2}/);
+  assert.equal(writes[0].format,"verba-folio-encrypted-1");
+  assert.equal(await page.locator("#vf-auto").isChecked(),true);
+  await page.reload();
+  await status(page,"已同步");
+  assert.ok(await page.locator("#vf-secret").isHidden());
+  assert.equal(await page.locator("#sync-badge").textContent(),"已同步");
+  assert.equal(writes.length,1);
+  const atRest=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+  assert.ok(privateValues.length>=2);
+  for(const value of [...privateValues,loginPassword,recovery,invite]) assert.ok(!atRest.includes(value));
+  // A real offline edit in a second tab must survive reconnect and a subsequent password reset.
+  const peer = await page.context().newPage();
+  await page.context().setOffline(true);
+  await status(page,"离线，已存本机");
+  await peer.goto(plain.base + "?page=today");
+  await peer.evaluate(k => {
+    const state = JSON.parse(localStorage.getItem(k));
+    Object.assign(state.snapshot.vocabulary[0], {meaning:"离线复习", updated_at:200});
+    localStorage.setItem(k,JSON.stringify(state));
+  }, key);
+  await peer.close();
+  await page.bringToFront();
+  assert.equal(writes.length,1);
+  const resumed = page.waitForResponse(r => r.url() === url + "/v1/archive" && r.request().method() === "PUT");
+  await page.context().setOffline(false);
+  assert.equal((await resumed).status(),200);
+  await status(page,"已同步");
+  assert.equal(writes.length,2);
+  const second=await profile(browser,nested,430,{...archive,snapshot:{...archive.snapshot,vocabulary:[]},web_records:{}},url);
+  await login(second,recovery,name,"123456");
+  await second.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
+  await status(second,"首次同步前");
+  assert.ok(await second.locator("#vf-secret").isHidden());
+  await (await preview(second)).getByText("确认合并",{exact:true}).click();
+  await status(second,"已同步");
+  assert.equal((await saved(second)).snapshot.vocabulary.length,1);
+  assert.equal((await saved(second)).snapshot.vocabulary[0].meaning,"离线复习");
+  await second.setViewportSize({width:1280,height:740});
+  await view(second);
+  const entry = await second.locator("#sidebar-account").boundingBox();
+  assert.ok(entry && entry.y >= 0 && entry.y + entry.height <= 740);
+  await capture(second,"account-desktop.png");
+  await second.locator("#sidebar-account").click();
+  await second.getByRole("heading",{name:"我的账号",exact:true}).waitFor();
+  assert.equal(await second.locator("#vf-sync").textContent(),"立即同步");
+  assert.equal(await second.locator("#vf-delete").isHidden(),true);
+  await second.locator("#vf-sync").click();
+  await status(second,"已同步");
+  await second.locator("[data-options] summary").click();
+  await second.locator("#vf-history").click();
+  await second.getByText(/查看第 1 版/).click();
+  await second.getByRole("dialog",{name:"选择要找回的记录"}).getByRole("button",{name:/address/}).click();
+  const downloaded = second.waitForEvent("download");
+  await second.getByRole("button",{name:"备份并恢复"}).click();
+  const copy = await downloaded;
+  assert.ok(copy.suggestedFilename().startsWith("verba-before-account-"));
+  await status(second,"已同步");
+  assert.equal((await saved(second)).snapshot.vocabulary[0].meaning,"处理");
+  await second.locator("#vf-auto").uncheck();
+  await second.locator('#nav-list [data-page="sync"]').click();
+  const buffer = await require("node:fs/promises").readFile(await copy.path());
+  assert.equal(JSON.parse(buffer).format,"verba-folio-encrypted-1");
+  await second.locator("#import-json-input").setInputFiles({name:copy.suggestedFilename(),mimeType:"application/json",buffer});
+  await second.getByRole("dialog",{name:"导入前变更预览"}).getByText("取消",{exact:true}).click();
+  await copy.delete();
+  assert.equal((await saved(second)).snapshot.vocabulary[0].meaning,"处理");
+  await second.reload();
+  await second.locator("#vf-sync").filter({hasText:"立即同步"}).waitFor();
+  assert.equal(await second.locator("#vf-auto").isChecked(),false);
+  await second.evaluate(k => {
+    const state = JSON.parse(localStorage.getItem(k));
+    state.cloud.autoSync = true;
+    localStorage.setItem(k, JSON.stringify(state));
+  }, key);
+  await second.goto(nested.base + "?page=login");
+  await second.locator("#vf-sync").filter({hasText:"立即同步"}).waitFor();
+  assert.equal(await second.locator("#cloud-auto-sync").count(),0);
+  await second.locator("[data-options] summary").click();
+  await second.locator("#vf-auto").click();
+  await second.getByRole("dialog",{name:"切换自动同步通道"}).getByText("取消",{exact:true}).click();
+  assert.equal((await saved(second)).cloud.autoSync,true);
+  await second.locator("#vf-auto").click();
+  await second.getByRole("button",{name:"切换到 Verba"}).click();
+  await second.waitForFunction(k => JSON.parse(localStorage.getItem(k)).cloud.autoSync === false, key);
+  assert.ok(await second.locator("#vf-auto").isChecked());
+  await second.context().close();
+  await page.context().close();
 }
 
 async function exercise(plain, nested, {url,invites}) {
@@ -156,6 +298,15 @@ async function exercise(plain, nested, {url,invites}) {
       }
     });
     await view(one);
+    // Exercise the upgrade path. Only the first browser starts against a pre-account-key service.
+    const oldGrant = async route => {
+      const res = await route.fetch();
+      const data = await res.json();
+      delete data.sync_mode;
+      await route.fulfill({response:res,json:data});
+    };
+    await one.route("**/v1/accounts/register",oldGrant);
+    await one.route("**/v1/session/browser",oldGrant);
     await login(one,invites[0]);
     const grant=one.getByRole("dialog",{name:"请单独保存恢复码"});
     const recovery=await grant.locator("dd").textContent();
@@ -180,7 +331,8 @@ async function exercise(plain, nested, {url,invites}) {
     await status(one,"已保存新的加密版本");
     assert.deepEqual(writes,["verba-folio-encrypted-1"]);
     await login(two);
-    await status(two,"输入口令");
+    await status(two,"原同步口令");
+    assert.ok(await two.locator("#vf-repeat").isHidden());
     await two.locator("#vf-secret").fill("wrong");
     await two.locator("#vf-sync").click();
     await status(two,"口令错误");
@@ -257,6 +409,7 @@ async function exercise(plain, nested, {url,invites}) {
     await status(one,"无需重复上传");
     assert.equal((await saved(one)).snapshot.vocabulary.length,2);
     assert.equal(writes.length,2);
+    await one.locator("[data-options] summary").click();
     await one.locator("#vf-history").click();
     await one.getByText(/查看第 1 版/).waitFor();
     for (const p of [one,two]) {
@@ -274,7 +427,7 @@ async function exercise(plain, nested, {url,invites}) {
     await otherTab.goto(nested.base + "?page=sync");
     await otherTab.locator("#vf-user").waitFor();
     await login(two);
-    await status(two,"输入口令");
+    await status(two,"原同步口令");
     const loggedIn=await preview(two);
     await loggedIn.getByText("确认合并",{exact:true}).click();
     await status(two,"无需重复上传");
@@ -284,7 +437,7 @@ async function exercise(plain, nested, {url,invites}) {
     const stale = await preview(two);
     await login(otherTab,invites[1],"互通测试_b");
     await otherTab.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
-    await status(otherTab,"已保持登录");
+    await status(otherTab,"首次同步前");
     await status(two,"另一标签页已更换登录");
     assert.ok(await stale.isHidden());
     assert.ok(await two.locator("#vf-sync").isHidden());
@@ -292,7 +445,7 @@ async function exercise(plain, nested, {url,invites}) {
     const nextAccount = await otherTab.locator("[data-device]").textContent();
     assert.notEqual(firstAccount, nextAccount);
     await two.reload();
-    await status(two,"登录已恢复");
+    await status(two,"首次同步前");
     assert.equal(await two.locator("[data-device]").textContent(),nextAccount);
     assert.equal(await two.locator("#vf-complete").count(),0);
     assert.ok(await two.locator("#vf-sync").isVisible());
@@ -338,7 +491,8 @@ async function exercise(plain, nested, {url,invites}) {
     const changed = require("node:crypto").randomUUID();
     await login(two,recovery,"互通测试_a",changed);
     await two.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
-    await status(two,"已保持登录");
+    await status(two,"原同步口令");
+    await two.locator("[data-options] summary").click();
     const local = await saved(two);
     await two.locator("#vf-delete").click();
     await two.locator("#vf-current").fill(loginPassword);
@@ -354,9 +508,10 @@ async function exercise(plain, nested, {url,invites}) {
     assert.equal((await two.context().cookies(url)).some(c=>c.name.startsWith("verba-local-")),false);
     assert.ok(await two.locator("#vf-sync").isHidden());
     assert.deepEqual((await saved(two)).snapshot,local.snapshot);
-    assert.deepEqual(errors,[]);
     assert.equal(writes.length,2);
-    console.log("Cloud UI: direct sign-in, invite registration, password reset, account deletion, mobile previews, quota rollback, offline reconnect, locked reload, tab account change/logout and secret isolation passed");
+    await accountSync(browser, plain, nested, url, invites[2]);
+    assert.deepEqual(errors,[]);
+    console.log("Cloud UI: account and legacy modes, remembered sync, sign-in, registration, password reset, deletion, mobile previews, quota rollback, offline reconnect, tab isolation and sidebar passed");
   } finally { await browser.close(); }
 }
 (async()=>{

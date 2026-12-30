@@ -20,11 +20,12 @@ internal data class CloudView(
     val remember: Boolean = false, val automatic: Boolean = false, val background: Boolean = false,
     val report: String = "", val busy: Boolean = false, val items: List<CloudVersion> = emptyList(),
     val code: String = "", val lockedFile: Boolean = false, val stays: Boolean = false,
+    val mode: String = "",
 )
 
 internal sealed interface CloudPrompt {
     fun cancel()
-    class Confirm(val summary: CloudSummary, val restore: Boolean) : CloudPrompt {
+    class Confirm(val summary: CloudSummary, val restore: Boolean, val managed: Boolean) : CloudPrompt {
         val answer = CompletableDeferred<Boolean>()
         override fun cancel() { answer.complete(false) }
     }
@@ -32,7 +33,7 @@ internal sealed interface CloudPrompt {
         val answer = CompletableDeferred<RestoreItem?>()
         override fun cancel() { answer.complete(null) }
     }
-    class Save : CloudPrompt {
+    class Save(val managed: Boolean) : CloudPrompt {
         val answer = CompletableDeferred<Uri?>()
         override fun cancel() { answer.complete(null) }
     }
@@ -67,11 +68,11 @@ internal class CloudSession(
         val d = device
         val account = d?.api?.takeIf { it.grant != null }?.let {
             val service = if (it.base == VerbaApi.DEFAULT_SERVICE + "/v1") "已登录" else it.base.removeSuffix("/v1")
-            service + " · 档案 " + it.archive.take(8)
+            listOf(it.grant?.str("username").orEmpty(), service).filter(String::isNotBlank).joinToString(" · ")
         }.orEmpty()
         view.value = CloudView(account, d?.unlocked == true, d?.remember == true,
             d?.automatic == true, d?.background == true, message, busy, items, code, d == null && vault.exists(),
-            d?.stay == true)
+            d?.stay == true, d?.api?.mode.orEmpty())
     }
 
     private fun launch(automatic: Boolean = false, logout: Boolean = false, work: suspend () -> Unit) {
@@ -194,7 +195,7 @@ internal class CloudSession(
         if (d.api.grant != null && d.stay) {
             try { d.persist(vault) } catch (_: Exception) {
                 d.stay = false
-                message = "无法使用设备密钥，本次临时登录。请用同步口令解锁。"
+                message = "无法使用设备密钥，本次临时登录。"
             }
         }
     }
@@ -205,7 +206,11 @@ internal class CloudSession(
         val result = api.signIn("Android 手机", username, password, credential)
         device = CloudDevice(api).apply { this.stay = stay }
         code = result
-        message = "已登录。"
+        message = when (api.mode) {
+            "account" -> "首次同步前请确认本机记录属于你。"
+            "passphrase" -> "旧档案需要输入原同步口令。"
+            else -> "已登录。"
+        }
         saveLogin()
     }
 
@@ -245,7 +250,7 @@ internal class CloudSession(
         require((!automatic && !background) || d.unlocked)
         d.remember = d.stay && remember
         d.automatic = automatic
-        d.background = d.remember && automatic && background
+        d.background = d.stay && (d.api.managed || d.remember) && automatic && background
         try {
             if (d.stay) d.persist(vault) else vault.forget()
         } catch (failure: Exception) {
@@ -257,6 +262,8 @@ internal class CloudSession(
         message = if (d.stay) "此设备已使用系统密钥保护授权。" else "仅在当前应用进程使用，关闭后需重新登录。"
         requestAuto()
     }
+
+    fun backupSecret() = device?.api?.accountKey.orEmpty()
 
     fun history() = launch {
         val format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
@@ -276,15 +283,19 @@ internal class CloudSession(
     fun sync(entered: String, repeated: String, version: Long? = null, automatic: Boolean = false) = launch(automatic) {
         check(available()) { "请先完成当前导入或同步。" }
         val d = checkNotNull(device)
-        val secret = entered.ifBlank { d.secret }
+        val secret = if (d.api.managed) "" else entered.ifBlank { d.secret }
         val result = synchronize(d.api, RoomArchive(store), secret, repeated, automatic, version,
-            confirm = { summary -> CloudPrompt.Confirm(summary, version != null).let { ask(it, it.answer) } },
+            confirm = { summary ->
+                if (d.api.managed && d.unlocked && version == null && summary.local > 0 &&
+                    summary.deleted == 0 && summary.remoteDeleted == 0 && summary.conflicts == 0) true
+                else CloudPrompt.Confirm(summary, version != null, d.api.managed).let { ask(it, it.answer) }
+            },
             choose = { options ->
                 require(options.isNotEmpty()) { "这一版没有可单独找回的差异记录。" }
                 CloudPrompt.Select(options).let { ask(it, it.answer) }
             },
             backup = { wire ->
-                val uri = CloudPrompt.Save().let { ask(it, it.answer) }
+                val uri = CloudPrompt.Save(d.api.managed).let { ask(it, it.answer) }
                 if (uri != null) {
                     val bytes = Crypto.bytes(wire, Crypto.BACKUP_LIMIT)
                     checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
