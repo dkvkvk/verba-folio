@@ -25,11 +25,18 @@ def _address(path):
     return b"\0verba-mail-" + f"{os.geteuid()}-{st.st_dev}-{st.st_ino}".encode()
 
 
-def _check_peer(writer):
-    # Verify the local OS user on BOTH ends before exchanging any payload.
-    sock = writer.get_extra_info("socket")
+def _peer_uid(sock):
     creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
-    require(struct.unpack("iII", creds)[1] == os.geteuid(), 403, "mail_test_offline")
+    return struct.unpack("iII", creds)[1]
+
+
+def _check_peer(writer):
+    # A root-emulating sandbox may translate geteuid() but not SO_PEERCRED.
+    # Compare kernel identities on both ends, before sending or reading any data.
+    local, other = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    with local, other:
+        own_uid = _peer_uid(local)
+    require(_peer_uid(writer.get_extra_info("socket")) == own_uid, 403, "mail_test_offline")
 
 
 def validate(data):

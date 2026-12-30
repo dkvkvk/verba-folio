@@ -1,5 +1,7 @@
 import secrets
+import socket
 import sqlite3
+import struct
 import sys
 import tempfile
 import unittest
@@ -7,8 +9,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from . import mail_probe
 from .admin import TTL, AdminStore, admin_for, initialize
 from .api import app_for
 from .admin_factors import authenticator
@@ -108,6 +111,30 @@ class AdminTests(unittest.TestCase):
         self.login()
         self.now += TTL
         self.call("overview", 401)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "production IPC requires Linux")
+    def test_mail_socket_uses_kernel_identity_even_with_emulated_root(self):
+        left, right = socket.socketpair()
+        with left, right:
+            uid = mail_probe._peer_uid(left)
+        other_uid = 0 if uid else 1000
+        with patch.object(mail_probe, "os") as sandbox:
+            sandbox.geteuid.return_value = other_uid
+            self.login()
+            with TestClient(app_for(self.sync, mail_connections=MailConnections(self.path.parent, {}))), \
+                    patch("httpx.post") as send:
+                state = self.call("mail/connect", id="mailtrap", sender="verify@example.org",
+                                  key=secrets.token_hex(16), revision=self.call("mail")["revision"])
+                row = next(r for r in state["channels"] if r["id"] == "mailtrap")
+                self.assertTrue(row["managed"])
+                self.assertFalse(row["active"])
+                send.assert_not_called()
+            # A different kernel user must fail even if it matches the emulated UID.
+            writer = Mock()
+            writer.get_extra_info.return_value.getsockopt.return_value = struct.pack("iII", 42, other_uid, 0)
+            with self.assertRaises(Problem) as denied:
+                mail_probe._check_peer(writer)
+            self.assertEqual((denied.exception.status, denied.exception.code), (403, "mail_test_offline"))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "production IPC requires Linux")
     def test_private_test_mail_is_direct_rate_limited_and_not_a_challenge(self):
