@@ -134,13 +134,15 @@ DEFAULT_FROM = {"sender": "noreply@red2blue.xyz", "mailtrap": "verify@notify.red
 
 def source_for(provider, config, generation=""):
     prefix = "VERBA_" + provider.upper() + "_"
-    sender = config.get(prefix + "FROM", DEFAULT_FROM.get(provider, "")).strip()
+    sender_var = "VERBA_MAIL_FROM" if provider == "resend" else prefix + "FROM"
+    sender = config.get(sender_var, DEFAULT_FROM.get(provider, "")).strip()
     key = config.get(CREDENTIALS[provider], "").strip()
     secret = config.get("VERBA_MAILJET_SECRET_KEY", "").strip() if provider == "mailjet" else None
     if not sender or not key or (provider == "mailjet" and not secret):
         return None
-    day = config.get(prefix + "DAILY_LIMIT", "20" if provider in BEARER else "5").strip()
-    month = config.get(prefix + "MONTHLY_LIMIT", "200" if provider in BEARER else "20").strip()
+    default_day, default_month = (90, 2700) if provider == "resend" else ((20, 200) if provider in BEARER else (5, 20))
+    day = config.get(prefix + "DAILY_LIMIT", str(default_day)).strip()
+    month = config.get(prefix + "MONTHLY_LIMIT", str(default_month)).strip()
     if not (len(day) <= 7 and len(month) <= 7 and day.isdecimal() and month.isdecimal()
             and 0 < int(day) <= int(month) <= 1000000):
         return None
@@ -155,7 +157,10 @@ def sender_from_env(config=None):
     if bool(key) != bool(address):
         raise ValueError("Set both VERBA_MAIL_FROM and VERBA_RESEND_API_KEY")
     if key:
-        sources["resend"] = _http_source("resend", address, key, 90, 2700)
+        primary = source_for("resend", config)
+        if not primary:
+            raise ValueError("Check Resend limits")
+        sources["resend"] = primary
     # Optional routes start disabled. These are conservative local thresholds,
     # not a claim about the provider's balance or the user's subscription.
     for provider in NAMES:
@@ -181,7 +186,7 @@ class Verification:
         self.secret = secrets.token_bytes(32)
         with store.transaction() as (db, _):
             publish_sources(db, self.sources)
-            if send:
+            if self.sources:
                 db.execute("INSERT OR IGNORE INTO registration_policy VALUES (1)")
             self.required = bool(db.execute("SELECT 1 FROM registration_policy").fetchone())
 

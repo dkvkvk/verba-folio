@@ -11,13 +11,13 @@ from .mail import mailbox, source_for
 from .mail_channels import CREDENTIALS, NAMES, overview, publish_sources
 from .store import Problem, require
 
-OPTIONAL = frozenset(NAMES) - {"resend"}
+PROVIDERS = frozenset(NAMES)
 
 
 def validate(data):
     require(isinstance(data, dict))
     provider = data.get("id")
-    require(isinstance(provider, str) and provider in OPTIONAL, 403, "mail_protected")
+    require(isinstance(provider, str) and provider in PROVIDERS, 403, "mail_protected")
     fields = {"id", "revision", "sender", "key"}
     if provider == "mailjet":
         fields.add("secret")
@@ -33,7 +33,8 @@ def validate(data):
 
 
 def _fields(provider):
-    fields = {"sender": f"VERBA_{provider.upper()}_FROM", "key": CREDENTIALS[provider]}
+    sender = "VERBA_MAIL_FROM" if provider == "resend" else f"VERBA_{provider.upper()}_FROM"
+    fields = {"sender": sender, "key": CREDENTIALS[provider]}
     if provider == "mailjet":
         fields["secret"] = "VERBA_MAILJET_SECRET_KEY"
     return fields
@@ -70,11 +71,11 @@ class MailConnections:
     def __init__(self, directory, env):
         self.directory = Path(directory).resolve()
         self.lock = threading.Lock()
-        self.protected = {p for p in OPTIONAL if any(env.get(k) for k in _fields(p).values())}
+        self.protected = set()
         self.limits = {k: v for k, v in env.items() if k.startswith("VERBA_") and k.endswith("_LIMIT")}
 
     def path(self, provider):
-        require(provider in OPTIONAL, 403, "mail_protected")
+        require(provider in PROVIDERS, 403, "mail_protected")
         return self.directory / f"verba-mail-{provider}.env"
 
     def _source(self, provider, content):
@@ -94,7 +95,7 @@ class MailConnections:
         sources = {}
         if os.name != "posix":
             return sources
-        for provider in OPTIONAL - self.protected:
+        for provider in PROVIDERS - self.protected:
             try:
                 content = _read(self.path(provider))
                 if content is not None:
@@ -120,17 +121,22 @@ class MailConnections:
                     state = overview(db, now)
                     require(state["revision"] == data["revision"], 409, "mail_changed")
                     row = next(r for r in state["channels"] if r["id"] == provider)
-                    require(not row["enabled"], 409, "mail_disable_first")
                     existing = verification.sources.get(provider)
                     previous = _read(path)
                     if previous is None:
-                        require(existing is None, 409, "mail_changed")
+                        # An environment-provided source may be shadowed, never overwritten.
+                        require(existing is None or not existing.generation, 409, "mail_changed")
                     else:
                         require(existing and existing.generation and
                                 self._source(provider, previous).generation == existing.generation,
                                 409, "mail_protected")
                     updated = {**verification.sources, provider: source}
                     publish_sources(db, updated)
+                    # Replacing a working credential keeps its route, priority and
+                    # limits. First connections remain off until explicitly enabled.
+                    db.execute("INSERT INTO mail_preferences VALUES(?,?,?,?,0,0) "
+                               "ON CONFLICT(provider) DO UPDATE SET enabled=excluded.enabled,stage=excluded.stage",
+                               (provider, row["position"], "ready" if row["active"] else "unknown", row["active"]))
                     _write(path, raw)
                     changed = True
                     require(_read(path) == raw, 503, "mail_save_failed")

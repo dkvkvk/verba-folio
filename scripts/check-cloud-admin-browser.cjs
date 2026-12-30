@@ -38,7 +38,11 @@ async function exercise({url, setup}) {
     await capture("desktop");
     await page.click("#mailTab");
     await page.locator('[data-provider="postmark"] .connect-mail').waitFor();
-    assert.equal(await page.locator('[data-provider="resend"] .connect-mail').count(), 0);
+    assert.equal(await page.locator("#mailRows .connect-mail").count(), 6);
+    assert.equal(await page.locator("#mailStage, #importMail, #connectionMethod").count(), 0);
+    await page.click('[data-provider="resend"] .connect-mail');
+    assert.equal(await page.textContent("#connectionKeyLabel"), "API Key");
+    await page.click("#connectionCancel");
     for (const width of [1366, 820, 375, 320]) {
       await page.setViewportSize({width, height:740});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

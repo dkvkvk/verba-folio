@@ -14,7 +14,6 @@ CREDENTIALS = {"resend": "VERBA_RESEND_API_KEY", "sender": "VERBA_SENDER_API_KEY
                "elastic": "VERBA_ELASTIC_API_KEY"}
 BEARER = frozenset(("resend", "sender", "mailtrap"))
 TESTS_PER_DAY = 5
-STAGES = {"unknown", "dns", "ownership", "review", "card", "ready"}
 DAY = 86400
 
 
@@ -34,9 +33,9 @@ class Limited(Exception):
 
 def publish_sources(db, sources):
     """Report configuration on API startup. Admin does not need the API's environment."""
-    # A changed or removed fallback sender must be reviewed again.
+    # Do not silently activate a replacement picked up from a changed environment.
     for provider, sender in db.execute("SELECT provider,sender FROM mail_sources"):
-        if provider != "resend" and (provider not in sources or sources[provider].sender != sender):
+        if provider not in sources or sources[provider].sender != sender:
             db.execute("UPDATE mail_preferences SET enabled=0,stage='unknown' WHERE provider=?", (provider,))
     db.execute("DELETE FROM mail_sources")
     db.executemany("INSERT INTO mail_sources VALUES(?,?,?,?)",
@@ -56,13 +55,13 @@ def _settings(db):
         config, pref = sources.get(provider), prefs.get(provider)
         day = config["daily"] if config else 0
         month = config["monthly"] if config else 0
-        initial = bool(config and provider == "resend")
-        rows.append(dict(id=provider, name=name, credentialName=CREDENTIALS.get(provider, ""),
+        # Retain the existing primary only when it was supplied by the server.
+        initial = bool(config and provider == "resend" and provider not in generations)
+        rows.append(dict(id=provider, name=name,
                          configured=bool(config), sender=config["sender"] if config else "",
-                         stage=pref["stage"] if pref else ("ready" if initial else "unknown"),
                          position=pref["priority"] if pref else rank,
                          managed=provider in generations, generation=generations.get(provider, ""),
-                         enabled=bool(pref["enabled"]) if pref else initial,
+                         enabled=bool(config and pref["enabled"]) if pref else initial,
                          maxDay=day, maxMonth=month,
                          daily=min(day, pref["daily"] or day) if pref else day,
                          monthly=min(month, pref["monthly"] or month) if pref else month))
@@ -105,7 +104,7 @@ def overview(db, now):
         for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited",
                     "lastTest", "testsToday"):
             row[key] = stats.get(key) or 0
-        row["active"] = row["enabled"] and row["configured"] and row["stage"] == "ready"
+        row["active"] = row["enabled"] and row["configured"]
         row["available"] = (row["active"] and row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"]
                             and (not row["lastLimited"] or row["lastLimited"] + 60 <= now))
     return dict(channels=rows, revision=revision, now=now, testsPerDay=TESTS_PER_DAY)
@@ -117,8 +116,6 @@ def reserve_test(db, now, provider, revision, key):
     require(revision == state["revision"], 409, "mail_changed")
     row = next((r for r in state["channels"] if r["id"] == provider), None)
     require(row and row["configured"], 409, "mail_test_config")
-    require(row["stage"] == "ready" or (provider in BEARER and row["stage"] not in {"review", "card"}),
-            409, "mail_test_review")
     require(row["testsToday"] < TESTS_PER_DAY, 429, "mail_test_limit")
     require(now - max(row["lastTest"], row["lastLimited"]) >= 60, 429, "slow_down")
     require(row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"], 429, "mail_limits_used")
@@ -132,23 +129,10 @@ def reserve_test(db, now, provider, revision, key):
 def update(db, now, data):
     rows = _settings(db)
     require(data.get("revision") == digest(json.dumps(rows, sort_keys=True)), 409, "mail_changed")
-    if set(data) == {"revision", "progress"}:
-        # A progress list contains enum values only. It cannot change routing,
-        # overwrite an active provider, or carry tokens/free text into SQLite.
-        changes = data["progress"]
-        require(isinstance(changes, dict) and changes and set(changes) <= NAMES.keys()
-                and all(isinstance(v, str) and v in STAGES for v in changes.values()))
-        for row in rows:
-            key = row["id"]
-            if key in changes and not row["enabled"]:
-                db.execute("INSERT INTO mail_preferences VALUES (?,?,?,?,0,0) "
-                           "ON CONFLICT(provider) DO UPDATE SET stage=excluded.stage",
-                           (key, row["position"], changes[key], False))
-        return overview(db, now)
     src = data.get("id")
     require(isinstance(src, str) and src in NAMES)
-    require(set(data) == {"id", "stage", "position", "enabled", "daily", "monthly", "revision"})
-    require(isinstance(data["stage"], str) and data["stage"] in STAGES and type(data["enabled"]) is bool)
+    require(set(data) == {"id", "position", "enabled", "daily", "monthly", "revision"})
+    require(type(data["enabled"]) is bool)
     require(all(type(data[k]) is int for k in ("position", "daily", "monthly")))
     require(1 <= data["position"] <= len(rows))
     item = next(row for row in rows if row["id"] == src)
@@ -157,14 +141,14 @@ def update(db, now, data):
                 400, "mail_limits")
     else:
         require(data["daily"] == data["monthly"] == 0)
-    require(not data["enabled"] or (item["configured"] and data["stage"] == "ready"),
-            409, "mail_not_ready")
+    require(not data["enabled"] or item["configured"], 409, "mail_not_ready")
     rows.remove(item)
     rows.insert(data["position"] - 1, item)
-    item.update({k: data[k] for k in ("enabled", "stage", "daily", "monthly")})
+    item.update({k: data[k] for k in ("enabled", "daily", "monthly")})
     before = overview(db, now)
+    # Keep the legacy column populated for rollback without using it to gate delivery.
     db.executemany("INSERT OR REPLACE INTO mail_preferences VALUES (?,?,?,?,?,?)",
-                   ((row["id"], n, row["stage"], row["enabled"], row["daily"], row["monthly"])
+                   ((row["id"], n, "ready" if row["enabled"] else "unknown", row["enabled"], row["daily"], row["monthly"])
                     for n, row in enumerate(rows, 1)))
     after = overview(db, now)
     for key in ("active", "available"):

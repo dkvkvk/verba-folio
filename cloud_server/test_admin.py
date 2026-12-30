@@ -154,29 +154,27 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(public.post("/api/mail/connect", json={}).status_code, 404)
             request = dict(id="postmark", key=secrets.token_hex(20), sender="verify@example.org",
                            revision=self.call("mail")["revision"])
-            self.call("mail/connect", 403, **request)
-            request["auth"] = {"ticket": "fixture", "credential": {}}
-            self.call("mail/connect", 403, **dict(request, id="resend"))
+            self.call("mail/connect", 403, **dict(request, id="unsupported"))
             self.call("mail/connect", 400, **dict(request, key=request["key"] + "\nMORE=value"))
             self.call("mail/connect", 400, **dict(request, id="mailjet"))
-            with patch("cloud_server.admin.Passkeys.read", return_value=(object(), None)):
-                self.call("mail/connect", 401, **request)
-                with patch("cloud_server.admin.Passkeys.finish"):
-                    state = self.call("mail/connect", **request)
-                    self.assertNotIn(request["key"], str(state))
-                    self.assertNotIn(request["key"].encode(), self.path.read_bytes())
-                    file = self.path.with_name("verba-mail-postmark.env")
-                    self.assertEqual(file.stat().st_mode & 0o777, 0o600)
-                    provider = next(r for r in state["channels"] if r["id"] == "postmark")
-                    self.assertTrue(provider["managed"] and provider["configured"])
-                    self.assertFalse(provider["enabled"])
-                    self.call("mail/connect", 409, **request)
-                    request.update(revision=state["revision"], key=secrets.token_hex(20))
-                    state = self.call("mail/connect", **request)
-                    self.assertNotEqual(request["revision"], state["revision"])
-                    state = self.call("mail/update", revision=state["revision"], id="postmark", position=2,
-                                      daily=5, monthly=20, enabled=True, stage="ready")
-                    self.call("mail/connect", 409, **dict(request, revision=state["revision"]))
+            state = self.call("mail/connect", **request)
+            self.assertNotIn(request["key"], str(state))
+            self.assertNotIn(request["key"].encode(), self.path.read_bytes())
+            file = self.path.with_name("verba-mail-postmark.env")
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+            provider = next(r for r in state["channels"] if r["id"] == "postmark")
+            self.assertTrue(provider["managed"] and provider["configured"])
+            self.assertFalse(provider["enabled"])
+            self.call("mail/connect", 409, **request)
+            request.update(revision=state["revision"], key=secrets.token_hex(20))
+            state = self.call("mail/connect", **request)
+            self.assertNotEqual(request["revision"], state["revision"])
+            state = self.call("mail/update", revision=state["revision"], id="postmark", position=2,
+                              daily=5, monthly=20, enabled=True)
+            request.update(revision=state["revision"], id="resend", key=secrets.token_hex(20))
+            state = self.call("mail/connect", **request)
+            self.assertTrue(state["channels"][0]["active"])
+            self.assertNotIn(request["key"], str(state))
             send.assert_not_called()
         with service():
             channels = self.call("mail")["channels"]

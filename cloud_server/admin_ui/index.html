@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=88721d71af33f8c6">
-  <script defer src="/admin.js?v=d9a419baee90fc66"></script>
+  <link rel="stylesheet" href="/admin.css?v=8b79153a2f3ba73e">
+  <script defer src="/admin.js?v=79ee55c636e7726b"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -101,8 +101,6 @@
       <div id="mailArea" hidden>
         <div class="row title">
           <div><h1>邮箱管理</h1><p id="mailUpdated">注册验证码发信渠道</p></div>
-          <input type="file" accept=".json,application/json" id="mailFile" hidden>
-          <button id="importMail" disabled>导入登记进度</button>
         </div>
         <p role="status" id="mailNotice"></p>
         <div id="mailData" hidden>
@@ -118,7 +116,7 @@
               <p>注册验证码按顺序选择可用渠道。测试发送只走选中的服务，不会切换到其他渠道。</p>
             </div>
             <div class="mail-grid mail-labels" aria-hidden="true">
-              <span>服务商</span><span>登记进度</span><span>发信状态</span>
+              <span>服务商</span><span>发信状态</span>
               <span>近 24 小时</span><span>近 31 天</span><span>操作</span>
             </div>
             <ol id="mailRows"></ol>
@@ -180,25 +178,11 @@
         <input id="connectionSecret" type="password" autocomplete="new-password" spellcheck="false"
                autocapitalize="none" minlength="8" maxlength="2048" required disabled>
       </div>
-      <p class="connection-note">密钥保存后无法查看。保存不会发送邮件，也不会自动启用注册发信。</p>
-      <div id="connectionMethods">
-        <label for="connectionMethod">确认管理员身份</label>
-        <select id="connectionMethod">
-          <option value="passkey">通行密钥 / Windows Hello</option>
-          <option value="totp">管理员密码和动态码</option>
-        </select>
-      </div>
-      <div id="connectionPasswordFields" hidden>
-        <label for="connectionPassword">管理员密码</label>
-        <input id="connectionPassword" type="password" autocomplete="off" maxlength="128" required disabled>
-        <label for="connectionPin">Google Authenticator 动态码</label>
-        <input id="connectionPin" type="text" inputmode="numeric" autocomplete="one-time-code"
-               pattern="[0-9]{6}" maxlength="6" placeholder="输入未使用过的 6 位数字" required disabled>
-      </div>
+      <p class="connection-note" id="connectionNote"></p>
       <p role="alert" id="connectionError"></p>
       <div class="actions">
         <button type="button" id="connectionCancel">取消</button>
-        <button type="submit" class="primary" id="connectionSave">验证并保存</button>
+        <button type="submit" class="primary" id="connectionSave">保存</button>
       </div>
     </form>
   </dialog>
@@ -225,11 +209,8 @@
       <h2 id="mailTitle">编辑邮件服务</h2>
       <p id="mailHint"></p>
       <div id="mailFields">
-        <div class="mail-pair">
-          <div><label for="mailStage">登记进度</label><select id="mailStage"></select></div>
-          <div><label for="mailPosition">发信顺序</label><select id="mailPosition"></select></div>
-        </div>
-        <p id="mailNext"></p>
+        <label for="mailPosition">发信顺序</label>
+        <select id="mailPosition"></select>
         <div id="mailLimits">
           <div class="mail-pair">
             <div><label for="mailDay">近 24 小时上限</label><input id="mailDay" type="number" min="1" step="1" required></div>
@@ -240,7 +221,6 @@
         <label class="enable-mail"><input id="mailEnable" type="checkbox"> 参与验证码发信</label>
         <p id="mailWhy"></p>
       </div>
-      <div id="mailPreview"></div>
       <p role="alert" id="mailError"></p>
       <div class="actions">
         <button type="button" id="mailCancel">取消</button>
