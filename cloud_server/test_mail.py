@@ -9,7 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from .api import app_for
-from .mail import sender_from_env, test_sources_from_env as build_test_sources
+from .mail import sender_from_env
 from .store import Store
 
 
@@ -130,12 +130,10 @@ class MailTests(unittest.TestCase):
         for prefix in ["MAIL", "POSTMARK", "MAILJET", "ELASTIC"]:
             config["VERBA_" + prefix + "_FROM"] = "verify@example.org"
         routes = sender_from_env(config)
-        extra = build_test_sources(config)
-        self.assertEqual(set(routes), {"resend", "sender", "mailtrap"})
-        self.assertEqual(set(extra), {"postmark", "mailjet", "elastic"})
-        self.assertTrue(all(source.deliver is None for source in extra.values()))
+        self.assertEqual(set(routes), {"resend", "sender", "mailtrap", "postmark", "mailjet", "elastic"})
+        self.assertTrue(all(callable(source.deliver) for source in routes.values()))
         with patch("httpx.post") as post:
-            for name, source in (routes | extra).items():
+            for name, source in routes.items():
                 post.return_value = httpx.Response(200, json={
                     "resend": {"id": "ok"}, "postmark": {"ErrorCode": 0, "MessageID": "ok"},
                     "sender": {"success": True}, "mailtrap": {"success": True},

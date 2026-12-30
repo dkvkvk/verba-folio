@@ -144,8 +144,8 @@ dialog::backdrop { background:#0a193c66 }
 #mailFirst { font-size:clamp(19px,2.5vw,30px); overflow-wrap:anywhere }
 #mailReady, #mailFirst { color:var(--blue) }
 .mail-heading { padding:20px 24px 16px }
-.mail-grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(84px,.9fr) minmax(112px,1.3fr) minmax(82px,1fr) minmax(82px,1fr) 152px;
-  align-items:center; column-gap:20px; padding:16px 24px; font-size:14px }
+.mail-grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(84px,.9fr) minmax(112px,1.3fr) minmax(82px,1fr) minmax(82px,1fr) 220px;
+  align-items:center; column-gap:16px; padding:16px 24px; font-size:14px }
 .mail-labels { padding-block:8px; background:var(--paper); color:var(--muted) }
 .mail-labels span:last-child { text-align:center }
 #mailRows { padding:0; margin:0; list-style:none }
@@ -153,6 +153,14 @@ dialog::backdrop { background:#0a193c66 }
 #mailRows button { color:var(--blue); border:1px solid var(--line) }
 .mail-buttons { display:flex; gap:8px; justify-content:flex-end }
 .mail-buttons button { padding-inline:10px }
+#mailRows .connect-mail { background:#edf3ff; border-color:#c6d7fa; font-weight:600 }
+#mailRows .connect-mail:hover { background:#dfeaff }
+#connectionDialog { width:min(100% - 32px,480px); max-height:88dvh; overscroll-behavior:contain }
+#connectionDialog label { display:block; margin:16px 0 4px; font-size:14px }
+#connectionDialog input, #connectionDialog select { font-size:16px; width:100%; min-width:0 }
+#connectionDialog .connection-note { margin-top:12px }
+#connectionDialog .actions { flex-wrap:wrap }
+#connectionHint, #connectionError { overflow-wrap:anywhere }
 #testTitle, #testHint, #testResult { overflow-wrap:anywhere }
 #testAddress { font-size:16px }
 #testFields label { margin-top:16px }
@@ -185,7 +193,7 @@ dialog::backdrop { background:#0a193c66 }
   .mail-name { gap:8px }
   .mail-heading { padding:16px }
 }
-@media(max-width:860px) {
+@media(max-width:920px) {
   .mail-labels { display:none }
   li.mail-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px 16px; align-items:start }
   .mail-name { grid-column:1/-1 }
@@ -205,7 +213,8 @@ dialog::backdrop { background:#0a193c66 }
   #mailData dl div:nth-child(3) { border:0 }
 }
 @media(max-width:400px) {
-  #mailDialog, #testDialog { padding:16px }
+  #mailDialog, #testDialog, #connectionDialog { padding:16px }
+  .mail-buttons button { padding-inline:6px }
   #testDialog .actions { flex-wrap:wrap }
   #mailDialog .mail-pair { grid-template-columns:minmax(0,1fr); gap:0 }
   #mailData dl div { padding-inline:12px }

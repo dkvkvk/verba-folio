@@ -36,6 +36,27 @@ async function exercise({url, setup}) {
     assert.equal(await page.textContent("#pending"),"1");
     assert.equal(await page.textContent("#bytes"),"2KiB");
     await capture("desktop");
+    await page.click("#mailTab");
+    await page.locator('[data-provider="postmark"] .connect-mail').waitFor();
+    assert.equal(await page.locator('[data-provider="resend"] .connect-mail').count(), 0);
+    for (const width of [1366, 820, 375, 320]) {
+      await page.setViewportSize({width, height:740});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.click('[data-provider="mailjet"] .connect-mail');
+      assert.ok(await page.locator("#connectionSecret").isVisible());
+      assert.equal(await page.getAttribute("#connectionKey","type"),"password");
+      assert.ok(await page.evaluate(() => {
+        const dialog = document.getElementById("connectionDialog");
+        return dialog.scrollWidth <= dialog.clientWidth && dialog.offsetWidth <= innerWidth;
+      }));
+      await page.click("#connectionCancel");
+    }
+    await page.click('[data-provider="postmark"] button:last-child');
+    await page.click("#testConnect");
+    assert.equal(await page.textContent("#connectionKeyLabel"),"Server API Token");
+    assert.ok(await page.locator("#connectionSecret").isHidden());
+    await page.click("#connectionCancel");
+    await page.click("#accountTab");
     for (const width of [1024, 768, 375, 320, 390]) {
       await page.setViewportSize({width,height:844});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "overflow " + width);

@@ -10,9 +10,9 @@ NAMES = {"resend": "Resend", "postmark": "Postmark", "sender": "Sender",
 # These names are safe to show in the admin UI. Values stay in the sending process.
 CREDENTIALS = {"resend": "VERBA_RESEND_API_KEY", "sender": "VERBA_SENDER_API_KEY",
                "mailtrap": "VERBA_MAILTRAP_API_TOKEN", "postmark": "VERBA_POSTMARK_SERVER_TOKEN",
-               "mailjet": "VERBA_MAILJET_API_KEY / VERBA_MAILJET_SECRET_KEY",
+               "mailjet": "VERBA_MAILJET_API_KEY",
                "elastic": "VERBA_ELASTIC_API_KEY"}
-ROUTES = frozenset(("resend", "sender", "mailtrap"))
+BEARER = frozenset(("resend", "sender", "mailtrap"))
 TESTS_PER_DAY = 5
 STAGES = {"unknown", "dns", "ownership", "review", "card", "ready"}
 DAY = 86400
@@ -23,8 +23,9 @@ class Source:
     sender: str
     daily: int
     monthly: int
-    deliver: Callable[[str, str], None] | None
+    deliver: Callable[[str, str], None]
     probe: Callable[[str], None] | None = None
+    generation: str = ""
 
 
 class Limited(Exception):
@@ -40,10 +41,15 @@ def publish_sources(db, sources):
     db.execute("DELETE FROM mail_sources")
     db.executemany("INSERT INTO mail_sources VALUES(?,?,?,?)",
                    ((p, s.sender, s.daily, s.monthly) for p, s in sources.items()))
+    # Opaque version markers are independent of the credentials, which never enter SQLite.
+    db.execute("DELETE FROM mail_connections")
+    db.executemany("INSERT INTO mail_connections VALUES(?,?)",
+                   ((p, s.generation) for p, s in sources.items() if s.generation))
 
 
 def _settings(db):
     sources = {r["provider"]: r for r in db.execute("SELECT * FROM mail_sources")}
+    generations = dict(db.execute("SELECT provider,generation FROM mail_connections"))
     prefs = {r["provider"]: r for r in db.execute("SELECT * FROM mail_preferences")}
     rows = []
     for rank, (provider, name) in enumerate(NAMES.items(), 1):
@@ -55,8 +61,8 @@ def _settings(db):
                          configured=bool(config), sender=config["sender"] if config else "",
                          stage=pref["stage"] if pref else ("ready" if initial else "unknown"),
                          position=pref["priority"] if pref else rank,
-                         routable=provider in ROUTES,
-                         enabled=provider in ROUTES and (bool(pref["enabled"]) if pref else initial),
+                         managed=provider in generations, generation=generations.get(provider, ""),
+                         enabled=bool(pref["enabled"]) if pref else initial,
                          maxDay=day, maxMonth=month,
                          daily=min(day, pref["daily"] or day) if pref else day,
                          monthly=min(month, pref["monthly"] or month) if pref else month))
@@ -94,6 +100,7 @@ def overview(db, now):
     revision = digest(json.dumps(rows, sort_keys=True))
     usage = _usage(db, now)
     for row in rows:
+        row.pop("generation")
         stats = usage.get(row["id"], {})
         for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited",
                     "lastTest", "testsToday"):
@@ -110,7 +117,7 @@ def reserve_test(db, now, provider, revision, key):
     require(revision == state["revision"], 409, "mail_changed")
     row = next((r for r in state["channels"] if r["id"] == provider), None)
     require(row and row["configured"], 409, "mail_test_config")
-    require(row["stage"] == "ready" or (row["routable"] and row["stage"] not in {"review", "card"}),
+    require(row["stage"] == "ready" or (provider in BEARER and row["stage"] not in {"review", "card"}),
             409, "mail_test_review")
     require(row["testsToday"] < TESTS_PER_DAY, 429, "mail_test_limit")
     require(now - max(row["lastTest"], row["lastLimited"]) >= 60, 429, "slow_down")
@@ -150,7 +157,7 @@ def update(db, now, data):
                 400, "mail_limits")
     else:
         require(data["daily"] == data["monthly"] == 0)
-    require(not data["enabled"] or (item["routable"] and item["configured"] and data["stage"] == "ready"),
+    require(not data["enabled"] or (item["configured"] and data["stage"] == "ready"),
             409, "mail_not_ready")
     rows.remove(item)
     rows.insert(data["position"] - 1, item)

@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS mail_codes(
 CREATE TABLE IF NOT EXISTS mail_sends(ts INTEGER NOT NULL, invite TEXT NOT NULL, recipient TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mail_sources(
     provider TEXT PRIMARY KEY, sender TEXT NOT NULL, daily INTEGER NOT NULL, monthly INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_connections(
+    provider TEXT PRIMARY KEY, generation TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mail_preferences(
     provider TEXT PRIMARY KEY, priority INTEGER NOT NULL, stage TEXT NOT NULL, enabled INTEGER NOT NULL,
     daily INTEGER NOT NULL, monthly INTEGER NOT NULL);

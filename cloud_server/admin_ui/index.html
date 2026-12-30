@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=632d7ec2f70d6eb6">
-  <script defer src="/admin.js?v=5eea25d8f98aee96"></script>
+  <link rel="stylesheet" href="/admin.css?v=88721d71af33f8c6">
+  <script defer src="/admin.js?v=d9a419baee90fc66"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -165,6 +165,43 @@
     <p role="alert" id="feedback"></p>
     <div class="actions"><button id="dismiss"></button><button id="confirm"></button></div>
   </dialog>
+  <dialog id="connectionDialog" aria-labelledby="connectionTitle" aria-describedby="connectionHint">
+    <form id="connectionForm" method="post" autocomplete="off">
+      <h2 id="connectionTitle">接入发信服务</h2>
+      <p id="connectionHint"></p>
+      <label for="connectionFrom">已验证的发件邮箱</label>
+      <input id="connectionFrom" type="email" inputmode="email" maxlength="254" placeholder="verify@example.com"
+             autocomplete="off" spellcheck="false" autocapitalize="none" required>
+      <label for="connectionKey" id="connectionKeyLabel">API Key</label>
+      <input id="connectionKey" type="password" autocomplete="new-password" spellcheck="false"
+             autocapitalize="none" minlength="8" maxlength="2048" required>
+      <div id="connectionExtra" hidden>
+        <label for="connectionSecret">Secret Key</label>
+        <input id="connectionSecret" type="password" autocomplete="new-password" spellcheck="false"
+               autocapitalize="none" minlength="8" maxlength="2048" required disabled>
+      </div>
+      <p class="connection-note">密钥保存后无法查看。保存不会发送邮件，也不会自动启用注册发信。</p>
+      <div id="connectionMethods">
+        <label for="connectionMethod">确认管理员身份</label>
+        <select id="connectionMethod">
+          <option value="passkey">通行密钥 / Windows Hello</option>
+          <option value="totp">管理员密码和动态码</option>
+        </select>
+      </div>
+      <div id="connectionPasswordFields" hidden>
+        <label for="connectionPassword">管理员密码</label>
+        <input id="connectionPassword" type="password" autocomplete="off" maxlength="128" required disabled>
+        <label for="connectionPin">Google Authenticator 动态码</label>
+        <input id="connectionPin" type="text" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" placeholder="输入未使用过的 6 位数字" required disabled>
+      </div>
+      <p role="alert" id="connectionError"></p>
+      <div class="actions">
+        <button type="button" id="connectionCancel">取消</button>
+        <button type="submit" class="primary" id="connectionSave">验证并保存</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="testDialog" aria-labelledby="testTitle" aria-describedby="testHint">
     <form id="testForm" method="post" autocomplete="off">
       <h2 id="testTitle">测试发送</h2>
@@ -178,6 +215,7 @@
       <p role="status" aria-live="polite" id="testResult"></p>
       <div class="actions">
         <button type="button" id="testClose">取消</button>
+        <button type="button" class="primary" id="testConnect" hidden>去接入</button>
         <button type="submit" class="primary" id="testSubmit">发送测试邮件</button>
       </div>
     </form>

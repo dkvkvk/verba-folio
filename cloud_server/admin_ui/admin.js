@@ -84,6 +84,12 @@ async function api(path, data = {}) {
     mail_test_auth: "服务商拒绝了授权。请核对服务器凭据和发件域名权限。",
     mail_test_rejected: "服务商拒绝了本次发送。请检查发件人、收件地址及平台审核状态。",
     mail_test_unknown: "暂时无法确认服务商是否受理。请先查看收件箱，避免重复发送。",
+    mail_protected: "此服务的凭据由服务器维护，管理台无法覆盖。",
+    mail_disable_first: "请先在「管理」中暂停此渠道，再更换密钥。",
+    mail_reverify: "请重新验证管理员身份。",
+    mail_key_format: "请粘贴完整密钥，不要包含空格、换行或 Bearer 前缀。",
+    mail_save_failed: "未能确认保存结果，请刷新后查看接入状态。",
+    secure_required: "接入服务需要使用 HTTPS 管理台。",
     storage_unavailable: "暂时无法读取数据库，请稍后重试。"
   };
   if (result.error === "setup_required" || result.error === "already_bound") {
@@ -357,6 +363,15 @@ const mailPanel = (() => {
   const day = byId("mailDay"), month = byId("mailMonth"), save = byId("mailSave");
   const test = byId("testDialog"), address = byId("testAddress"), send = byId("testSubmit");
   const result = byId("testResult"), closeTest = byId("testClose");
+  const connection = byId("connectionDialog"), connectForm = byId("connectionForm");
+  const method = byId("connectionMethod"), connectSave = byId("connectionSave");
+  const from = byId("connectionFrom"), key = byId("connectionKey"), secret = byId("connectionSecret");
+  const password = byId("connectionPassword"), pin = byId("connectionPin");
+  const keyNames = {postmark:"Server API Token", sender:"API Key", mailtrap:"API Token",
+    mailjet:"API Key", elastic:"API Key"};
+  const defaultSenders = {sender:"noreply@red2blue.xyz", mailtrap:"verify@notify.red2blue.xyz",
+    mailjet:"verify@notify.red2blue.xyz"};
+  let connecting = null;
   let testing = null;
   const values = ["mailFirst", "mailReady", "mailAccepted", "mailFailed"];
   let model, editing, progress, revision, fetchId = 0;
@@ -372,6 +387,7 @@ const mailPanel = (() => {
     model = editing = progress = revision = null;
     dialog.close();
     resetTest();
+    resetConnection();
     show(false);
     byId("mailData").hidden = true;
     byId("importMail").disabled = true;
@@ -401,10 +417,10 @@ const mailPanel = (() => {
     name.className = "mail-name";
     const identity = element("div", "");
     identity.append(element("strong", channel.name), element("small", channel.sender ||
-      (channel.configured ? "已配置发信服务" : channel.credentialName ? "待配置发信服务" : "仅登记进度")));
+      (channel.configured ? "已配置发信服务" : "待接入")));
     name.append(element("span", String(channel.position).padStart(2, "0")), identity);
     const state = element("div", "");
-    const label = !channel.configured ? "未接入" : !channel.routable ? "仅测试" : !channel.active ? "未启用" :
+    const label = !channel.configured ? "未接入" : !channel.active ? "未启用" :
       channel.available ? (channel === first ? "首选" : "备用") :
       channel.usedDay >= channel.daily || channel.usedMonth >= channel.monthly ? "额度已用完" : "限流中";
     const route = element("strong", label);
@@ -419,6 +435,15 @@ const mailPanel = (() => {
     change.onclick = () => edit(channel);
     const buttons = element("div", "");
     buttons.className = "mail-buttons";
+    if (canConnect(channel)) {
+      const connect = element("button", channel.managed ? "更换" : "接入");
+      connect.className = channel.managed ? "replace-mail" : "connect-mail";
+      connect.setAttribute("aria-label", channel.managed ? "更换 " + channel.name + " 密钥" : "接入 " + channel.name);
+      connect.setAttribute("aria-haspopup", "dialog");
+      connect.onclick = () => openConnection(channel);
+      buttons.append(connect);
+    }
+    change.className = "manage-mail";
     const probe = element("button", "测试发送");
     probe.setAttribute("aria-label", "测试发送 · " + channel.name);
     probe.setAttribute("aria-haspopup", "dialog");
@@ -436,7 +461,7 @@ const mailPanel = (() => {
     const sum = prop => channels.reduce((n, p) => n + p[prop], 0);
     byId("mailUpdated").textContent = "验证码与测试邮件 · 更新于 " + date(data.now).slice(11);
     byId("mailFirst").textContent = live[0]?.name || "暂无";
-    byId("mailReady").textContent = live.length + " / " + channels.filter(p => p.routable).length;
+    byId("mailReady").textContent = live.length + " / " + channels.length;
     byId("mailAccepted").textContent = sum("accepted");
     byId("mailFailed").textContent = sum("failed");
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
@@ -454,6 +479,99 @@ const mailPanel = (() => {
       if (id === fetchId) notice.textContent = explain(error);
     }
   }
+  function canConnect(channel) {
+    return Object.hasOwn(keyNames, channel.id) && (!channel.configured || channel.managed);
+  }
+  function resetConnection() {
+    connecting = null;
+    connection.close();
+    connectForm.reset();
+    key.value = secret.value = password.value = pin.value = from.value = "";
+    byId("connectionError").textContent = "";
+    connectSave.disabled = byId("connectionCancel").disabled = false;
+  }
+  function chooseMethod() {
+    const usePin = passwordEnabled && method.value === "totp";
+    byId("connectionPasswordFields").hidden = password.disabled = pin.disabled = !usePin;
+    password.value = pin.value = "";
+    connectSave.textContent = usePin ? "验证并保存" : "用通行密钥保存";
+  }
+  function openConnection(channel) {
+    if (!model || !canConnect(channel)) return;
+    if (channel.enabled) {
+      edit(channel);
+      byId("mailError").textContent = "请先取消「参与验证码发信」并保存，再更换密钥。";
+      return;
+    }
+    resetConnection();
+    connecting = {id:channel.id, revision:model.revision};
+    byId("connectionTitle").textContent = channel.managed ? "更换 " + channel.name + " 密钥" : "接入 " + channel.name;
+    byId("connectionHint").textContent = channel.id === "postmark" ?
+      "使用发信服务器的 Server API Token。请勿使用账号管理令牌。" :
+      "在 " + channel.name + " 复制发信凭据，只授予所需的发信权限。";
+    byId("connectionKeyLabel").textContent = keyNames[channel.id];
+    from.value = channel.sender || defaultSenders[channel.id] || "";
+    byId("connectionExtra").hidden = secret.disabled = channel.id !== "mailjet";
+    byId("connectionMethods").hidden = !passwordEnabled;
+    method.value = passwordEnabled && !window.PublicKeyCredential?.parseRequestOptionsFromJSON ? "totp" : "passkey";
+    chooseMethod();
+    connection.showModal();
+    (from.value ? key : from).focus();
+  }
+  method.onchange = chooseMethod;
+  byId("connectionCancel").onclick = resetConnection;
+  connection.oncancel = e => { e.preventDefault(); if (!connectSave.disabled) resetConnection(); };
+  connectForm.onsubmit = async event => {
+    event.preventDefault();
+    const attempt = connecting;
+    if (!attempt || connectSave.disabled || !connection.open) return;
+    const error = byId("connectionError");
+    error.textContent = "";
+    if (![key, ...(secret.disabled ? [] : [secret])].every(input => /^[!-~]{8,2048}$/.test(input.value.trim()))) {
+      error.textContent = "请粘贴完整密钥，不要包含空格或 Bearer 前缀。";
+      return;
+    }
+    const data = {...attempt, sender:from.value.trim(), key:key.value.trim()};
+    if (!secret.disabled) data.secret = secret.value.trim();
+    const usePin = !pin.disabled;
+    connectSave.disabled = byId("connectionCancel").disabled = true;
+    connectSave.textContent = "正在验证…";
+    try {
+      if (usePin) {
+        data.auth = {password:password.value, pin:pin.value.trim()};
+      } else {
+        if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) throw Error("请使用新版 Edge 或 Chrome 验证通行密钥。");
+        const challenge = await api("begin");
+        if (attempt !== connecting) return;
+        const credential = await navigator.credentials.get({
+          publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options)
+        });
+        if (attempt !== connecting) return;
+        data.auth = {ticket:challenge.ticket, credential:credential.toJSON()};
+      }
+      password.value = pin.value = "";
+      connectSave.textContent = "正在保存…";
+      ++fetchId;
+      const updated = await api("mail/connect", data);
+      if (attempt !== connecting) return;
+      const channel = updated.channels.find(c => c.id === attempt.id);
+      resetConnection();
+      renderMail(updated);
+      notice.textContent = channel.name + " 已接入，尚未启用注册发信。请先测试发送并检查收件箱。";
+      byId("mailRows").querySelector('[data-provider="' + channel.id + '"] button:last-child')?.focus();
+    } catch (e) {
+      if (attempt === connecting) {
+        error.textContent = e.name === "NotAllowedError" ? "已取消身份验证，没有更改密钥。" : explain(e);
+      }
+    } finally {
+      data.key = data.secret = data.auth = null;
+      if (attempt === connecting) {
+        password.value = pin.value = "";
+        connectSave.disabled = byId("connectionCancel").disabled = false;
+        chooseMethod();
+      }
+    }
+  };
   function resetTest() {
     const id = testing?.channel.id;
     testing = null;
@@ -465,9 +583,9 @@ const mailPanel = (() => {
   function openTest(channel) {
     testing = {channel, revision:model.revision, busy:false};
     byId("testTitle").textContent = channel.name + " · 测试发送";
-    const missing = "请先在服务器配置 " + channel.credentialName +
-      (channel.routable ? "" : " 和 VERBA_" + channel.id.toUpperCase() + "_FROM") + "，重启同步服务后刷新。";
-    const waiting = channel.stage !== "ready" && (!channel.routable || ["card","review"].includes(channel.stage));
+    const missing = canConnect(channel) ? "请先接入 " + channel.name + "，填写发件邮箱和密钥。" : "此服务尚未接入。";
+    const waiting = channel.stage !== "ready" && (["postmark","mailjet","elastic"].includes(channel.id) ||
+      ["card","review"].includes(channel.stage));
     const reason = !channel.configured ? missing : waiting ?
       "请先核对平台审核和免费额度，再到「管理」将登记进度设为「已验证」。" : "";
     byId("testHint").textContent = reason ||
@@ -476,6 +594,7 @@ const mailPanel = (() => {
       " 次。每次计入发信额度，同一渠道间隔 60 秒。";
     address.value = "";
     byId("testFields").hidden = address.disabled = send.hidden = send.disabled = !!reason;
+    byId("testConnect").hidden = channel.configured || !canConnect(channel);
     closeTest.textContent = reason ? "知道了" : "取消";
     closeTest.disabled = false;
     send.textContent = "发送测试邮件";
@@ -485,6 +604,11 @@ const mailPanel = (() => {
     if (!reason) address.focus();
   }
   closeTest.onclick = resetTest;
+  byId("testConnect").onclick = () => {
+    const channel = testing?.channel;
+    resetTest();
+    if (channel) openConnection(channel);
+  };
   test.oncancel = e => { e.preventDefault(); if (!testing?.busy) resetTest(); };
   byId("testForm").onsubmit = async event => {
     event.preventDefault();
@@ -521,10 +645,9 @@ const mailPanel = (() => {
     }
   };
   function availability() {
-    const ready = editing.routable && editing.configured && stage.value === "ready";
+    const ready = editing.configured && stage.value === "ready";
     byId("mailNext").textContent = stage.value === "ready" && (editing.configured || !editing.credentialName) ? "" : stages[stage.value][1];
-    byId("mailWhy").textContent = !editing.routable ? "此渠道仅用于测试，不参与注册验证码发信。" :
-      !editing.configured ? "请在服务端配置 " + editing.credentialName + "。管理台不接收密钥。" :
+    byId("mailWhy").textContent = !editing.configured ? "请先在列表中点「接入」，再启用发信。" :
       !ready ? "此进度会暂停发信。" : "保存后对下一封注册邮件生效。";
     enabled.disabled = !ready;
     if (!ready) enabled.checked = false;
@@ -605,7 +728,7 @@ const mailPanel = (() => {
       renderMail(result);
       notice.textContent = editing ? editing.name + " 设置已保存。" : "登记进度已导入。";
       dialog.close();
-      if (editing) byId("mailRows").querySelector('[data-provider="' + editing.id + '"] button')?.focus();
+      if (editing) byId("mailRows").querySelector('[data-provider="' + editing.id + '"] .manage-mail')?.focus();
     } catch (error) {
       if (current === generation) byId("mailError").textContent = explain(error);
     } finally { busy(false); }

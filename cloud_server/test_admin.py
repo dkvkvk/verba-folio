@@ -13,6 +13,7 @@ from .admin import TTL, AdminStore, admin_for, initialize
 from .api import app_for
 from .admin_factors import authenticator
 from .mail_channels import Limited, Source
+from .mail_connections import MailConnections
 from .store import Problem, Store, digest
 from .test_api import wire
 
@@ -87,7 +88,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(res.headers["cache-control"], "no-store")
         with TestClient(app_for(self.sync)) as public:
             self.assertEqual(public.post("/api/invites", json={}).status_code, 404)
-        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test"]:
+        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test", "mail/connect"]:
             self.call(endpoint, 401)
         self.call("login", 400, password="wrong")
         self.call("begin", 401, setup="wrong")
@@ -142,6 +143,45 @@ class AdminTests(unittest.TestCase):
                 for table in ("mail_sends", "mail_codes", "invites"):
                     self.assertIsNone(db.execute("SELECT 1 FROM " + table).fetchone())
                 self.assertNotIn("@example.org", str([tuple(r) for r in db.execute("SELECT * FROM mail_delivery")]))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "production IPC requires Linux")
+    def test_write_only_connection_protected_resend_and_restart(self):
+        self.login()
+        def service():
+            return TestClient(app_for(self.sync, mail_sender=lambda *_: self.fail("unexpected mail"),
+                                      mail_connections=MailConnections(self.path.parent, {})))
+        with service() as public, patch("httpx.post") as send:
+            self.assertEqual(public.post("/api/mail/connect", json={}).status_code, 404)
+            request = dict(id="postmark", key=secrets.token_hex(20), sender="verify@example.org",
+                           revision=self.call("mail")["revision"])
+            self.call("mail/connect", 403, **request)
+            request["auth"] = {"ticket": "fixture", "credential": {}}
+            self.call("mail/connect", 403, **dict(request, id="resend"))
+            self.call("mail/connect", 400, **dict(request, key=request["key"] + "\nMORE=value"))
+            self.call("mail/connect", 400, **dict(request, id="mailjet"))
+            with patch("cloud_server.admin.Passkeys.read", return_value=(object(), None)):
+                self.call("mail/connect", 401, **request)
+                with patch("cloud_server.admin.Passkeys.finish"):
+                    state = self.call("mail/connect", **request)
+                    self.assertNotIn(request["key"], str(state))
+                    self.assertNotIn(request["key"].encode(), self.path.read_bytes())
+                    file = self.path.with_name("verba-mail-postmark.env")
+                    self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+                    provider = next(r for r in state["channels"] if r["id"] == "postmark")
+                    self.assertTrue(provider["managed"] and provider["configured"])
+                    self.assertFalse(provider["enabled"])
+                    self.call("mail/connect", 409, **request)
+                    request.update(revision=state["revision"], key=secrets.token_hex(20))
+                    state = self.call("mail/connect", **request)
+                    self.assertNotEqual(request["revision"], state["revision"])
+                    state = self.call("mail/update", revision=state["revision"], id="postmark", position=2,
+                                      daily=5, monthly=20, enabled=True, stage="ready")
+                    self.call("mail/connect", 409, **dict(request, revision=state["revision"]))
+            send.assert_not_called()
+        with service():
+            channels = self.call("mail")["channels"]
+            self.assertEqual([r["id"] for r in channels if r["active"]], ["resend", "postmark"])
+            self.assertNotIn(request["key"], str(channels))
 
     def test_invite_round_trip_and_statistics(self):
         self.login()

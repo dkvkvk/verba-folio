@@ -110,8 +110,8 @@ def error(status, code):
                         headers={"Retry-After": "60"} if status == 429 else None)
 
 
-def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, test_only=None):
-    verification = Verification(store, mail_sender, test_only)
+def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_connections=None):
+    verification = Verification(store, mail_sender, mail_connections)
     allowed = [origin(value) for value in origins]
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False,
                   lifespan=mail_probe.lifespan(verification))

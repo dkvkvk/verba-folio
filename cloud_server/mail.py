@@ -8,7 +8,7 @@ import stat
 import httpx
 
 from .store import Problem, credential, digest, require
-from .mail_channels import CREDENTIALS, DAY, NAMES, ROUTES, Limited, Source, publish_sources, reserve, reserve_test
+from .mail_channels import BEARER, CREDENTIALS, DAY, NAMES, Limited, Source, publish_sources, reserve, reserve_test
 
 
 def mailbox(value):
@@ -29,7 +29,7 @@ def _message(pin):
     return f"你的注册验证码是 {pin}，5 分钟内有效。\n请勿将验证码转告他人。若你没有申请注册，请忽略此邮件。"
 
 
-def _http_source(provider, sender, token, daily, monthly, *, secret=None):
+def _http_source(provider, sender, token, daily, monthly, *, secret=None, generation=""):
     url = {
         "resend": "https://api.resend.com/emails",
         "sender": "https://api.sender.net/v2/message/send",
@@ -44,7 +44,7 @@ def _http_source(provider, sender, token, daily, monthly, *, secret=None):
         payload = {"subject": subject, "text": text}
         options = {}
         headers = {"Accept": "application/json"}
-        if provider in ROUTES:
+        if provider in BEARER:
             headers["Authorization"] = "Bearer " + token
         if provider == "resend":
             payload.update({"from": f"素笺研习 <{address}>", "to": [to]})
@@ -103,7 +103,7 @@ def _http_source(provider, sender, token, daily, monthly, *, secret=None):
              f"这封邮件由素笺研习管理台通过 {name} 发送。\n收到此邮件表示该渠道已送达你的邮箱。无需回复或输入验证码。",
              testing=True)
 
-    return Source(address, daily, monthly, deliver if provider in ROUTES else None, probe)
+    return Source(address, daily, monthly, deliver, probe, generation)
 
 
 def sending_config(directory):
@@ -129,23 +129,22 @@ def sending_config(directory):
     return config
 
 
-def test_sources_from_env(config=None):
-    """Test-only integrations cannot enable email registration or change its routing."""
-    config = os.environ if config is None else config
-    probes = {}
-    for provider, var in (("postmark", "VERBA_POSTMARK_SERVER_TOKEN"), ("mailjet", "VERBA_MAILJET_API_KEY"),
-                          ("elastic", "VERBA_ELASTIC_API_KEY")):
-        address = config.get(f"VERBA_{provider.upper()}_FROM", "").strip()
-        token = config.get(var, "").strip()
-        secret = config.get("VERBA_MAILJET_SECRET_KEY", "").strip() if provider == "mailjet" else None
-        if not address or not token or (provider == "mailjet" and not secret):
-            continue
-        try:
-            probes[provider] = _http_source(provider, address, token, 5, 20, secret=secret)
-        except Problem:
-            # A malformed optional sender must never break registration.
-            continue
-    return probes
+DEFAULT_FROM = {"sender": "noreply@red2blue.xyz", "mailtrap": "verify@notify.red2blue.xyz"}
+
+
+def source_for(provider, config, generation=""):
+    prefix = "VERBA_" + provider.upper() + "_"
+    sender = config.get(prefix + "FROM", DEFAULT_FROM.get(provider, "")).strip()
+    key = config.get(CREDENTIALS[provider], "").strip()
+    secret = config.get("VERBA_MAILJET_SECRET_KEY", "").strip() if provider == "mailjet" else None
+    if not sender or not key or (provider == "mailjet" and not secret):
+        return None
+    day = config.get(prefix + "DAILY_LIMIT", "20" if provider in BEARER else "5").strip()
+    month = config.get(prefix + "MONTHLY_LIMIT", "200" if provider in BEARER else "20").strip()
+    if not (len(day) <= 7 and len(month) <= 7 and day.isdecimal() and month.isdecimal()
+            and 0 < int(day) <= int(month) <= 1000000):
+        return None
+    return _http_source(provider, sender, key, int(day), int(month), secret=secret, generation=generation)
 
 
 def sender_from_env(config=None):
@@ -159,40 +158,36 @@ def sender_from_env(config=None):
         sources["resend"] = _http_source("resend", address, key, 90, 2700)
     # Optional routes start disabled. These are conservative local thresholds,
     # not a claim about the provider's balance or the user's subscription.
-    for provider, default_from in (("sender", "noreply@red2blue.xyz"), ("mailtrap", "verify@notify.red2blue.xyz")):
-        token = config.get(CREDENTIALS[provider], "").strip()
-        if not token:
-            continue
-        prefix = "VERBA_" + provider.upper() + "_"
-        sender = config.get(prefix + "FROM", default_from).strip()
-        day = config.get(prefix + "DAILY_LIMIT", "20").strip()
-        month = config.get(prefix + "MONTHLY_LIMIT", "200").strip()
-        if not (len(day) <= 7 and len(month) <= 7 and day.isdecimal() and month.isdecimal()
-                and 0 < int(day) <= int(month) <= 1000000):
+    for provider in NAMES:
+        if provider == "resend":
             continue
         try:
-            sources[provider] = _http_source(provider, sender, token, int(day), int(month))
+            source = source_for(provider, config)
+            if source:
+                sources[provider] = source
         except Problem:
             continue
     return sources or None
 
 
 class Verification:
-    def __init__(self, store, send, test_only=None):
+    def __init__(self, store, send, connections=None):
         self.store = store
-        self.sources = {"resend": Source("", 90, 2700, send)} if callable(send) else (send or {})
-        self.probes = {**(test_only or {}), **self.sources}
+        self.connections = connections
+        self.sources = {"resend": Source("", 90, 2700, send)} if callable(send) else dict(send or {})
+        if connections:
+            self.sources.update(connections.load())
         # Restart invalidates unredeemed challenges, never the rate limits or verified addresses.
         self.secret = secrets.token_bytes(32)
         with store.transaction() as (db, _):
-            publish_sources(db, self.probes)
+            publish_sources(db, self.sources)
             if send:
                 db.execute("INSERT OR IGNORE INTO registration_policy VALUES (1)")
             self.required = bool(db.execute("SELECT 1 FROM registration_policy").fetchone())
 
     def send_test(self, provider, email, revision):
         address = mailbox(email)
-        source = self.probes.get(provider)
+        source = self.sources.get(provider)
         require(source and source.probe, 409, "mail_test_config")
         key = "test:" + secrets.token_hex(16)
         with self.store.transaction() as (db, now):

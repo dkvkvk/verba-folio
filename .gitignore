@@ -8,6 +8,8 @@ __pycache__/
 *.sync-key
 *.admin-auth
 admin-key.json
+verba-mail-*.env
+.verba-mail-*.tmp
 .env
 .env.*
 !.env.example

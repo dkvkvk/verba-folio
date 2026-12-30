@@ -92,6 +92,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
     sessions = {}
     attempts, creation, mail_edits = RateLimit(6), RateLimit(20), RateLimit(24)
     test_sends = RateLimit(6)
+    mail_writes = RateLimit(5)
     keys = Passkeys(key_file, public_origin, clock)
     factors = AdminFactors(key_file, public_origin, clock)
 
@@ -236,6 +237,29 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         data = unpack(await read_body(req, 1024))
         require(mail_edits.admit("edit"), 429, "slow_down")
         return await run_in_threadpool(store.mail, data)
+
+    @api.post("/api/mail/connect")
+    async def connect_mail(req: Request):
+        current = session(req)
+        require(secure, 403, "secure_required")
+        data = unpack(await read_body(req, 32768))
+        proof = data.pop("auth", None)
+        require(isinstance(proof, dict), 403, "mail_reverify")
+        mail_probe.validate_connection(data)
+        require(mail_writes.admit("connect"), 429, "slow_down")
+        if set(proof) == {"ticket", "credential"}:
+            require(keys.read()[0] is not None, 403, "setup_required")
+            keys.finish(proof["ticket"], proof["credential"])
+        elif set(proof) == {"password", "pin"}:
+            require(attempts.admit("password") and attempts.admit("totp"), 429, "slow_down")
+            challenge = await run_in_threadpool(factors.password, proof["password"])
+            await run_in_threadpool(factors.finish, challenge["ticket"], proof["pin"])
+        else:
+            raise Problem(403, "mail_reverify")
+        require(session(req) == current, 401, "login_required")
+        await mail_probe.connect(store.path, data)
+        session(req)
+        return await run_in_threadpool(store.mail)
 
     @api.post("/api/mail/test")
     async def send_test(req: Request):
