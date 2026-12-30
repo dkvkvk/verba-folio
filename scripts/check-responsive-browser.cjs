@@ -138,7 +138,7 @@ async function verifyFirstPaint(context, base, preset, scheme) {
   const page = await context.newPage();
   let unblock;
   const blocked = new Promise((resolve) => { unblock = resolve; });
-  await page.route("**/app.js", async (route) => { await blocked; await route.continue(); });
+  await page.route(/\/app\.js(?:\?.*)?$/, async (route) => { await blocked; await route.continue(); });
   try {
     await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
     // Keep the main bootstrap blocked while reading the already-applied shell colors.
@@ -148,9 +148,12 @@ async function verifyFirstPaint(context, base, preset, scheme) {
       theme: document.documentElement.dataset.theme,
       preset: document.documentElement.dataset.preset,
       canvas: getComputedStyle(document.documentElement).backgroundColor,
-      appStarted: !!document.querySelector("main h1"),
+      // The cover heading can still be in the DOM before home.js unwraps the study shell.
+      coverVisible: !!document.getElementById("folio-home")?.getClientRects().length,
+      appStarted: !!document.querySelector("#page-root h1"),
     }));
-    assert.equal(shell.appStarted, false);
+    assert.equal(shell.coverVisible, false, "cover flashed before the study workspace");
+    assert.equal(shell.appStarted, false, "study workspace started before app.js");
     assert.equal(shell.theme, scheme, "first paint theme");
     assert.equal(shell.preset, preset, "first paint preset");
     const channel = Number(shell.canvas.match(/\d+/)?.[0]);
