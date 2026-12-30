@@ -208,8 +208,7 @@
         plugins: (root) => window.VerbaPlugins.renderCenter(root, pluginManager, pluginHost()),
         plugin: (root, id) => window.VerbaPlugins.renderPluginWorkspace(root, id, pluginManager, pluginHost()),
         login: root => {
-          root.innerHTML = '<section class="vf-account-page"><div class="vf-header"><h1 class="page-title"></h1>' +
-            '<p class="page-sub"></p></div><div class="card vf-cloud" id="vf-cloud"></div></section>';
+          root.replaceChildren(document.getElementById("account-view").content.cloneNode(true));
           syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), true);
         },
         sync: (root) => window.VerbaSyncPage.render(root,

@@ -42,8 +42,24 @@ async function main() {
       const [download] = await Promise.all([page.waitForEvent("download"),primary.click()]);
       assert.equal(download.url(), prefix + files[phone ? 0 : 1]);
       assert.equal(await page.locator("footer [data-installer]").getAttribute("href"), prefix + files[phone ? 1 : 0]);
+      await page.click(".folio-login");
+      await page.locator("#vf-user").waitFor();
+      assert.ok(await page.locator("#sidebar").isHidden());
+      assert.ok(await page.locator("#mobile-bottom-nav").isHidden());
+      assert.ok(await page.locator("#folio-theme .folio-sun").isVisible());
+      assert.ok(await page.locator("#folio-theme .folio-moon").isHidden());
+      assert.ok(await page.locator("#vf-join").evaluate(b =>
+        b.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+      const illustration = await page.locator(".account-cover").boundingBox();
+      const form = await page.locator(".account-paper").boundingBox();
+      assert.ok(phone ? illustration.y + illustration.height <= form.y : illustration.x + illustration.width <= form.x);
+      await page.click("#folio-theme");
+      assert.ok(await page.locator("#folio-theme .folio-sun").isHidden());
+      assert.ok(await page.locator("#folio-theme .folio-moon").isVisible());
+      await page.click(".folio-brand");
+      await page.getByText("继续学习", {exact:true}).waitFor();
       await page.click(".folio-start");
-      await page.locator("#page-root h1").first().waitFor();
+      await page.locator(".today-header-top").waitFor();
       assert.equal(await page.locator("#sidebar [data-installer] span").textContent(), phone ? "下载安卓版" : "下载 Windows 版");
       if (phone) await page.click("#menu-toggle");
       await page.click(".brand-home");

@@ -3,8 +3,38 @@
   "use strict";
   const root = document.documentElement;
   const shell = document.getElementById("study-shell");
-  if (!root.hasAttribute("data-home")) {
-    document.getElementById("folio-home").remove();
+  const home = root.hasAttribute("data-home");
+  const theme = document.getElementById("folio-theme");
+  // The account view follows the cover without changing the synced reading theme.
+  const preference = home ? "theme" : "accountTheme";
+  function syncTheme() {
+    const current = root.dataset[preference] || root.dataset.theme;
+    theme.title = current === "dark" ? "切换到浅色" : "切换到深色";
+    theme.setAttribute("aria-label", theme.title);
+    const styles = getComputedStyle(root);
+    document.querySelector('meta[name="theme-color"]').content =
+      styles.getPropertyValue(home || root.hasAttribute("data-account") ? "--paper" : "--bg").trim();
+  }
+  syncTheme();
+  theme.onclick = () => {
+    const current = root.dataset[preference] || root.dataset.theme;
+    root.dataset[preference] = current === "light" ? "dark" : "light";
+    syncTheme();
+    try { localStorage.setItem("verba_folio_cover_theme", root.dataset[preference]); } catch {}
+  };
+  if (!home) {
+    new MutationObserver(syncTheme).observe(root, { attributeFilter: ["data-theme", "data-account"] });
+    // Reuse the original masthead, lettering and illustration for every account mode.
+    const cover = document.getElementById("folio-home");
+    const account = shell.content.getElementById("account-view").content;
+    const brand = cover.querySelector(".folio-brand");
+    brand.href = "?page=home";
+    brand.title = "返回首页";
+    shell.content.getElementById("quick-sync-btn").before(brand, theme);
+    account.querySelector(".account-intro").prepend(cover.querySelector(".folio-kicker"));
+    account.querySelector(".account-title").append(...cover.querySelector("#folio-title").childNodes);
+    account.querySelector(".account-cover").append(cover.querySelector(".folio-fox"));
+    cover.remove();
     // Classic script dependencies must run in source order, even on a cold cache.
     const scripts = [...shell.content.querySelectorAll("script[src]")];
     scripts.forEach(script => script.remove());
@@ -30,19 +60,6 @@
   resume();
   window.addEventListener("pageshow", resume);
   window.addEventListener("storage", e => { if (e.key === "verba_folio_web_state_v1") resume(); });
-  const theme = document.getElementById("folio-theme");
-  function paint(mode) {
-    root.dataset.theme = mode;
-    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).backgroundColor;
-    theme.title = mode === "light" ? "切换到深色" : "切换到浅色";
-    theme.setAttribute("aria-label", theme.title);
-  }
-  paint(root.dataset.theme);
-  theme.onclick = () => {
-    paint(root.dataset.theme === "light" ? "dark" : "light");
-    // A cover preference must never overwrite the synced reading theme.
-    try { localStorage.setItem("verba_folio_cover_theme", root.dataset.theme); } catch {}
-  };
   if (VerbaInstallers.isIOS) {
     const note = document.querySelector(".folio-platform");
     note.hidden = false;

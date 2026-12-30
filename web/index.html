@@ -26,6 +26,7 @@
       const cover = requested ? ["home", "directory"].includes(requested)
         : !installed && (navigator.onLine || !returning);
       root.toggleAttribute("data-home", cover && !exam);
+      root.toggleAttribute("data-account", requested === "login" && !exam);
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       let preset, mode;
       try {
@@ -38,7 +39,11 @@
       } catch {}
       if (["oxford", "modern", "notebook"].includes(preset)) root.dataset.preset = preset;
       try {
-        if (root.hasAttribute("data-home")) mode = localStorage.getItem("verba_folio_cover_theme") || mode;
+        const preference = localStorage.getItem("verba_folio_cover_theme");
+        if (preference === "light" || preference === "dark") {
+          if (root.hasAttribute("data-home")) mode = preference;
+          else root.dataset.accountTheme = preference;
+        }
       } catch {}
       root.dataset.theme = ["light", "dark"].includes(mode) ? mode : prefersDark ? "dark" : "light";
       document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#0b1120" : "#f6f8fc";
@@ -50,6 +55,7 @@
   <link rel="stylesheet" href="./styles-responsive.css" />
   <link rel="stylesheet" href="./smart-round.css" />
   <link rel="stylesheet" href="./home.css" />
+  <link rel="stylesheet" href="./account.css" />
   <link rel="icon" type="image/png" sizes="32x32" href="./app-icon-32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./app-icon-192.png" />
@@ -127,6 +133,20 @@
     </div>
   </div>
   <template id="study-shell">
+  <template id="account-view">
+    <section class="vf-account-page" aria-labelledby="account-title">
+      <div class="account-cover" aria-hidden="true">
+        <div class="account-intro"><p class="account-title" lang="en"></p></div>
+      </div>
+      <div class="account-paper">
+        <div class="vf-header">
+          <h1 class="page-title" id="account-title"></h1>
+          <p class="page-sub"></p>
+        </div>
+        <div class="vf-cloud" id="vf-cloud"></div>
+      </div>
+    </section>
+  </template>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <div class="brand-block">

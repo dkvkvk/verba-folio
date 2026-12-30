@@ -112,7 +112,12 @@ async function directLogin(browser, plain) {
   await page.locator('[data-mobile-page="settings"]').click();
   await page.locator("#settings-go-sync").click();
   await page.locator("#vf-user").waitFor();
+  assert.ok(await page.locator("#mobile-bottom-nav").isHidden());
+  assert.ok(await page.locator(".account-cover .folio-fox").isVisible());
   await page.setViewportSize({width:1280,height:800});
+  assert.ok(await page.locator("#sidebar").isHidden());
+  assert.ok((await page.locator(".account-cover").boundingBox()).x < (await page.locator(".account-paper").boundingBox()).x);
+  await entry.click();
   await page.locator('.nav-item[data-page="today"]').click();
   await page.locator(".today-account").click();
   await page.locator("#vf-user").waitFor();
@@ -257,6 +262,7 @@ async function accountSync(browser, plain, nested, url, invite) {
   await status(second,"已同步");
   assert.equal((await saved(second)).snapshot.vocabulary[0].meaning,"处理");
   await second.locator("#vf-auto").uncheck();
+  await second.locator("#quick-sync-btn").click();
   await second.locator('#nav-list [data-page="sync"]').click();
   const buffer = await require("node:fs/promises").readFile(await copy.path());
   assert.equal(JSON.parse(buffer).format,"verba-folio-encrypted-1");

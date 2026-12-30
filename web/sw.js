@@ -1,5 +1,5 @@
 /* Pages stamps SHELL_REVISION with a digest of the deployed assets. */
-const SHELL_REVISION = "web-assets-v502-home-dev";
+const SHELL_REVISION = "web-assets-v502-account-dev";
 // The first visit and the offline shell must use the same release behind a CDN.
 const shellAsset = href => /^[a-f0-9]{64}$/.test(SHELL_REVISION) && /\.(?:js|css)$/.test(href)
   ? href + "?vf=" + SHELL_REVISION : href;
@@ -8,7 +8,7 @@ const scope = self.registration.scope;
 const cachePrefix = "verba-folio-shell:" + scope + ":";
 const cacheName = cachePrefix + SHELL_REVISION;
 const shellFiles = [
-  "home.css", "home.js", "installers.js", "folio-fox.png",
+  "home.css", "account.css", "home.js", "installers.js", "folio-fox.png",
   "index.html", "exam-kit.js", "exam-tools.js", "exam-room.js", "styles-tokens.css", "styles-base.css", "styles.css", "styles-responsive.css",
   "app-icon-32.png", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png",
   "sample-papers.js", "paper.schema.json", "vocab-core.js", "study-tools.js", "paper-builder.js", "vocab-study.js", "dicts-store.js", "dicts-catalog.json",

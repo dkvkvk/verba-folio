@@ -13,18 +13,20 @@ html:not([data-home]) #folio-home { display: none; }
 }
 [data-installer][aria-busy] { cursor: progress; }
 
-html[data-home] {
+html:is([data-home], [data-account]) {
   --paper: #faf8f1; --ink: #192845; --pencil: #536079; --rule: #d9d8ce; --ember: #c54816;
   --folio-type: "Noto Serif SC", "Songti SC", "Source Han Serif SC", STSong, SimSun, serif;
   --english: "Baskerville", "Times New Roman", "Liberation Serif", serif;
   background: var(--paper); color-scheme: light;
 }
-html[data-home][data-theme="dark"] {
+html[data-home][data-theme="dark"],
+html[data-account]:is([data-account-theme="dark"], :not([data-account-theme])[data-theme="dark"]) {
   --paper: #161f31; --ink: #f8f0e0; --pencil: #bfc9dc; --rule: #3a475c; --ember: #ff9961;
+  --folio-sun: block; --folio-moon: none;
   color-scheme: dark;
 }
-html[data-home] body { background: var(--paper); color: var(--ink); }
-html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
+html:is([data-home], [data-account]) body { background: var(--paper); color: var(--ink); }
+html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inset-bottom, 0); }
 #folio-home {
   width: min(1080px, 88%); margin: 0 auto; font-size: 16px; line-height: 1.65;
   padding-bottom: env(safe-area-inset-bottom, 0);
@@ -34,7 +36,7 @@ html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
   font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 #folio-home :focus-visible { outline: 3px solid var(--ember); outline-offset: 4px; }
-#folio-home svg {
+#folio-home svg, html[data-account] :is(.mobile-bar, .account-cover) svg {
   display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -47,7 +49,7 @@ html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
   min-height: 88px; justify-content: space-between; border-bottom: 1px solid var(--rule);
   padding-top: env(safe-area-inset-top, 0); gap: 8px;
 }
-#folio-home .folio-brand { gap: 10px; font: 750 22px/1.3 var(--folio-type); letter-spacing: .04em; }
+#folio-home .folio-brand, html[data-account] .folio-brand { gap: 10px; font: 750 22px/1.3 var(--folio-type); letter-spacing: .04em; }
 .folio-brand img { display: block; border-radius: 9px; }
 .folio-masthead nav { gap: 28px; font-size: 14px; }
 .folio-masthead a { min-height: 44px; gap: 6px; }
@@ -55,8 +57,8 @@ html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
 #folio-home .folio-login { padding: 0 16px; border: 1px solid var(--rule); border-radius: 10px; }
 #folio-home .folio-login svg { width: 18px; height: 18px; }
 #folio-theme { width: 44px; height: 44px; justify-content: center; margin: 0 -10px; }
-#folio-home .folio-sun, [data-theme=dark] #folio-home .folio-moon { display: none; }
-[data-theme=dark] #folio-home .folio-sun { display: block; }
+#folio-theme .folio-sun { display: var(--folio-sun, none); }
+#folio-theme .folio-moon { display: var(--folio-moon, block); }
 
 .folio-hero {
   display: grid; grid-template-columns: 1fr 47%; gap: 3%; align-items: center;
@@ -65,13 +67,13 @@ html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
 .folio-intro { min-width: 0; }
 .folio-fox { width: 100%; height: auto; display: block; }
 .folio-kicker { display: flex; align-items: center; gap: 10px; color: var(--pencil); font-size: 14px; letter-spacing: .09em; }
-#folio-home .folio-kicker svg { color: var(--ember); stroke-width: 2.6; }
+#folio-home .folio-kicker svg, html[data-account] .folio-kicker svg { color: var(--ember); stroke-width: 2.6; }
 #folio-home h1 {
   margin: 12px 0 28px; white-space: nowrap; font: 500 clamp(64px, 8.1vw, 104px)/1.04 var(--english);
   letter-spacing: -.058em;
 }
-#folio-home h1 em { position: relative; letter-spacing: -.06em; }
-#folio-home h1 svg {
+#folio-home h1 em, .account-title em { position: relative; letter-spacing: -.06em; }
+#folio-home h1 svg, html[data-account] .account-title svg {
   position: absolute; bottom: -.028em; left: 0; width: 102%; height: .16em;
   color: var(--ember); stroke-width: 3.3;
 }
@@ -127,7 +129,7 @@ html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
 @media (max-width: 740px) {
   #folio-home { width: min(560px, 100% - 40px); }
   .folio-masthead { min-height: 68px; }
-  #folio-home .folio-brand { gap: 8px; font-size: 19px; }
+  #folio-home .folio-brand, html[data-account] .folio-brand { gap: 8px; font-size: 19px; }
   .folio-brand img { width: 28px; height: 28px; }
   .folio-masthead nav { gap: 16px; font-size: 13px; }
   #folio-home .folio-nav-index, #folio-home .folio-login span, #folio-home .folio-login svg { display: none; }

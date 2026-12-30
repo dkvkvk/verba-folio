@@ -1,0 +1,158 @@
+/* The account page uses the cover artwork and palette, with the existing cloud form. */
+html:not([data-account]) .mobile-bar :is(.folio-brand, #folio-theme) { display: none; }
+html[data-account] {
+  --leaf: #fffef9; --field: #fffefa; --line: #b1b5bd;
+  --account-width: min(1080px, 88%);
+}
+html[data-account]:is([data-account-theme="dark"], :not([data-account-theme])[data-theme="dark"]) {
+  --leaf: #202b40; --field: #182235; --line: #69788e;
+}
+html[data-account] :is(#sidebar, #sidebar-expand-btn, #mobile-bottom-nav, #menu-toggle, .mobile-brand, .mobile-tools, .mobile-tool) {
+  display: none;
+}
+html[data-account] .app-shell {
+  --text: var(--ink); --muted: var(--pencil); --surface: var(--leaf); --surface-alt: var(--paper);
+  --accent: var(--ink); --on-accent: var(--paper); --accent-soft: color-mix(in srgb, var(--ink) 6%, var(--leaf));
+  --border: var(--rule); --control-border: var(--line); --radius-sm: 10px;
+  min-height: 100svh;
+}
+html[data-account] .mobile-bar {
+  position: static; display: flex; gap: 24px; width: var(--account-width); margin-inline: auto;
+  min-height: 88px; padding: env(safe-area-inset-top, 0) 0 0; background: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid var(--rule);
+}
+html[data-account] .folio-brand, html[data-account] #folio-theme {
+  display: inline-flex; align-items: center; color: var(--ink); text-decoration: none; cursor: pointer;
+  min-height: 44px; background: none; border: 0; padding: 0;
+}
+html[data-account] .folio-brand { margin-right: auto; }
+html[data-account] #folio-theme { margin: 0; }
+html[data-account] #quick-sync-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding-inline: 16px;
+  min-height: 44px; color: var(--ink); background: transparent; border: 1px solid var(--rule); box-shadow: none;
+}
+html[data-account] #mobile-sync-badge:not([hidden]) {
+  display: block; width: var(--account-width); margin: 12px auto 0; color: var(--pencil); background: none;
+}
+html[data-account] #page-root {
+  width: var(--account-width); padding: 48px 0 calc(64px + env(safe-area-inset-bottom, 0));
+  display: flex; flex: 1 0 auto;
+}
+.vf-account-page {
+  width: 100%; margin: auto; display: grid; grid-template-columns: 46% minmax(0, 1fr);
+  gap: 8%; align-items: center;
+}
+.account-cover { display: grid; gap: 32px; justify-items: center; min-width: 0; }
+.account-cover .folio-kicker { margin: 0; justify-content: center; }
+.account-title {
+  white-space: nowrap; margin: 12px 0 0; font: 500 min(8.1vw, 104px)/1.04 var(--english);
+  letter-spacing: -.058em;
+}
+.account-paper {
+  min-width: 0; background: var(--leaf); border: 1px solid var(--rule); border-radius: 20px;
+  box-shadow: 0 10px 32px rgba(25, 40, 69, .055); padding: clamp(24px, 3.2vw, 48px);
+  padding-bottom: clamp(16px, 2.2vw, 32px);
+}
+.account-paper .vf-header { margin-bottom: 24px; }
+.account-paper .page-title { font: 700 34px/1.35 var(--folio-type); letter-spacing: .04em; }
+.account-paper .page-sub { font-size: 15px; margin-top: 8px; }
+.account-paper [data-hint] { margin: -12px 0 16px; line-height: 1.7; }
+.account-paper .form-grid label { font-size: 15px; font-weight: 500; }
+.account-paper .form-grid label:not(:first-child) { margin-top: 12px; }
+.account-paper .input-control {
+  font-size: 16px; background: var(--field); min-height: 48px; padding-inline: 14px; scroll-margin-block: 48px;
+}
+.account-paper .input-control:focus {
+  outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.account-paper .vf-password-field input { min-height: 48px; padding-right: 52px; }
+.account-paper .vf-password-field button {
+  display: grid; place-items: center; min-height: 44px; font-size: 0; padding: 0; border: none;
+  background: transparent; color: var(--pencil); transform: translateY(-50%);
+}
+.account-paper .vf-password-field button::before {
+  content: ""; width: 21px; height: 21px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Cpath d='M2 12Q12 -3 22 12Q12 27 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.account-paper .vf-password-field input[type=text] + button::after {
+  content: ""; position: absolute; width: 24px; height: 2px; background: currentColor;
+  transform: rotate(45deg); box-shadow: 0 2px var(--field);
+}
+.account-paper .cloud-auto-sync {
+  align-items: center; gap: 8px; margin: 8px 0 0; min-height: 44px; font-size: 14px; color: var(--pencil); cursor: pointer;
+}
+.account-paper .cloud-auto-sync input { flex: none; margin: 0; }
+.account-paper #vf-join {
+  display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 8px;
+  font-size: 16px; min-height: 52px; box-shadow: none;
+}
+.account-paper #vf-join::after, html[data-account] #quick-sync-btn::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75'%3E%3Cpath d='M3 12h17m-7-7 7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+html[data-account] #quick-sync-btn::before { transform: rotate(180deg); width: 17px; height: 17px; }
+.account-paper #vf-mode button { font-size: 14px; padding-inline: 0; border: 0; }
+.account-paper #vf-mode [data-mode="register"] { font-weight: 600; }
+.account-paper #vf-mode [data-mode="register"] span { font-weight: 400; color: var(--pencil); }
+.account-paper #vf-mode [data-mode="login"]:not([hidden]) ~ button span { display: none; }
+.account-paper #vf-detail:not(:empty) { margin-top: 8px; }
+.account-paper #vf-sent:empty { display: none; }
+.account-paper a { color: var(--ink); }
+@media (hover:hover) {
+  html[data-account] #quick-sync-btn:hover { border-color: var(--ink); }
+  html[data-account] #folio-theme:hover, .account-paper #vf-mode button:hover,
+  .account-paper .vf-password-field button:hover { color: var(--ember); background: transparent; }
+}
+@media (max-width: 1060px) {
+  html[data-account] { --account-width: calc(100% - 64px); }
+  .vf-account-page { grid-template-columns: minmax(0, 1fr) 50%; gap: 5%; }
+}
+@media (min-width: 781px) {
+  html[data-account] #page-root:has([data-login]:not([hidden]) [data-hint]:not([hidden])) { padding-block: 24px; }
+  .account-paper:has([data-login]:not([hidden]) [data-hint]:not([hidden])) { padding-block: 24px 12px; }
+  .account-paper [data-hint]:not([hidden]) + .form-grid { gap: 4px 12px; }
+  .account-paper [data-hint]:not([hidden]) + .form-grid label:not(:first-child) { margin-top: 8px; }
+}
+@media (min-width: 980px) {
+  /* Keep password and confirmation adjacent without changing tab order. */
+  .account-paper [data-hint]:not([hidden]) + .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-paper :is([for="vf-user"], #vf-user, [for="vf-code"], .vf-password-field:has(#vf-code),
+    [for="vf-email"], #vf-email, [for="vf-pin"], .vf-email-row) { grid-column: 1 / -1; }
+  .account-paper [data-hint]:not([hidden]) + .form-grid [for="vf-again"] { grid-area: 3 / 2; }
+}
+@media (min-width: 781px) and (max-height: 760px) {
+  html[data-account] #page-root { padding-block: 24px; }
+}
+@media (max-width: 780px) {
+  html[data-account] { --account-width: min(480px, 100% - 32px); }
+  html[data-account] .mobile-bar { min-height: 68px; gap: 12px; }
+  html[data-account] #quick-sync-btn { padding-inline: 12px; gap: 6px; }
+  html[data-account] #page-root { padding: 24px 0 calc(32px + env(safe-area-inset-bottom, 0)); }
+  .vf-account-page { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .account-cover { grid-template-columns: 53% 45%; align-items: center; gap: 2%; }
+  .account-cover .folio-fox { width: 100%; }
+  .account-cover .folio-kicker { font-size: 12px; gap: 6px; letter-spacing: .04em; }
+  html[data-account] .folio-kicker svg { width: 16px; height: 16px; }
+  .account-title { font-size: min(10.5vw, 58px); margin-top: 8px; text-align: center; }
+  .account-paper { padding: 24px 20px 12px; border-radius: 16px; }
+  .account-paper .page-title { font-size: 28px; }
+  .account-paper .page-sub { font-size: 14px; margin-top: 4px; }
+  .account-paper .vf-header { margin-bottom: 20px; }
+  .account-paper .form-grid label:not(:first-child) { margin-top: 8px; }
+  .account-paper #vf-join { min-height: 48px; margin: 8px 0; }
+  .vf-account-page:has([data-login]:not([hidden]) [data-hint]:not([hidden])) .account-cover { display: none; }
+}
+@media (max-width: 780px) and (max-height: 700px) {
+  html[data-account] #page-root { padding-block: 16px calc(16px + env(safe-area-inset-bottom, 0)); }
+  .vf-account-page { gap: 12px; }
+  .account-cover .folio-fox { max-height: 84px; object-fit: contain; }
+  .account-paper { padding-top: 16px; }
+  .account-paper .vf-header { margin-bottom: 16px; }
+}
+@media (max-width: 355px) {
+  html[data-account] .mobile-bar { gap: 4px; }
+  html[data-account] .folio-brand { font-size: 17px; }
+  .account-paper { padding-inline: 16px; }
+  .account-paper .cloud-auto-sync, .account-paper #vf-mode button { font-size: 13px; }
+  .account-cover .folio-kicker { font-size: 11px; }
+}

@@ -137,6 +137,7 @@
 
     function renderPage(animate = false) {
       if (document.body?.hasAttribute?.("data-in-exam")) return;
+      document.documentElement?.toggleAttribute?.("data-account", state.page === "login");
       window.Writing?.stop();
       clearPageClock();
       const root = document.getElementById("page-root");
@@ -168,6 +169,8 @@
       const requested = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
       if (Object.hasOwn(renderers, requested) || (requested.startsWith("plugin:") && renderers.plugin)) {
         state.page = requested;
+      } else if (requested === "resume" && state.page === "login") {
+        state.page = "today";
       }
       return requested;
     }

@@ -336,6 +336,12 @@
         '<div class="row"><button id="vf-cancel" type="button" class="btn-secondary">取消</button>' +
         '<button type="submit" class="btn-secondary">确认删除账号</button></div></form></details></div>';
       const get = selector => panel.querySelector(selector);
+      if (standalone) {
+        const prompt = document.createElement("span");
+        prompt.textContent = "还没有账号？";
+        prompt.setAttribute("aria-hidden", "true");
+        get('[data-mode="register"]').prepend(prompt);
+      }
       const masks = [];
       for (const input of panel.querySelectorAll('input[type="password"]')) {
         const wrap = document.createElement("div"), toggle = document.createElement("button");
@@ -433,7 +439,13 @@
         loginPreference();
       }
       for (const b of panel.querySelectorAll("[data-mode]")) {
-        b.onclick = () => { if (mode !== b.dataset.mode) { selectMode(b.dataset.mode); report("", ""); get("#vf-user").focus({ preventScroll: true }); } };
+        b.onclick = () => {
+          if (mode === b.dataset.mode) return;
+          selectMode(b.dataset.mode);
+          report("", "");
+          if (standalone) heading.scrollIntoView({ block: "nearest" });
+          get("#vf-user").focus({ preventScroll: true });
+        };
       }
       selectMode("login");
       clearPanel = () => {
@@ -450,8 +462,9 @@
         heading.querySelector("h1").textContent = linked ? (standalone ? "我的账号" : "云端互通") :
           mode === "login" ? "登录" : mode === "reset" ? "忘记密码" : "注册";
         const subtitle = heading.querySelector(".page-sub");
-        subtitle.hidden = linked && standalone;
-        subtitle.textContent = linked ? "离线时先保存到本机，联网后可继续同步。" : "素笺研习 · Verba Folio";
+        subtitle.hidden = standalone && (linked || mode !== "login");
+        subtitle.textContent = linked ? "离线时先保存到本机，联网后可继续同步。" :
+          standalone ? "在手机和电脑间同步学习进度。" : "素笺研习 · Verba Folio";
         if (!standalone && linked) panel.open = true;
         get("[data-connected]").hidden = !linked;
         loginPreference();
