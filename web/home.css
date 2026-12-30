@@ -1,0 +1,166 @@
+/* The cover and the workspace share the same URL, but never share a study session. */
+html:not([data-home]) #folio-home { display: none; }
+.brand-home, .repo-link[data-installer] { display: flex; align-items: center; gap: 8px; }
+.brand-home { min-width: 0; text-decoration: none; color: var(--text); }
+.brand-home .brand-title { display: block; }
+.brand-home:hover .brand-title { color: var(--accent); }
+.repo-link[data-installer] { font-size: 13px; justify-content: center; min-height: 40px; }
+.installer-status:not([hidden]) {
+  position: fixed; z-index: 500; inset: max(12px, env(safe-area-inset-top)) 12px auto;
+  max-width: 32rem; width: fit-content; margin: auto; padding: 10px 16px;
+  color: var(--surface); background: var(--text); font: 14px/1.6 var(--font-ui);
+  border-radius: 10px; pointer-events: none;
+}
+[data-installer][aria-busy] { cursor: progress; }
+
+html[data-home] {
+  --paper: #faf8f1; --ink: #192845; --pencil: #536079; --rule: #d9d8ce; --ember: #c54816;
+  --folio-type: "Noto Serif SC", "Songti SC", "Source Han Serif SC", STSong, SimSun, serif;
+  --english: "Baskerville", "Times New Roman", "Liberation Serif", serif;
+  background: var(--paper); color-scheme: light;
+}
+html[data-home][data-theme="dark"] {
+  --paper: #161f31; --ink: #f8f0e0; --pencil: #bfc9dc; --rule: #3a475c; --ember: #ff9961;
+  color-scheme: dark;
+}
+html[data-home] body { background: var(--paper); color: var(--ink); }
+html[data-home] #update-notice { bottom: env(safe-area-inset-bottom, 0); }
+#folio-home {
+  width: min(1080px, 88%); margin: 0 auto; font-size: 16px; line-height: 1.65;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+#folio-home a, #folio-home button {
+  color: inherit; text-decoration: none; background: none; padding: 0; border: 0;
+  font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+#folio-home :focus-visible { outline: 3px solid var(--ember); outline-offset: 4px; }
+#folio-home svg {
+  display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+#folio-home :is(p,h1,h2) { margin: 0; }
+.folio-masthead, .folio-masthead nav, .folio-masthead a, .folio-masthead button,
+.folio-actions, .folio-actions a, .folio-heading, .folio-heading a, .folio-colophon {
+  display: flex; align-items: center;
+}
+.folio-masthead {
+  min-height: 88px; justify-content: space-between; border-bottom: 1px solid var(--rule);
+  padding-top: env(safe-area-inset-top, 0); gap: 8px;
+}
+#folio-home .folio-brand { gap: 10px; font: 750 22px/1.3 var(--folio-type); letter-spacing: .04em; }
+.folio-brand img { display: block; border-radius: 9px; }
+.folio-masthead nav { gap: 28px; font-size: 14px; }
+.folio-masthead a { min-height: 44px; gap: 6px; }
+#folio-home .folio-project svg { width: 13px; height: 13px; stroke-width: 2; }
+#folio-home .folio-login { padding: 0 16px; border: 1px solid var(--rule); border-radius: 10px; }
+#folio-home .folio-login svg { width: 18px; height: 18px; }
+#folio-theme { width: 44px; height: 44px; justify-content: center; margin: 0 -10px; }
+#folio-home .folio-sun, [data-theme=dark] #folio-home .folio-moon { display: none; }
+[data-theme=dark] #folio-home .folio-sun { display: block; }
+
+.folio-hero {
+  display: grid; grid-template-columns: 1fr 47%; gap: 3%; align-items: center;
+  padding: clamp(56px, 6vw, 84px) 0 clamp(60px, 7vw, 96px);
+}
+.folio-intro { min-width: 0; }
+.folio-fox { width: 100%; height: auto; display: block; }
+.folio-kicker { display: flex; align-items: center; gap: 10px; color: var(--pencil); font-size: 14px; letter-spacing: .09em; }
+#folio-home .folio-kicker svg { color: var(--ember); stroke-width: 2.6; }
+#folio-home h1 {
+  margin: 12px 0 28px; white-space: nowrap; font: 500 clamp(64px, 8.1vw, 104px)/1.04 var(--english);
+  letter-spacing: -.058em;
+}
+#folio-home h1 em { position: relative; letter-spacing: -.06em; }
+#folio-home h1 svg {
+  position: absolute; bottom: -.028em; left: 0; width: 102%; height: .16em;
+  color: var(--ember); stroke-width: 3.3;
+}
+#folio-home .folio-lead { font: 700 clamp(24px, 2.1vw, 30px)/1.45 var(--folio-type); letter-spacing: .04em; }
+#folio-home .folio-copy {
+  margin: 12px 0 0; font-size: 16px; line-height: 1.85; color: var(--pencil); max-width: 22em;
+  text-wrap: pretty;
+}
+.folio-actions { margin-top: 32px; gap: 12px; }
+#folio-home .folio-actions a {
+  justify-content: center; flex: none; gap: 10px; min-height: 52px; border-radius: 12px;
+  padding: 0 22px; white-space: nowrap; font-size: 15px; font-weight: 500; border: 1px solid var(--ink);
+}
+#folio-home .folio-actions .folio-start { color: var(--paper); background: var(--ink); }
+#folio-home .folio-actions .folio-download { border-color: color-mix(in srgb, var(--ink) 42%, var(--paper)); }
+#folio-home .folio-platform { color: var(--pencil); font-size: 13px; margin-top: 12px; }
+.folio-heading { justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--ink); }
+.folio-heading h2 { font: 700 24px/1.5 var(--folio-type); letter-spacing: .06em; }
+#folio-home .folio-heading a { font-size: 14px; min-height: 44px; gap: 8px; }
+#directory { scroll-margin-top: 24px; }
+#folio-home .folio-list a {
+  display: grid; grid-template-columns: 44px 28px minmax(142px, 20%) 1fr 24px;
+  align-items: center; gap: 16px; padding: 22px 4px; border-bottom: 1px solid var(--rule);
+}
+#folio-home .folio-list a::after {
+  content: ""; width: 18px; height: 18px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 20 20 4M5 4h15v15' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  justify-self: end;
+}
+#folio-home .folio-list svg { width: 23px; height: 23px; stroke-width: 1.65; }
+.folio-list strong { font-weight: 550; font-size: 18px; }
+.folio-list span { color: var(--pencil); font-size: 15px; }
+.folio-list .folio-number { font: italic 19px/1.5 var(--english); color: var(--ember); font-variant-numeric: tabular-nums; }
+.folio-colophon { padding: 32px 0; gap: 24px; color: var(--pencil); font-size: 13px; }
+.folio-colophon > span { margin-right: auto; font: italic 19px/1.5 var(--english); }
+.folio-colophon a { display: flex; align-items: center; min-height: 44px; }
+@media (hover: hover) {
+  #folio-home :is(nav a, button, .folio-heading a, footer a):hover { color: var(--ember); }
+  #folio-home .folio-actions .folio-download:hover, #folio-home .folio-login:hover { border-color: var(--ink); }
+  #folio-home .folio-actions .folio-download:hover { background: color-mix(in srgb,var(--ink) 5%,transparent); }
+  #folio-home .folio-start:hover svg { transform: translateX(4px); }
+  #folio-home .folio-list a:hover::after { transform: translate(2px,-2px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #folio-home a, #folio-home button, #folio-home .folio-start svg, #folio-home .folio-list a::after {
+    transition: color .18s, border-color .18s, background-color .18s, transform .18s ease;
+  }
+}
+@media (max-width: 900px) {
+  .folio-hero { grid-template-columns: 54% 43%; }
+  #folio-home .folio-actions a { padding: 0 16px; font-size: 14px; gap: 8px; }
+}
+@media (max-width: 740px) {
+  #folio-home { width: min(560px, 100% - 40px); }
+  .folio-masthead { min-height: 68px; }
+  #folio-home .folio-brand { gap: 8px; font-size: 19px; }
+  .folio-brand img { width: 28px; height: 28px; }
+  .folio-masthead nav { gap: 16px; font-size: 13px; }
+  #folio-home .folio-nav-index, #folio-home .folio-login span, #folio-home .folio-login svg { display: none; }
+  #folio-home .folio-login { padding: 0 12px; min-height: 40px; }
+  .folio-hero { display: flex; flex-direction: column-reverse; gap: 24px; padding: 32px 0 48px; }
+  .folio-intro { text-align: center; width: 100%; }
+  .folio-fox { width: min(78%, 312px); }
+  .folio-kicker { font-size: 13px; justify-content: center; gap: 8px; }
+  #folio-home .folio-kicker svg { width: 16px; height: 16px; }
+  #folio-home h1 { font-size: clamp(48px, 15vw, 78px); margin: 8px 0 20px; }
+  #folio-home .folio-lead { font-size: 22px; }
+  #folio-home .folio-copy { margin: 8px auto 0; font-size: 14px; max-width: 21em; text-wrap: balance; }
+  .folio-actions { margin-top: 24px; justify-content: center; gap: 12px; }
+  #folio-home .folio-actions a { min-height: 48px; padding: 0 16px; font-size: 14px; }
+  .folio-heading { padding-bottom: 8px; }
+  .folio-heading h2 { font-size: 20px; }
+  #folio-home .folio-heading a { font-size: 13px; }
+  #folio-home .folio-list a { grid-template-columns: 24px 1fr 18px; gap: 4px 12px; padding: 16px 0; }
+  #folio-home .folio-list svg { display: none; }
+  .folio-list .folio-number { grid-row: 1; font-size: 17px; }
+  .folio-list strong { font-size: 16px; }
+  .folio-list span:not(.folio-number) { grid-area: 2 / 2 / 3 / 3; font-size: 13px; }
+  #folio-home .folio-list a::after { grid-area: 1 / 3 / 3 / 4; width: 16px; height: 16px; }
+  .folio-colophon { gap: 16px; font-size: 12px; padding: 16px 0; }
+  .folio-colophon > span { font-size: 16px; }
+}
+@media (max-width: 370px) {
+  #folio-home { width: calc(100% - 32px); }
+  #folio-home .folio-actions a { padding-inline: 12px; gap: 6px; }
+  .folio-actions, .folio-masthead nav, .folio-colophon { gap: 10px; }
+  #folio-home .folio-brand { font-size: 17px; }
+}
+@media (max-width: 320px) {
+  #folio-home .folio-project { display: none; }
+  .folio-actions, .folio-colophon { flex-wrap: wrap; }
+}

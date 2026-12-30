@@ -10,6 +10,7 @@ on:
       - "scripts/check-vocab-web.cjs"
       - "scripts/check-vocab-browser.cjs"
       - "scripts/check-responsive-browser.cjs"
+      - "scripts/check-home-browser.cjs"
       - "scripts/check-web-learning.cjs"
       - "scripts/check-web-state.cjs"
       - "scripts/check-video-guides*.cjs"
@@ -82,6 +83,7 @@ jobs:
 
       - name: Check responsive themes, focus and text contrast
         run: |
+          node scripts/check-home-browser.cjs
           node scripts/check-responsive-browser.cjs
           node scripts/check-smart-round-browser.cjs
           node scripts/check-archive-browser.cjs

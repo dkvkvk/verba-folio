@@ -24,18 +24,18 @@ const server = createServer(async (req,res)=>{
   try {
     const c=await browser.newContext();
     const page=await c.newPage(), base="http://127.0.0.1:"+server.address().port+"/";
-    // First-run help is a real modal and safely blocks updates in production. Pre-dismiss it in the test profile.
+    // Exercise update protection with two active workspaces, not the public cover.
     await c.addInitScript(()=>{
       const k="verba_folio_web_state_v1";
       if(!localStorage.getItem(k)) localStorage.setItem(k,JSON.stringify({onboardingVersion:99,page:"today"}));
     });
     await c.route("https://**",r=>r.abort());
-    await page.goto(base);
+    await page.goto(base + "?page=today");
     await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
     const asset=()=>page.evaluate(()=>fetch("./styles-tokens.css").then(r=>r.text()));
     assert.match(await asset(),/QA asset 1/);
     const peer=await c.newPage();
-    await peer.goto(base);
+    await peer.goto(base + "?page=today");
     await peer.waitForFunction(()=>navigator.serviceWorker.controller!==null);
     await page.evaluate(()=>{window.testNavigationMarker="stay";});
     version=2;

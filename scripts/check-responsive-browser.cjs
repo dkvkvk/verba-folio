@@ -142,7 +142,7 @@ async function verifyFirstPaint(context, base, preset, scheme) {
   try {
     await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
     // Keep the main bootstrap blocked while reading the already-applied shell colors.
-    await page.goto(base, { waitUntil: "commit" });
+    await page.goto(base + "?page=today", { waitUntil: "commit" });
     await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
     const shell = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
@@ -330,7 +330,7 @@ async function checkHandsetFlow(browser, base) {
         const rect = await locator.boundingBox(), nav = await page.locator("#mobile-bottom-nav").boundingBox();
         assert.ok(rect.y + rect.height <= nav.y, `${width}px: ${locator} obscured by bottom nav`);
       };
-      await page.goto(base);
+      await page.goto(base + "?page=today");
       await page.click('[data-mobile-page="vocab"]');
       await page.click("#vocab-library-open");
       const third = page.locator("#vocab-library-results li").nth(2);

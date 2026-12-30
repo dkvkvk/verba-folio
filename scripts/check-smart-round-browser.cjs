@@ -29,7 +29,7 @@ async function exercise(browser, base, width, vocabulary, records, check) {
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto(base);
+    await page.goto(base + "?page=today");
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const launch = minutes => page.locator('[data-round-minutes="' + minutes + '"]').click();
     const dialog = page.locator(".smart-round[open]");

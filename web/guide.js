@@ -52,6 +52,7 @@
       };
     }
     dialog.innerHTML = html;
+    window.VerbaInstallers?.bind(dialog);
     const title = dialog.querySelector(".guide-title");
     title.id = "verba-guide-title";
     dialog.setAttribute("aria-labelledby", title.id);
@@ -538,7 +539,7 @@
               "在桌面版或另一台设备登录",
               "Windows 桌面版打开「书斋设置 → 备份与同步 → 云端同步」，填入同一个 Token 后点「双向同步」。以后每次换设备前后各点一次「双向同步」即可。",
               `<div class="row" style="margin-top:8px;">
-                <a class="guide-inline-link" href="${RELEASES_URL}" target="_blank" rel="noopener">下载 Windows 桌面版 ↗</a>
+                <a class="guide-inline-link" data-installer href="${RELEASES_URL}" rel="noreferrer"><span>下载客户端</span></a>
               </div>`
             )}
           </div>

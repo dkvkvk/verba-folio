@@ -67,6 +67,7 @@ jobs:
 
       - name: Check responsive themes, focus and text contrast
         run: |
+          node scripts/check-home-browser.cjs
           node scripts/check-responsive-browser.cjs
           node scripts/check-smart-round-browser.cjs
           node scripts/check-archive-browser.cjs

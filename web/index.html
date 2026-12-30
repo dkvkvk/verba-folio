@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>素笺研习 · Verba Folio</title>
+  <meta name="description" content="素笺研习 Verba Folio，陪你备考英语四级、六级和考研英语。在线练真题、背单词、练写译，或下载安卓版和 Windows 版。" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#f6f8fc" />
   <script>
@@ -14,6 +15,17 @@
         return;
       }
       const root = document.documentElement;
+      const requested = new URLSearchParams(location.search).get("page") || location.hash.slice(1);
+      const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+      let exam = false, returning = false;
+      try {
+        exam = !!localStorage.getItem("verba-folio-exam-v1");
+        returning = !!localStorage.getItem("verba_folio_web_state_v1");
+      } catch {}
+      // A plain visit opens the cover. Preserve exam recovery, installed apps and bookmarked tools.
+      const cover = requested ? ["home", "directory"].includes(requested)
+        : !installed && (navigator.onLine || !returning);
+      root.toggleAttribute("data-home", cover && !exam);
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       let preset, mode;
       try {
@@ -25,6 +37,9 @@
         }
       } catch {}
       if (["oxford", "modern", "notebook"].includes(preset)) root.dataset.preset = preset;
+      try {
+        if (root.hasAttribute("data-home")) mode = localStorage.getItem("verba_folio_cover_theme") || mode;
+      } catch {}
       root.dataset.theme = ["light", "dark"].includes(mode) ? mode : prefersDark ? "dark" : "light";
       document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#0b1120" : "#f6f8fc";
     })();
@@ -34,19 +49,94 @@
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./styles-responsive.css" />
   <link rel="stylesheet" href="./smart-round.css" />
+  <link rel="stylesheet" href="./home.css" />
   <link rel="icon" type="image/png" sizes="32x32" href="./app-icon-32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./app-icon-192.png" />
 </head>
 <body>
+  <div id="folio-home">
+    <header class="folio-masthead">
+      <a class="folio-brand" href="./" aria-label="素笺研习首页">
+        <img src="./app-icon-192.png" width="34" height="34" alt="" />素笺研习
+      </a>
+      <nav aria-label="首页导航">
+        <a class="folio-nav-index" href="#directory">研习目录</a>
+        <a href="https://github.com/dkvkvk/verba-folio" target="_blank" rel="noopener noreferrer" class="folio-project">GitHub<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+        <button id="folio-theme" type="button" aria-label="切换明暗主题">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="folio-moon"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.1a9 9 0 1 0 11 11.1Z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="folio-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+        <a class="folio-login" href="?page=login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.75"/><path d="M4.5 20a7.5 6 0 0 1 15 0"/></svg>登录<span> / 注册</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="folio-hero" aria-labelledby="folio-title">
+        <div class="folio-intro">
+          <p class="folio-kicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5"/></svg>四级 · 六级 · 考研英语</p>
+          <h1 id="folio-title" lang="en">Verba <em>Folio<svg preserveAspectRatio="none" viewBox="0 0 210 18" aria-hidden="true"><path d="M3 14Q83 -1 205 8M28 16Q99 6 178 10"/></svg></em></h1>
+          <p class="folio-lead">你的英语自习室</p>
+          <p class="folio-copy">背单词、练真题、写译文，离线也能学。<br />进度保存在本机，登录后可跨设备同步。</p>
+          <div class="folio-actions">
+            <a class="folio-start" href="?page=today"><span>进入学习</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+            <a class="folio-download" data-installer href="https://github.com/dkvkvk/verba-folio/releases/latest" rel="noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>下载客户端</span>
+            </a>
+          </div>
+          <p class="folio-platform" hidden></p>
+        </div>
+        <img class="folio-fox" src="./folio-fox.png" width="960" height="640" alt="趴在书堆上打盹的小狐狸，旁边是一杯热咖啡" loading="lazy" />
+      </section>
+      <section id="directory" aria-labelledby="directory-title">
+        <div class="folio-heading">
+          <h2 id="directory-title">研习目录</h2>
+          <a href="?page=today">今日日课 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+        </div>
+        <nav class="folio-list" aria-label="研习快捷入口">
+          <a href="?page=workbench">
+            <span class="folio-number">01</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5c3-1.3 6-1 9 1 3-2 6-2.3 9-1v14c-3-1.3-6-1-9 1-3-2-6-2.3-9-1ZM12 6v14"/></svg>
+            <strong>真题练习</strong><span>按年份选卷，分项练习或全真模考</span>
+          </a>
+          <a href="?page=vocab">
+            <span class="folio-number">02</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4a1 1 0 0 1 1-1h15v13h-2"/><rect x="2" y="7" width="15" height="13" rx="1.5"/><path d="m6.5 17 3-7 3 7m-5-2.2h4"/></svg>
+            <strong>词汇复习</strong><span>按词频背单词，复习到期词卡和熟词僻义</span>
+          </a>
+          <a href="?page=studio">
+            <span class="folio-number">03</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1ZM14 6l4 4M4 16l4 4m5 1h8"/></svg>
+            <strong>写作与翻译</strong><span>挑一道题动笔，接着上次的草稿写</span>
+          </a>
+          <a href="?page=mistakes">
+            <span class="folio-number">04</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 2 8m-2-8h5M4 5v5m5 2 2.5 2.5L16 10"/></svg>
+            <strong>错题复盘</strong><span>按错因重练，回看原文和笔记</span>
+          </a>
+        </nav>
+      </section>
+    </main>
+    <footer class="folio-colophon">
+      <span lang="en">Verba Folio</span>
+      <a data-installer="other" href="https://github.com/dkvkvk/verba-folio/releases/latest" rel="noreferrer"><span>其他平台</span></a>
+      <a href="https://github.com/dkvkvk/verba-folio/releases/latest" target="_blank" rel="noopener noreferrer">版本记录 ↗</a>
+    </footer>
+  </div>
+
+  <div id="update-notice" class="update-notice" role="status" hidden>
+    <span>发现新版离线壳，点击刷新生效</span>
+    <div class="row">
+      <button class="btn-primary" type="button" data-refresh>现在更新</button>
+      <button class="btn-quiet" type="button" data-dismiss>稍后</button>
+    </div>
+  </div>
+  <template id="study-shell">
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <div class="brand-block">
-        <img class="brand-icon" src="./app-icon-32.png" width="32" height="32" alt="" />
-        <div class="brand-meta">
-          <div class="brand-title">素笺研习</div>
-          <div class="brand-sub">Verba Folio <span class="version-pill" data-version></span></div>
-        </div>
+        <a class="brand-home" href="?page=home" aria-label="返回素笺研习首页" title="返回首页">
+          <img class="brand-icon" src="./app-icon-32.png" width="32" height="32" alt="" />
+          <span class="brand-meta">
+            <span class="brand-title">素笺研习</span>
+            <span class="brand-sub">Verba Folio <span class="version-pill" data-version></span></span>
+          </span>
+        </a>
         <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true">⟨</button>
       </div>
 
@@ -104,8 +194,8 @@
           <span class="muted" aria-hidden="true">·</span>
           <button id="open-shortcuts-btn" class="sidebar-help-btn" type="button" aria-haspopup="dialog">快捷键</button>
         </div>
-        <a class="repo-link" href="https://github.com/dkvkvk/verba-folio/releases" target="_blank" rel="noopener">
-          下载 Windows 桌面版
+        <a class="repo-link" data-installer href="https://github.com/dkvkvk/verba-folio/releases/latest" rel="noreferrer">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>下载客户端</span>
         </a>
       </div>
     </aside>
@@ -151,13 +241,6 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <div id="update-notice" class="update-notice" role="status" hidden>
-    <span>发现新版离线壳，点击刷新生效</span>
-    <div class="row">
-      <button class="btn-primary" type="button" data-refresh>现在更新</button>
-      <button class="btn-quiet" type="button" data-dismiss>稍后</button>
-    </div>
-  </div>
   <dialog id="shortcuts" class="shortcut-dialog" aria-labelledby="shortcuts-title">
     <form method="dialog">
       <div class="row space-between">
@@ -215,7 +298,6 @@
   </dialog>
 
   <script src="./sample-papers.js"></script>
-  <script src="./assets-config.js"></script>
   <script src="./cache-lru.js"></script>
   <script src="./web-content.js"></script>
   <script src="./date-field.js"></script>
@@ -227,7 +309,6 @@
   <script src="./dicts-store.js"></script>
   <script src="./vocab-audio.js"></script>
   <script src="./ambient-audio.js"></script>
-  <script src="./experience.js"></script>
   <script src="./focus-timer.js"></script>
   <script src="./palette.js"></script>
   <script src="./listening.js"></script>
@@ -268,5 +349,10 @@
   <script src="./ui-select.js"></script>
   <script src="./plugins.js"></script>
   <script src="./app.js"></script>
+  </template>
+  <script src="./assets-config.js"></script>
+  <script src="./experience.js"></script>
+  <script src="./installers.js"></script>
+  <script src="./home.js"></script>
 </body>
 </html>

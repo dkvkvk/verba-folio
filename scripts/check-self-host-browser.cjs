@@ -141,6 +141,8 @@ async function checkRouting(request) {
 async function checkContent(page, base) {
   await page.goto(base.slice(0, -1));
   assert.equal(new URL(page.url()).pathname, prefix);
+  await page.locator("#folio-home .folio-start").click();
+  await page.locator("#page-root h1").first().waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), base);
   assert.equal(await page.evaluate(async () => {
