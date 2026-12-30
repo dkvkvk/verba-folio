@@ -115,7 +115,7 @@
         <div class="row">
           <button id="open-sync-help-page-btn" class="btn-secondary" type="button">同步帮助</button>
         </div>
-        <p class="page-sub">首次合并后自动加密保存，离线也能学习。</p>
+        <p class="page-sub">登录后自动同步，离线也能学习。</p>
       </div>
 
       <div class="vf-overview">

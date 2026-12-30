@@ -86,6 +86,19 @@ class VerbaClient:
     def mode(self):
         return (self.grant or {}).get("sync_mode")
 
+    @property
+    def resolving_mode(self):
+        return bool(self.grant and not self.mode and self.expires == 0)
+
+    @property
+    def profile_id(self):
+        return hashlib.sha256((self.base + "/" + self.grant["archive"]).encode()).hexdigest()
+
+    def refresh_if_needed(self):
+        require(self.grant, "请先配对。")
+        if self.expires <= time.monotonic() + 15:
+            self.accept(self.request("/session/refresh", "POST", {"refresh": self.grant["refresh"]}, auth=False))
+
     def account_secret(self):
         require(self.mode == "account")
         if not self.account_key:
@@ -102,9 +115,7 @@ class VerbaClient:
         if self.retry_at > time.monotonic():
             raise CloudError(429, int(self.retry_at - time.monotonic()) + 1)
         if auth:
-            require(self.grant, "请先配对。")
-            if self.expires <= time.monotonic() + 15:
-                self.accept(self.request("/session/refresh", "POST", {"refresh": self.grant["refresh"]}, auth=False))
+            self.refresh_if_needed()
             headers["Authorization"] = "Bearer " + self.grant["access"]
         body = None
         if data is not None:
@@ -270,7 +281,9 @@ class VerbaClient:
 def synchronize(api, secret, *, read, commit, confirm, repeat="", automatic=False, version=None,
                 choose=None, backup=None):
     """Worker-side loop. UI callbacks are synchronous, guarded and executed on the GUI thread."""
-    if not secret and api.mode == "account":
+    require(not automatic or version is None, "请手动选择要恢复的记录。")
+    managed = not secret and api.mode == "account"
+    if managed:
         secret = repeat = api.account_secret()
     require(secret.strip(), "请填写同步口令。")
     past = api.pull(secret, version).payload if version else None
@@ -279,7 +292,7 @@ def synchronize(api, secret, *, read, commit, confirm, repeat="", automatic=Fals
         before = business(local)
         remote = api.pull(secret)
         if not remote.payload:
-            require(not automatic and not past and repeat == secret, "首次上传请重复输入一致的同步口令。")
+            require(not past and (managed or (not automatic and repeat == secret)), "首次上传请重复输入一致的同步口令。")
         result = merge(local, remote.payload)
         if past:
             selected = choose(recoverable(past, result))
@@ -287,10 +300,10 @@ def synchronize(api, secret, *, read, commit, confirm, repeat="", automatic=Fals
                 return None
             result = recover(result, selected)
         summary = changes(local, remote.payload, result)
-        if automatic:
+        if automatic and not managed and api.mode != "passphrase":
             require(summary["local"] and not summary["deleted"] and not summary["remote_deleted"],
                     "本机为空或有删除变更，请手动预览。")
-        else:
+        elif not automatic:
             if not confirm(summary):
                 return None
             if business(read()) != before or api.pull(secret).tag != remote.tag:

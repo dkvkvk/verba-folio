@@ -130,7 +130,7 @@ class CloudPanel(QDialog):
         self.auto.toggled.connect(self.settings)
         options.addWidget(self.remember)
         options.addWidget(self.auto)
-        self.sync_button = button("预览并同步", lambda: c.sync(self), "Primary")
+        self.sync_button = button("解锁", lambda: c.sync(self), "Primary")
         inside.addWidget(self.sync_button)
         options.addLayout(toolbar(button("历史版本", self.history), None))
         self.listing = QListWidget()
@@ -230,7 +230,8 @@ class CloudPanel(QDialog):
         modern = linked and bool(c.client.mode)
         self.sync_toggle.setVisible(linked)
         self.sync_toggle.setText("收起设置" if self.sync_toggle.isChecked() else "同步与账号设置")
-        self.connected.setVisible(linked)
+        unlock = linked and not (c.managed or c.secret or c.client.resolving_mode)
+        self.connected.setVisible(unlock)
         self.options.setVisible(linked and self.sync_toggle.isChecked())
         compact = linked and (c.managed or bool(c.secret)) and not self.sync_toggle.isChecked()
         if compact != self.compact:
@@ -238,11 +239,11 @@ class CloudPanel(QDialog):
                 self.expanded_height = self.height()
             self.resize(self.width(), min(self.expanded_height, 260) if compact else self.expanded_height)
             self.compact = compact
-        self.inputs.setRowVisible(self.secret.container, not c.managed and not c.secret)
-        self.inputs.setRowVisible(self.repeat.container, not modern and not c.secret)
-        self.remember.setVisible(not c.managed)
-        self.sync_button.setText("立即同步" if c.digest and (c.managed or c.secret) else
-                                 "开始同步" if c.managed else "解锁并同步")
+        self.inputs.setRowVisible(self.secret.container, unlock)
+        self.inputs.setRowVisible(self.repeat.container, unlock and not modern)
+        self.remember.setVisible(linked and not c.managed and not c.client.resolving_mode)
+        self.sync_button.setVisible(unlock)
+        self.auto.setText("自动同步（开启会合并本机另一账号的记录）" if c.other_owner else "自动同步")
         self.account.setVisible(linked)
         self.logout.setVisible(linked)
         self.remove.setVisible(linked and self.sync_toggle.isChecked())
@@ -257,7 +258,7 @@ class CloudPanel(QDialog):
         with QSignalBlocker(self.auto), QSignalBlocker(self.remember):
             self.auto.setChecked(c.automatic)
             self.remember.setChecked(c.remember)
-        self.auto.setEnabled(bool(c.digest and (c.managed or c.secret)))
+        self.auto.setEnabled(bool(c.managed or c.secret))
         self.remember.setEnabled(os.name == "nt" and c.stay)
 
     def settings(self):
@@ -269,6 +270,9 @@ class CloudPanel(QDialog):
         old = c.automatic, c.remember
         c.automatic, c.remember = self.auto.isChecked(), self.remember.isChecked()
         try:
+            if c.automatic and not old[0]:
+                c.claim_local()
+                c.dirty = True
             c.save()
             c.message = "已保存同步偏好。" if c.stay else "仅本次使用，关闭应用后需重新登录。"
         except OSError:
@@ -306,8 +310,7 @@ class CloudPanel(QDialog):
             self.code.clear()
             self.email.clear()
             self.pin.clear()
-            c.message = ("首次同步前，请确认本机记录属于你。" if c.managed else
-                         "旧档案需要输入原同步口令。" if c.client.mode else "登录成功。")
+            c.activate()
             if recovery:
                 self.show_code("请保存恢复码，仅显示一次。忘记密码时需要用到，旧恢复码失效。", recovery)
             if c.linked:

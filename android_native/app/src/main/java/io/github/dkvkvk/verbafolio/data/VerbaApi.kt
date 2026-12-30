@@ -34,7 +34,7 @@ internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String 
             401 -> "授权失效，请重新登录。"
             404 -> "同步地址或历史版本不存在。"
             409 -> "设备状态已变化，请刷新或重新配对。"
-            412 -> "云端仍有新记录，请重新预览。"
+            412 -> "云端有新记录，稍后重新合并。"
             413 -> "档案超过 9 MiB，请改用文件备份。"
             429 -> "操作较频繁，请在 $retry 秒后重试。"
             else -> "同步服务未完成请求，本机记录已保留。"
@@ -100,6 +100,19 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
         return data.str("recovery")
     }
 
+    // Older builds saved a valid grant without the archive mode. Refresh it
+    // before deciding whether to offer the legacy passphrase form.
+    val resolvingMode get() = grant != null && mode.isEmpty() && expiry == 0L
+    val profileId get() = keyId("$base/$archive")
+
+    fun refreshIfNeeded() {
+        val previous = checkNotNull(grant) { "请先登录或配对。" }
+        if (expiry <= System.currentTimeMillis() + 15000) {
+            val refresh = buildJsonObject { put("refresh", previous.str("refresh")) }
+            accept(post("/session/refresh", refresh, false))
+        }
+    }
+
     private fun request(path: String, method: String = "GET", body: JsonObject? = null,
                         auth: Boolean = true, headers: Map<String, String> = emptyMap(), file: Boolean = false): RemoteArchive {
         check(active()) { "同步任务已取消。" }
@@ -107,11 +120,7 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
         if (wait > 0) throw CloudFailure(429, (wait / 1000 + 1).toInt())
         val builder = Request.Builder().url(base + path)
         if (auth) {
-            val previous = checkNotNull(grant) { "请先登录或配对。" }
-            if (expiry <= System.currentTimeMillis() + 15000) {
-                val refresh = buildJsonObject { put("refresh", previous.str("refresh")) }
-                accept(post("/session/refresh", refresh, false))
-            }
+            refreshIfNeeded()
             builder.header("Authorization", "Bearer " + checkNotNull(grant).str("access"))
         }
         headers.forEach { (key, value) -> builder.header(key, value) }

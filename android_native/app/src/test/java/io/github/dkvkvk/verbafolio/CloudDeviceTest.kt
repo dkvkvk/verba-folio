@@ -57,6 +57,21 @@ class CloudDeviceTest {
         assertEquals(device.secret, device.refreshed(restored).secret)
     }
 
+    @Test fun managedFirstSyncRestoresWithoutDigestAndHonorsExplicitOptOut() {
+        val api = VerbaApi("https://test.invalid", JsonObject(grant + ("sync_mode" to JsonPrimitive("account"))))
+        val managed = CloudDevice(api).apply { stay = true }
+        managed.persist(vault)
+        val restored = checkNotNull(CloudDevice.restore(vault))
+        assertTrue(restored.canCheck && restored.canAutoSync)
+        assertFalse(restored.canResumeInBackground)
+        restored.automatic = false
+        restored.persist(vault)
+        assertFalse(checkNotNull(CloudDevice.restore(vault)).canCheck)
+        restored.claimLocal(context)
+        assertTrue(restored.ownsLocal(context))
+        assertFalse(CloudDevice(VerbaApi("https://other.invalid", grant)).ownsLocal(context))
+    }
+
     @Test fun onlyConfirmedOptInQueuesOneConnectedRequest() {
         val manager = WorkManager.getInstance(context)
         fun tasks() = manager.getWorkInfosForUniqueWork(device.workName).get(5, TimeUnit.SECONDS)

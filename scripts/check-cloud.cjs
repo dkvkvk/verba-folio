@@ -38,6 +38,27 @@ async function pair(owner, peer, name = "Qt") {
   await peer.complete();
   assert.equal(owner.account, peer.account);
 }
+test("managed accounts sync empty clients, both deletion directions and 304 without any prompt", () =>
+  withCloud([], async ({url, invites}) => {
+    const a = cloud.connect(url), b = cloud.connect(url);
+    await a.signIn("automatic", "synthetic-only", "browser", invites[0]);
+    const syncNow = async (api, io) => cloud.synchronize(api, await api.accountSecret(), io, {automatic:true});
+    const left = memory(structuredClone(archive));
+    assert.equal((await syncNow(a, left)).sent, true);
+    await b.signIn("automatic", "synthetic-only", "other");
+    const right = memory(sync.buildPayload({vocabulary:[]}, {}));
+    assert.equal((await syncNow(b, right)).sent, false);
+    const row = right.doc.web_records.highlights[0];
+    row.deleted = true;
+    row.updated_at += 10;
+    assert.equal((await syncNow(b, right)).sent, true);
+    assert.equal((await syncNow(a, left)).sent, false);
+    assert.equal(left.doc.web_records.highlights[0].deleted, true);
+    assert.equal((await syncNow(a, left)).sent, false);
+    assert.equal((await a.history()).length, 2);
+    assert.equal(left.confirms + right.confirms, 0);
+    await assert.rejects(cloud.synchronize(a, await a.accountSecret(), left, {automatic:true,version:1}), /手动/);
+  }));
 test("strict HTTPS endpoints, empty marker, envelope, response size and credential isolation", async () => {
   for (const url of ["http://example.org", "https://foo@bad.example/", "https://one/a", "https://one/?code=test", "https://one/#abc"])
     assert.throws(() => cloud.endpoint(url));

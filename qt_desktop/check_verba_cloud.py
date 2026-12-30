@@ -88,7 +88,7 @@ class Transport(unittest.TestCase):
             return httpx.Response(204, headers={"X-Archive-State": "empty"})
         api = client(service)
         api.accept(dict(GRANT, sync_mode="account"))
-        self.assertTrue(synchronize(api, "", **self.options)["sent"])
+        self.assertTrue(synchronize(api, "", automatic=True, **dict(self.options, confirm=self.fail))["sent"])
         self.assertEqual(business(self.puts[0]), business(self.local))
         self.assertNotIn(key, json.dumps(api.grant))
         legacy = client(service)
@@ -350,13 +350,70 @@ class Gui(unittest.TestCase):
             panel.close()
             panel.deleteLater()
 
+    def test_automatic_restore_first_sync_remote_deletion_and_switch(self):
+        key = "1" * 64
+        db = dict(tag=None, puts=0, gets=0)
+        def service(req):
+            if req.url.path.endswith("/refresh"):
+                return httpx.Response(200, json=dict(GRANT, sync_mode="account", username="learner"))
+            if req.url.path.endswith("/key"):
+                return httpx.Response(200, json=dict(key=key, archive=GRANT["archive"],
+                                                      key_id=hashlib.sha256(key.encode()).hexdigest()))
+            if req.method == "PUT":
+                db.update(tag=TAG, puts=db["puts"]+1, wire=json.loads(req.content))
+                return httpx.Response(200, json={"version": 1}, headers={"ETag": TAG})
+            db["gets"] += 1
+            if not db["tag"]:
+                return httpx.Response(204, headers={"X-Archive-State": "empty"})
+            if db["tag"] == req.headers.get("If-None-Match"):
+                return httpx.Response(304, headers={"ETag": db["tag"]})
+            return httpx.Response(200, json=db["wire"], headers={"ETag": db["tag"]})
+
+        c = self.c
+        c.client = VerbaClient("http://127.0.0.1:8787", GRANT, transport=httpx.MockTransport(service))
+        c.activate()
+        panel = CloudPanel(self.window)
+        panel.setModal(True)
+        panel.show()
+        self.app.processEvents()
+        self.assertFalse(panel.sync_button.isVisible() or panel.secret.isVisible())
+        self.assertTrue(c.client.resolving_mode)
+        try:
+            with patch.object(panel, "confirm", side_effect=AssertionError("automatic preview")):
+                self.wait(lambda: not c.job and c.digest)
+                self.assertTrue(c.automatic)
+                self.assertEqual(db["puts"], 1)
+                # No local change. The periodic check must still pick up another device.
+                live = merge(decrypt_payload(db["wire"], key), sample("remote", "added", 100))
+                db.update(tag=SECOND, wire=encrypt_payload(live, key))
+                c.next_check = 0
+                c.poll()
+                self.wait(lambda: not c.job and "remote" in self.window.book.items)
+                changed = merge(live, sample("remote", "added", 200, deleted=True))
+                db.update(tag=TAG, wire=encrypt_payload(changed, key))
+                c.next_check = 0
+                c.poll()
+                self.wait(lambda: not c.job and db["gets"] >= 3)
+                self.assertFalse(c.failed, c.message)
+                self.assertTrue(loaded_web_records(self.window)["notes"][0]["deleted"])
+                self.assertEqual(db["puts"], 1)
+                c.reset()
+                c.client = client(service)
+                c.client.grant = dict(GRANT, archive="e"*32, sync_mode="account")
+                c.activate()
+                self.assertTrue(c.other_owner)
+                self.assertFalse(c.can_auto())
+        finally:
+            panel.close()
+            panel.deleteLater()
+
     def test_fields_match_archive_mode(self):
         self.c.client = client(lambda _: self.fail("render must be offline"))
         self.c.client.accept(dict(GRANT, sync_mode="account", username="学习者"))
         panel = CloudPanel(self.window)
         panel.show()
         self.app.processEvents()
-        self.assertTrue(panel.sync_button.isVisible())
+        self.assertFalse(panel.sync_button.isVisible())
         self.assertIn("学习者", panel.account.text())
         self.assertFalse(panel.secret.isVisible() or panel.repeat.isVisible() or panel.remember.isVisible())
         self.assertFalse(panel.remove.isVisible())

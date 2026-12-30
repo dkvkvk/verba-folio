@@ -451,7 +451,8 @@
       const first = business(local);
       const remote = await api.pull(secret);
       ensure();
-      if (!remote.payload) requireThat(!automatic && !past && repeat === secret, "空档案首次上传前，请重复输入一致的同步口令。");
+      const managed = api.mode === "account";
+      if (!remote.payload) requireThat(!past && (managed || (!automatic && repeat === secret)), "空档案首次上传前，请重复输入一致的同步口令。");
       let result = merged(local, remote.payload);
       if (past) {
         const selected = await io.choose(recoverable(past, result));
@@ -461,9 +462,9 @@
       }
       const summary = changes(local, remote.payload, result);
       const unchanged = () => io.current() && business(io.read()) === first;
-      if (automatic) {
+      if (automatic && !managed && api.mode !== "passphrase") {
         requireThat(summary.local && !summary.deleted && !summary.remoteDeleted, "本机为空或存在删除，请手动预览。");
-      } else {
+      } else if (!automatic) {
         if (!await io.confirm(summary, result, remote.payload, tries)) return null;
         ensure();
         if (!unchanged() || (await api.pull(secret)).tag !== remote.tag) continue;

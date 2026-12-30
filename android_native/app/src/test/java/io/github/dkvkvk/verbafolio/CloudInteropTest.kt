@@ -85,17 +85,40 @@ class CloudInteropTest {
             api.signIn("phone", "tester", "account-login")
             server.takeRequest()
             server.enqueue(response(buildJsonObject { put("archive", api.archive); put("key", key); put("key_id", id) }))
-            repeat(2) { server.enqueue(MockResponse().setResponseCode(204).setHeader("X-Archive-State", "empty")) }
+            server.enqueue(MockResponse().setResponseCode(204).setHeader("X-Archive-State", "empty"))
             server.enqueue(response(buildJsonObject { put("version", 1) }))
             val local = Memory(fixture("account"))
-            assertTrue(checkNotNull(synchronize(api, local, "", confirm = { true })).sent)
+            assertTrue(CloudDevice(api).canAutoSync)
+            assertTrue(checkNotNull(synchronize(api, local, "", automatic = true,
+                confirm = { error("No manual preview for account sync") })).sent)
             assertEquals("/v1/archive/key", server.takeRequest().path)
-            repeat(2) { assertEquals("/v1/archive", server.takeRequest().path) }
+            assertEquals("/v1/archive", server.takeRequest().path)
             val upload = server.takeRequest()
             assertEquals(id, upload.getHeader("X-Verba-Key-Id"))
             assertEquals(local.data, Crypto.decrypt(Crypto.parse(upload.body.readByteArray()), key))
             assertFalse(api.grant.toString().contains(key))
-            assertTrue(CloudDevice(api).apply { digest = "confirmed"; automatic = true }.canAutoSync)
+            server.enqueue(MockResponse().setResponseCode(304).setHeader("ETag", TAG))
+            assertFalse(checkNotNull(synchronize(api, local, "", automatic = true)).sent)
+            assertEquals(TAG, server.takeRequest().getHeader("If-None-Match"))
+            server.enqueue(response(Crypto.encrypt(fixture("account", stamp = 30, deleted = true), key), SECOND))
+            assertFalse(checkNotNull(synchronize(api, local, "", automatic = true)).sent)
+            assertTrue(local.data.obj("web_records").getValue("notes").jsonArray[0].jsonObject["deleted"]!!.jsonPrimitive.boolean)
+        }
+    }
+
+    @Test fun oldGrantResolvesBeforeChoosingUnlockForm() {
+        MockWebServer().use { server ->
+            server.start()
+            for (mode in listOf("account", "passphrase")) {
+                val d = CloudDevice(VerbaApi(server.url("/").toString(), grant()))
+                assertTrue(d.api.resolvingMode && d.canCheck)
+                server.enqueue(response(JsonObject(grant() + ("sync_mode" to JsonPrimitive(mode)))))
+                d.resolveMode()
+                assertEquals("/v1/session/refresh", server.takeRequest().path)
+                assertFalse(d.api.resolvingMode)
+                assertEquals(mode == "account", d.canAutoSync)
+                assertEquals(mode, d.api.mode)
+            }
         }
     }
 

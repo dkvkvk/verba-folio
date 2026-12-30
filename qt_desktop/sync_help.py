@@ -144,7 +144,7 @@ class SyncHelp(QDialog):
              button("前往备份与同步 →", self._open_settings_backups, "Quiet") if self.app_window else None),
             ("局域网同步 · 当面互传", "两台 Windows 电脑在同一个 Wi-Fi / 路由器下，用一次性配对码直接交换，数据不经过任何云端。", "lan",
              button("打开局域网同步 →", self._open_lan, "Quiet") if self.app_window else None),
-            ("云端同步 · 跨设备 / 网页版", "登录 Verba 账号，使用独立的同步口令。首次确认合并后，默认加密保存到服务器。其他通道见「更多备份方式」。", "cloud",
+            ("云端同步 · 跨设备 / 网页版", "登录 Verba 账号后自动同步。已有独立口令的旧档案需要原口令解锁。其他通道见「更多备份方式」。", "cloud",
              button("登录与云同步 →", lambda: self._dispatch(self.app_window.show_verba_cloud), "Quiet") if self.app_window else None),
         )
         for title, text, topic, direct_btn in rows:

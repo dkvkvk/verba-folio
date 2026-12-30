@@ -1542,9 +1542,12 @@ class Window(QMainWindow):
         self.account_entry.setText("我的账号" if c.linked else
                                    "完成配对" if c.client and c.client.ticket else "登录 / 注册")
         if c.linked and not self.prefs.get("auto_sync"):
-            self.cloud_badge.setText("同步中…" if c.job else "同步待处理" if c.failed else "待同步" if c.dirty else "已同步")
+            self.cloud_badge.setText("同步中…" if c.job else "同步待处理" if c.failed else
+                                     "待解锁" if not c.managed and not c.secret and not c.client.resolving_mode else
+                                     "已暂停同步" if not c.automatic and not c.client.resolving_mode else
+                                     "待同步" if c.dirty else "已同步")
             self.cloud_badge.setToolTip(c.message)
-            self.cloud_quick.setVisible(not c.job and (c.dirty or c.failed))
+            self.cloud_quick.hide()
             return
         self.cloud_badge.setToolTip("")
         target = cloud_target(cloud_profile(self.prefs))

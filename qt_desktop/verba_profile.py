@@ -23,6 +23,7 @@ class Profile:
         self.journal = self.home / "verba-merge-pending.json"
         self.device = self.home / "verba-account.dpapi"
         self.staged = self.home / "verba-study-pending.json"
+        self.owner_file = self.home / "verba-local-owner.json"
 
     def fingerprint(self):
         db = self.window.content.database
@@ -89,6 +90,7 @@ class Controller(QObject):
         self.dirty = True
         self.fingerprint = None
         self.retry_at = 0
+        self.next_check = 0
         self.dispatch.connect(self._dispatch, Qt.ConnectionType.QueuedConnection)
         if self.profile.device.is_file():
             try:
@@ -99,6 +101,7 @@ class Controller(QObject):
                 self.automatic = saved["automatic"]
                 self.stay = True
                 self.remember = bool(saved["secret"])
+                self.activate(default=not self.digest and "auto_policy" not in saved)
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 self.message = "无法解锁此 Windows 用户保存的授权，请重新登录。"
 
@@ -109,6 +112,40 @@ class Controller(QObject):
     @property
     def managed(self):
         return self.linked and self.client.mode == "account"
+
+    @property
+    def other_owner(self):
+        if not self.linked:
+            return False
+        try:
+            return json.loads(self.profile.owner_file.read_text(encoding="utf-8")) != self.client.profile_id
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError):
+            return True
+
+    def claim_local(self):
+        if not self.profile.owner_file.exists() or self.other_owner:
+            write_json(self.profile.owner_file, self.client.profile_id)
+
+    def activate(self, *, default=True):
+        self.dirty = True
+        self.next_check = self.retry_at = 0
+        if self.managed:
+            self.secret, self.remember = "", False
+            if default:
+                self.automatic = not self.window.prefs.get("auto_sync")
+        if self.other_owner:
+            self.automatic = False
+            self.message = "本机记录属于另一账号，已暂停自动同步。"
+        elif self.client.resolving_mode:
+            self.message = "正在检查云端档案…"
+        elif self.managed:
+            self.message = "已登录，正在自动同步。" if self.automatic else "已关闭自动同步。"
+        elif self.client.mode and not self.secret:
+            self.message = "旧档案需要原同步口令解锁。"
+        else:
+            self.message = "已登录。"
 
     def recover(self):
         try:
@@ -122,7 +159,7 @@ class Controller(QObject):
             self.profile.device.unlink(missing_ok=True)
         elif self.linked:
             data = dict(base=self.client.base, grant=self.client.grant, secret=self.secret if self.remember else "",
-                        digest=self.digest, automatic=self.automatic)
+                        digest=self.digest, automatic=self.automatic, auto_policy=1)
             write_json(self.profile.device, protect(json.dumps(data, ensure_ascii=False)))
 
     def reset(self):
@@ -159,7 +196,9 @@ class Controller(QObject):
 
     def perform(self, client, task, success, *, owner=None, automatic=False, logout=False):
         w = self.window
-        if not w.cloud_gate.begin(automatic=automatic):
+        # Share the exclusion lock, not the 30 s cooldown for Git/WebDAV.
+        # Account requests have their own debounce and server retry deadlines.
+        if not w.cloud_gate.begin():
             return False
 
         def main(action):
@@ -200,15 +239,18 @@ class Controller(QObject):
                     self.failed = True
                     if logout:
                         self.message = "已在本机退出，请在其他设备确认撤销。"
-                    elif isinstance(error, CloudError) and (error.status in (0, 429) or error.status >= 500):
+                    elif isinstance(error, CloudError) and (error.status in (0, 412, 429) or error.status >= 500):
                         self.retry_at = time.monotonic() + max(30, error.delay)
                         self.dirty = True
-                        self.message = str(error)
+                        self.message = "已保存在本机，联网后自动同步。" if automatic and error.status == 0 else str(error)
                     else:
                         self.message = "本机存储失败，请检查磁盘空间后重试。" if isinstance(error, OSError) else str(error)
-                        if automatic or isinstance(error, CloudError) and error.status == 401:
-                            self.automatic = False
-                            self.save()
+                        if isinstance(error, CloudError) and error.status in (401, 403):
+                            self.retry_at = float("inf")
+                            self.message = "登录已失效，请退出后重新登录。"
+                        elif automatic:
+                            self.retry_at = time.monotonic() + 60
+                            self.dirty = True
                 else:
                     self.failed = False
                     success(result)
@@ -222,7 +264,8 @@ class Controller(QObject):
                     self.changed.emit()
                     w.refresh_cloud_badge()
 
-        self.message = "正在核对，请稍候…"
+        if not automatic:
+            self.message = "正在核对，请稍候…"
         self.job = job = Job(work)
         job.account, job.book = self.client, w.book
         self.owner = owner
@@ -250,12 +293,13 @@ class Controller(QObject):
                     return False
                 return self.profile.commit(before, result)
             def read():
-                if self.client is not client or automatic and not self.automatic:
+                if self.client is not client or automatic and (not self.automatic or self.other_owner):
                     raise ValueError(CANCELLED)
+                if automatic:
+                    self.claim_local()
                 return self.profile.read()
             def confirm(summary):
-                if (self.managed and self.digest and version is None and summary["local"] and
-                        not any(summary[k] for k in ("deleted", "remote_deleted", "conflicts"))):
+                if version is None and client.mode and not self.other_owner:
                     return True
                 return dialog.confirm(summary)
             return synchronize(client, secret, automatic=automatic, repeat=repeat, version=version,
@@ -269,12 +313,14 @@ class Controller(QObject):
                 self.message = "已取消，未提交预览。"
                 return
             self.secret = secret
+            self.claim_local()
             if not self.digest:
                 self.automatic = not self.window.prefs.get("auto_sync")
             self.digest = outcome["digest"]
             self.dirty = not outcome["clean"] or business(self.profile.read()) != self.digest
             self.fingerprint = self.profile.fingerprint()
             self.retry_at = 0
+            self.next_check = time.monotonic() + 60
             self.window.auto_sync_requested = self.dirty
             self.message = ("还有待同步变更。" if self.dirty else
                             "已上传新的加密版本。" if outcome["sent"] else "同步完成，云端内容一致。")
@@ -285,9 +331,11 @@ class Controller(QObject):
 
     def can_auto(self):
         w = self.window
-        return (self.automatic and (self.secret or self.managed and self.digest) and not w.prefs.get("auto_sync") and w.isVisible() and
-                not w.isMinimized() and not w.cloud_closing and QApplication.activeModalWidget() is None and
-                not isinstance(QApplication.focusWidget(), (QLineEdit, QPlainTextEdit, QTextEdit)))
+        dialog = QApplication.activeModalWidget()
+        ready = self.client.resolving_mode or self.automatic and (self.secret or self.managed) and not self.other_owner
+        return (ready and not w.prefs.get("auto_sync") and w.isVisible() and not w.isMinimized() and not w.cloud_closing and
+                (getattr(dialog, "control", None) is self or dialog is None and
+                 not isinstance(QApplication.focusWidget(), (QLineEdit, QPlainTextEdit, QTextEdit))))
 
     def poll(self):
         w = self.window
@@ -297,6 +345,14 @@ class Controller(QObject):
             self.dirty = True
             w.auto_sync_requested = True
             w.auto_sync_after = time.monotonic() + .75
-        if ((w.auto_sync_requested or self.dirty) and time.monotonic() >= max(self.retry_at, w.auto_sync_after)
-                and not self.job and self.can_auto() and self.sync()):
+        now = time.monotonic()
+        if self.job or now < max(self.retry_at, w.auto_sync_after) or not self.can_auto():
+            return
+        if self.client.resolving_mode:
+            client = self.client
+            def resolved(_):
+                self.activate(default=not self.digest)
+                self.save()
+            self.perform(client, lambda _: client.refresh_if_needed(), resolved, automatic=True)
+        elif (w.auto_sync_requested or self.dirty or now >= self.next_check) and self.sync():
             w.auto_sync_requested = False

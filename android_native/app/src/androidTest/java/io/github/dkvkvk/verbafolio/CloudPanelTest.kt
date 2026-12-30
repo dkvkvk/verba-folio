@@ -56,11 +56,16 @@ class CloudPanelTest {
             }
             compose.runOnIdle { session.view.value = CloudView(account = "示例", mode = "account") }
             compose.onNodeWithTag("home-account").performClick()
-            compose.onNodeWithText("开始同步").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("同步与账号设置").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("开始同步").assertDoesNotExist()
+            compose.onNodeWithText("立即同步").assertDoesNotExist()
+            compose.onNodeWithText("确认合并").assertDoesNotExist()
+            compose.runOnIdle { session.view.value = CloudView(account = "已登录", resolving = true) }
             compose.onNodeWithText("同步口令", substring = true).assertDoesNotExist()
             compose.onNodeWithText("删除账号").assertDoesNotExist()
             compose.runOnIdle { session.view.value = CloudView(account = "旧账号", mode = "passphrase") }
             compose.onNodeWithText("原同步口令").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("解锁").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("首次创建请再次输入").assertDoesNotExist()
         } finally { store.close() }
     }

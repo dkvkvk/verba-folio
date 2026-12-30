@@ -36,7 +36,7 @@ internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean, compact: Bo
         }
     } else StudyCard {
         Text("Verba 云同步", style = MaterialTheme.typography.titleLarge)
-        Text(if (state.account.isEmpty()) "首次合并后自动加密保存，断网时先保存到本机。" else state.account,
+        Text(if (state.account.isEmpty()) "登录后自动同步，断网时先保存到本机。" else state.account,
             style = MaterialTheme.typography.bodyMedium)
         if (state.report.isNotEmpty()) Text(state.report, style = MaterialTheme.typography.bodySmall)
         FilledTonalButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
@@ -44,13 +44,13 @@ internal fun VerbaCloudCard(session: CloudSession, enabled: Boolean, compact: Bo
         }
     }
     if (open) {
-        ModalBottomSheet(onDismissRequest = { if (!state.busy) open = false },
+        ModalBottomSheet(onDismissRequest = { if (!state.busy || state.checking) open = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (manage) "我的账号" else "登录与注册", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton({ open = false }, enabled = !state.busy) { Text("关闭") }
+                    TextButton({ open = false }, enabled = !state.busy || state.checking) { Text("关闭") }
                 }
                 if (state.report.isNotEmpty()) Text(state.report, color = MaterialTheme.colorScheme.primary)
                 when {
@@ -217,19 +217,18 @@ private fun CloudControls(session: CloudSession, state: CloudView) {
     }
     Text(state.account, style = MaterialTheme.typography.bodySmall)
     val managed = state.mode == "account"
-    if (!state.unlocked && !managed) {
+    if (!state.unlocked && !managed && !state.resolving) {
         PasswordInput(secret, if (state.mode == "passphrase") "原同步口令" else "同步口令", enabled) { secret = it }
         if (state.mode.isEmpty()) PasswordInput(repeated, "首次创建请再次输入", enabled) { repeated = it }
-    }
-    Button({ sync() }, Modifier.fillMaxWidth(), enabled = enabled) {
-        Text(if (state.unlocked) "立即同步" else if (managed) "开始同步" else "解锁并同步")
+        Button({ sync() }, Modifier.fillMaxWidth(), enabled = enabled && secret.isNotBlank()) { Text("解锁") }
     }
     var options by remember(state.account) { mutableStateOf(false) }
     TextButton({ options = !options }, enabled = enabled) { Text(if (options) "收起设置" else "同步与账号设置") }
     if (!options) return
-    if (!managed && state.stays) Toggle("用设备密钥记住同步口令", state.remember, enabled) {
+    if (!managed && !state.resolving && state.stays) Toggle("用设备密钥记住同步口令", state.remember, enabled) {
         session.settings(it, state.automatic, state.background)
     }
+    if (state.otherOwner) Text("开启后，本机记录将合并到当前账号。")
     Toggle("自动同步", state.automatic, enabled && state.unlocked) {
         session.settings(state.remember, it, state.background)
     }

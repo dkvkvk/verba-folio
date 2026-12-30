@@ -1,6 +1,8 @@
 package io.github.dkvkvk.verbafolio.ui
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import androidx.work.WorkManager
 import io.github.dkvkvk.verbafolio.data.*
@@ -20,7 +22,8 @@ internal data class CloudView(
     val remember: Boolean = false, val automatic: Boolean = false, val background: Boolean = false,
     val report: String = "", val busy: Boolean = false, val items: List<CloudVersion> = emptyList(),
     val code: String = "", val lockedFile: Boolean = false, val stays: Boolean = false,
-    val mode: String = "",
+    val mode: String = "", val resolving: Boolean = false, val otherOwner: Boolean = false,
+    val checking: Boolean = false,
 )
 
 internal sealed interface CloudPrompt {
@@ -52,6 +55,13 @@ internal class CloudSession(
     @Volatile private var device: CloudDevice? = null
     @Volatile private var foreground = false
     private var scheduled: Job? = null
+    private val network = app.getSystemService(ConnectivityManager::class.java)
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scope.launch { requestAuto(400, connected = true) }
+        }
+    }
+    private var listening = false
     val view = MutableStateFlow(CloudView())
     val registrationEmail = MutableStateFlow<Boolean?>(null)
     val resendAt = MutableStateFlow(0L)
@@ -74,12 +84,13 @@ internal class CloudSession(
         }.orEmpty()
         view.value = CloudView(account, d?.unlocked == true, d?.remember == true,
             d?.automatic == true, d?.background == true, message, busy, items, code, d == null && vault.exists(),
-            d?.stay == true, d?.api?.mode.orEmpty())
+            d?.stay == true, d?.api?.mode.orEmpty(), d?.api?.resolvingMode == true, d?.ownsLocal(app) == false)
     }
 
-    private fun launch(automatic: Boolean = false, logout: Boolean = false, work: suspend () -> Unit) {
+    private fun launch(automatic: Boolean = false, logout: Boolean = false, connected: Boolean = false, work: suspend () -> Unit) {
         val old = view.value
-        if (old.busy || !view.compareAndSet(old, old.copy(busy = true, report = "正在核对，请稍候…"))) return
+        if (old.busy || !view.compareAndSet(old, old.copy(busy = true, checking = automatic,
+                report = if (automatic) old.report else "正在核对，请稍候…"))) return
         scope.launch(Dispatchers.IO) {
             var retry = false
             try {
@@ -95,9 +106,10 @@ internal class CloudSession(
                         device = previous.refreshed(saved)
                     }
                     val current = device
-                    if (automatic && (current == null || !current.canAutoSync || !foreground || vault.locked ||
+                    if (connected && current?.offline == true) current.retryAt = 0
+                    if (automatic && (current == null || !current.canCheck || !foreground || vault.locked ||
                             !available() || current.retryAt > System.currentTimeMillis())) {
-                        retry = current?.canAutoSync == true && !vault.locked
+                        retry = current?.canCheck == true && !vault.locked
                         if (current?.needsPreview == true) message = "请在前台预览并确认合并。"
                         return@withLock
                     }
@@ -105,6 +117,20 @@ internal class CloudSession(
                         (!automatic || foreground && available()) }
                     if (current != null && !logout) current.api.rotated = { current.persist(vault) }
                     try {
+                        if (automatic && current != null) {
+                            if (current.api.resolvingMode) {
+                                current.resolveMode()
+                                current.persist(vault)
+                                message = loginStatus(current)
+                            }
+                            if (!current.ownsLocal(app)) {
+                                current.automatic = false
+                                current.background = false
+                                current.persist(vault)
+                                message = loginStatus(current)
+                            }
+                            if (!current.canAutoSync) return@withLock
+                        }
                         work()
                     } catch (failure: CloudFailure) {
                         if (current?.api?.grant != null && device === current && failure.revoked) {
@@ -115,8 +141,8 @@ internal class CloudSession(
                             current.defer(failure)
                             current.persist(vault)
                             current.schedule(app)
-                            retry = current.canAutoSync
-                        } else if (automatic && current != null) {
+                            retry = current.canCheck
+                        } else if (automatic && current != null && current.api.mode.isEmpty() && !current.api.resolvingMode) {
                             current.needsPreview = true
                             current.persist(vault)
                         }
@@ -124,7 +150,7 @@ internal class CloudSession(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        if (automatic && current != null && current.api.active()) {
+                        if (automatic && current != null && current.api.active() && current.api.mode.isEmpty() && !current.api.resolvingMode) {
                             current.needsPreview = true
                             current.persist(vault)
                         }
@@ -139,7 +165,7 @@ internal class CloudSession(
             } catch (error: Exception) {
                 message = when (error) {
                     is GeneralSecurityException -> "设备密钥不可用，请先解锁本机或重新登录。"
-                    is CloudFailure -> error.message.orEmpty()
+                    is CloudFailure -> if (automatic && error.status == 0) "已保存在本机，联网后自动同步。" else error.message.orEmpty()
                     is IOException -> "无法写入本机，请检查存储空间和文件权限。"
                     is IllegalArgumentException, is IllegalStateException -> error.message?.takeIf {
                         it.firstOrNull()?.code?.let { n -> n in 0x4e00..0x9fff } == true
@@ -156,16 +182,26 @@ internal class CloudSession(
 
     fun resume() {
         foreground = true
+        if (!listening && network != null) {
+            listening = runCatching { network.registerDefaultNetworkCallback(callback) }.isSuccess
+        }
         if (device == null && vault.exists()) {
             launch {
                 device = CloudDevice.restore(vault)
-                message = if (device?.needsPreview == true) "请在前台预览并确认合并。" else "已恢复本机授权。"
-                requestAuto()
+                device?.let { message = loginStatus(it) }
+                requestAuto(300)
             }
-        } else requestAuto()
+        } else requestAuto(300)
     }
 
-    fun pause() { foreground = false; scheduled?.cancel() }
+    fun pause() {
+        foreground = false
+        scheduled?.cancel()
+        if (listening) {
+            runCatching { network?.unregisterNetworkCallback(callback) }
+            listening = false
+        }
+    }
 
     fun backgroundChanged() {
         if (!foreground || device?.stay != true || vault.locked) return
@@ -180,16 +216,41 @@ internal class CloudSession(
         requestAuto()
     }
 
-    private fun requestAuto() {
-        val d = device ?: return
-        if (!foreground || !d.canAutoSync || vault.locked) return
-        scheduled?.cancel()
-        scheduled = scope.launch {
-            delay(maxOf(2500L, d.retryAt - System.currentTimeMillis()))
-            if (!foreground || device !== d || !d.canAutoSync || vault.locked) return@launch
-            if (view.value.busy || !available()) return@launch
-            sync("", "", automatic = true)
+    // Coalesce edits. Keep checking the head while visible so a change made on
+    // another device also arrives when nothing has been edited locally.
+    private fun requestAuto(wait: Long = 1500L, connected: Boolean = false) {
+        scope.launch {
+            val session = device ?: return@launch
+            if (!foreground || !session.canCheck || vault.locked) return@launch
+            scheduled?.cancel()
+            scheduled = scope.launch poll@{
+                delay(wait)
+                while (foreground && !vault.locked) {
+                    val current = device ?: return@poll
+                    if (!session.sameLogin(current) || !current.canCheck) return@poll
+                    if (view.value.busy || !available()) {
+                        delay(1000)
+                        continue
+                    }
+                    val remaining = current.retryAt - System.currentTimeMillis()
+                    if (remaining > 0 && !(connected && current.offline)) {
+                        delay(remaining)
+                        continue
+                    }
+                    sync("", "", automatic = true, connected = connected)
+                    delay(60_000L)
+                }
+            }
         }
+    }
+
+    private fun loginStatus(d: CloudDevice) = when {
+        d.api.resolvingMode -> "正在检查云端档案…"
+        !d.ownsLocal(app) -> "本机记录属于另一账号，已暂停自动同步。"
+        d.api.managed && d.automatic -> "已登录，正在自动同步。"
+        d.api.managed -> "已关闭自动同步。"
+        d.api.mode == "passphrase" && !d.unlocked -> "旧档案需要原同步口令解锁。"
+        else -> "已登录。"
     }
 
     private fun saveLogin() {
@@ -221,14 +282,13 @@ internal class CloudSession(
         check(device == null && !vault.exists()) { "请先退出本机授权。" }
         val api = createApi()
         val result = api.signIn("Android 手机", username, password, credential, email, pin)
-        device = CloudDevice(api).apply { this.stay = stay }
+        val login = CloudDevice(api).apply { this.stay = stay }
+        if (!login.ownsLocal(app)) login.automatic = false
+        device = login
         code = result
-        message = when (api.mode) {
-            "account" -> "首次同步前请确认本机记录属于你。"
-            "passphrase" -> "旧档案需要输入原同步口令。"
-            else -> "已登录。"
-        }
+        message = loginStatus(login)
         saveLogin()
+        requestAuto(250)
     }
 
     fun dismissCode() {
@@ -274,6 +334,7 @@ internal class CloudSession(
             d.remember = previous[0]; d.automatic = previous[1]; d.background = previous[2]
             throw failure
         }
+        if (automatic) d.claimLocal(app)
         if (!d.background && previous[2]) WorkManager.getInstance(app).cancelUniqueWork(d.workName)
         if (d.background) d.schedule(app)
         message = if (d.stay) "此设备已使用系统密钥保护授权。" else "仅在当前应用进程使用，关闭后需重新登录。"
@@ -297,14 +358,15 @@ internal class CloudSession(
         return try { answer.await() } finally { prompt.value = null }
     }
 
-    fun sync(entered: String, repeated: String, version: Long? = null, automatic: Boolean = false) = launch(automatic) {
+    fun sync(entered: String, repeated: String, version: Long? = null, automatic: Boolean = false,
+             connected: Boolean = false) = launch(automatic, connected = connected) {
         check(available()) { "请先完成当前导入或同步。" }
         val d = checkNotNull(device)
+        if (d.ownsLocal(app)) d.claimLocal(app)
         val secret = if (d.api.managed) "" else entered.ifBlank { d.secret }
         val result = synchronize(d.api, RoomArchive(store), secret, repeated, automatic, version,
             confirm = { summary ->
-                if (d.api.managed && d.unlocked && version == null && summary.local > 0 &&
-                    summary.deleted == 0 && summary.remoteDeleted == 0 && summary.conflicts == 0) true
+                if (version == null && d.ownsLocal(app) && d.api.mode.isNotEmpty()) true
                 else CloudPrompt.Confirm(summary, version != null, d.api.managed).let { ask(it, it.answer) }
             },
             choose = { options ->
@@ -322,19 +384,20 @@ internal class CloudSession(
         if (result == null) {
             message = "已取消，未提交预览。"
         } else {
+            d.claimLocal(app)
             d.secret = secret
             if (d.digest.isEmpty()) d.automatic = true
             d.record(app, result)
             d.persist(vault)
             lastSync.value = store.prefs.getLong("last-sync-at", 0)
             VerbaStatusWidgetProvider.refresh(app, store.snapshot())
-            items = emptyList()
+            if (!automatic) items = emptyList()
             message = when {
                 !result.clean -> "本机还有新记录待同步。"
                 result.sent -> "已保存新的加密版本。"
                 else -> "同步完成，云端内容一致。"
             }
-            if (!result.clean) changed()
+            if (!result.clean) changed() else if (!automatic) requestAuto(60_000)
         }
     }
 }

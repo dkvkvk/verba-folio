@@ -180,7 +180,7 @@
         mobileSide: "bottom",
         kicker: "三端无缝接力",
         title: "「云端互通」与命令面板（Ctrl+K）",
-        body: "学习记录先保存在本机。登录后确认一次合并，就能与 Windows 和 Android 同步。已有独立口令的旧档案仍用原口令。",
+        body: "学习记录先保存在本机。登录后自动与 Windows 和 Android 同步。已有独立口令的旧档案仍用原口令。",
         finalActions: true,
       },
     ];
@@ -476,7 +476,7 @@
           <div class="guide-grid">
             <div class="guide-card">
               <strong>方式一 · 云端双向同步</strong>
-              <p class="muted">登录后点「开始同步」，确认本机记录属于你。首次合并后默认自动保存。旧档案请用原同步口令。</p>
+              <p class="muted">登录后自动合并，联网后自动续传。旧档案请用原同步口令。</p>
               <div class="row" style="margin-top:8px;">
                 <button type="button" class="guide-inline-link jump-tab" data-topic="cloud">其他通道配置 →</button>
                 <button type="button" class="guide-inline-link jump-sync" data-go="sync">前往云端互通 →</button>

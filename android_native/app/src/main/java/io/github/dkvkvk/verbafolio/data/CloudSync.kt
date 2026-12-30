@@ -42,7 +42,7 @@ internal suspend fun synchronize(
         val remote = api.read(credential)
         checkActive()
         if (remote.payload == null) {
-            require(!automatic && past == null && (managed || secret == repeated)) { "首次创建请重复输入一致的同步口令。" }
+            require(past == null && (managed || (!automatic && secret == repeated))) { "首次创建请重复输入一致的同步口令。" }
         }
         var merged = remote.payload?.let { SyncMerge.merge(before, it) } ?: before
         past?.let {
@@ -50,11 +50,11 @@ internal suspend fun synchronize(
             merged = CloudArchive.recover(merged, option)
         }
         val summary = CloudArchive.changes(before, remote.payload, merged)
-        if (automatic) {
+        if (automatic && !managed && api.mode != "passphrase") {
             check(summary.local > 0 && summary.deleted == 0 && summary.remoteDeleted == 0) {
                 "本机为空或存在删除变更，请手动预览。"
             }
-        } else {
+        } else if (!automatic) {
             if (!confirm(summary)) return null
             checkActive()
             if (local.read() != before || api.read(credential).revision != remote.revision) return@repeat

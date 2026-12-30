@@ -30,15 +30,41 @@ internal class CloudDevice(val api: VerbaApi) {
     var digest = ""
     var stay = false
     var remember = false
-    var automatic = false
+    var automatic = api.managed
     var background = false
+    var offline = false
     var retryAt = 0L
     var needsPreview = false
     private var failedTransfers = 0
     val workName get() = "verba-sync-" + api.archive
-    val unlocked get() = api.grant != null && (api.managed || secret.isNotBlank()) && digest.isNotBlank()
+    val unlocked get() = api.grant != null && (api.managed || secret.isNotBlank() && digest.isNotBlank())
     val canAutoSync get() = automatic && unlocked && !needsPreview
+    val canCheck get() = api.resolvingMode || canAutoSync
+
+    fun resolveMode() {
+        if (!api.resolvingMode) return
+        api.refreshIfNeeded()
+        if (api.mode.isNotEmpty()) needsPreview = false
+        if (api.managed) {
+            secret = ""
+            remember = false
+            if (digest.isBlank()) automatic = true
+        }
+    }
     val canResumeInBackground get() = stay && (api.managed || remember) && background && canAutoSync
+
+    // The Room database survives logout. Never copy one user's records into
+    // another account just because that account signed in on the same device.
+    fun ownsLocal(context: Context): Boolean {
+        val owner = context.getSharedPreferences("folio", Context.MODE_PRIVATE).getString("cloud-local-owner", null)
+        return owner == null || owner == api.profileId
+    }
+
+    fun claimLocal(context: Context) {
+        val prefs = context.getSharedPreferences("folio", Context.MODE_PRIVATE)
+        val id = api.profileId
+        if (prefs.getString("cloud-local-owner", null) != id) prefs.edit { putString("cloud-local-owner", id) }
+    }
 
     fun sameLogin(other: CloudDevice) = api.base == other.api.base && api.archive == other.api.archive &&
         api.device == other.api.device && api.grant != null
@@ -54,6 +80,7 @@ internal class CloudDevice(val api: VerbaApi) {
         automatic = saved.automatic
         background = saved.background
         needsPreview = saved.needsPreview
+        offline = saved.offline
         retryAt = saved.retryAt
         failedTransfers = saved.failedTransfers
         return this
@@ -61,12 +88,14 @@ internal class CloudDevice(val api: VerbaApi) {
 
     fun defer(failure: CloudFailure, now: Long = System.currentTimeMillis()) {
         require(failure.temporary)
-        if (++failedTransfers > 5) needsPreview = true
+        offline = failure.status == 0
+        if (++failedTransfers > 5 && api.mode.isEmpty() && digest.isNotEmpty()) needsPreview = true
         retryAt = now + failure.retry.coerceIn(30, 3600) * 1000L
     }
 
     fun record(context: Context, result: CloudResult) {
         digest = result.digest
+        offline = false
         retryAt = 0
         failedTransfers = 0
         needsPreview = false
@@ -80,6 +109,8 @@ internal class CloudDevice(val api: VerbaApi) {
             if (remember) put("secret", secret)
             put("remember", remember)
             put("digest", digest); put("automatic", automatic); put("background", background)
+            put("autoPolicy", 1)
+            put("offline", offline)
             put("retryAt", retryAt)
             put("failedTransfers", failedTransfers)
             put("needsPreview", needsPreview)
@@ -104,14 +135,16 @@ internal class CloudDevice(val api: VerbaApi) {
             val doc = vault.read() ?: return null
             return CloudDevice(VerbaApi(doc.str("base"), doc.obj("grant"))).apply {
                 stay = true
-                remember = doc.str("remember") == "true"
+                remember = !api.managed && doc.str("remember") == "true"
                 if (remember) secret = doc.str("secret")
                 digest = doc.str("digest")
-                automatic = digest.isNotBlank() && doc.str("automatic") == "true"
+                automatic = if (api.managed && digest.isBlank() && doc.str("autoPolicy").isEmpty()) true
+                    else (api.managed || digest.isNotBlank()) && doc.str("automatic") == "true"
                 background = (api.managed || remember) && automatic && doc.str("background") == "true"
+                offline = doc.str("offline") == "true"
                 retryAt = doc.str("retryAt").toLongOrNull() ?: 0
                 failedTransfers = doc.str("failedTransfers").toIntOrNull()?.coerceIn(0, 6) ?: 0
-                needsPreview = doc.str("needsPreview") == "true"
+                needsPreview = !api.managed && doc.str("needsPreview") == "true"
             }
         }
     }
@@ -191,7 +224,8 @@ internal suspend fun resumeCloudWork(
     if (vault.locked) return@withLock WorkResult.retry()
     try {
         val device = CloudDevice.restore(vault) ?: return@withLock WorkResult.success()
-        if (!device.canResumeInBackground || device.api.device != targetDevice || device.api.archive != targetArchive)
+        if (!device.canResumeInBackground || device.api.device != targetDevice || device.api.archive != targetArchive ||
+            !device.ownsLocal(context))
             return@withLock WorkResult.success()
         // Waiting for unlock or Retry-After must not exhaust the queue's retry budget.
         if (device.retryAt > System.currentTimeMillis()) return@withLock WorkResult.retry()
@@ -200,6 +234,7 @@ internal suspend fun resumeCloudWork(
         device.api.rotated = { device.persist(vault) }
         try {
             LearningStore(context).use { store ->
+                device.claimLocal(context)
                 val done = checkNotNull(synchronize(device.api, RoomArchive(store), device.secret, automatic = true))
                 device.record(context, done)
                 device.persist(vault)
