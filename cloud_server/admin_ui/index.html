@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
   <link rel="stylesheet" href="/admin.css?v=6dd683935d405aff">
-  <script defer src="/admin.js?v=92d669d87266a82f"></script>
+  <script defer src="/admin.js?v=727e9b7311f92142"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -66,6 +66,11 @@
         <div><dt>加密档案占用</dt><dd id="bytes"></dd></div>
         <div><dt>数据库文件</dt><dd id="database"></dd></div>
       </dl>
+      <section id="mailSection">
+        <h2 class="section-title">邮件服务与额度（本地统计）</h2>
+        <p id="mailStatus" class="footer"></p>
+        <div id="mailProviders"></div>
+      </section>
       <div class="columns">
         <section>
           <div class="row section-title">

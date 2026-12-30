@@ -111,7 +111,7 @@ class MailTests(unittest.TestCase):
         self.register(400, email_code="001234")
         self.assertEqual(self.sent[-1][1], "009876")
         with self.store.transaction() as (db, now):
-            db.executemany("INSERT INTO mail_sends VALUES(?,?,?)", [(now, "other", "other")] * 88)
+            db.executemany("INSERT INTO mail_sends(ts,invite,recipient) VALUES(?,?,?)", [(now, "other", "other")] * 88)
         self.now += 60
         self.send(429)
         self.register()
@@ -119,7 +119,7 @@ class MailTests(unittest.TestCase):
         self.now += 86400
         self.invite = self.store.invite()
         with self.store.transaction() as (db, now):
-            db.executemany("INSERT INTO mail_sends VALUES(?,?,?)", [(now - 86401, "other", "other")] * 2610)
+            db.executemany("INSERT INTO mail_sends(ts,invite,recipient) VALUES(?,?,?)", [(now - 86401, "other", "other")] * 2610)
         self.send(429)
         self.assertEqual(len(self.sent), 2)
 
@@ -133,3 +133,19 @@ class MailTests(unittest.TestCase):
             self.assertEqual(payload["to"], [self.email])
             self.assertNotIn(self.invite, str(payload))
             self.assertIn("012345", payload["text"])
+
+
+class MailjetFallbackTests(unittest.TestCase):
+    def test_mailjet_transport_and_quota_failover(self):
+        env = {"VERBA_MAIL_FROM": "verify@mail.example.org", "VERBA_RESEND_API_KEY": "r" * 16,
+               "VERBA_MAILJET_FROM": "verify@notify.example.org",
+               "VERBA_MAILJET_API_KEY": "k" * 16, "VERBA_MAILJET_SECRET_KEY": "s" * 16}
+        with patch.dict(os.environ, env), patch("httpx.post") as post:
+            post.return_value = httpx.Response(200, json={"Messages": [{"Status": "success"}]})
+            send = sender_from_env()
+            self.assertEqual(send.providers, ("resend", "mailjet"))
+            send("reader@example.org", "012345", "mailjet")
+            self.assertEqual(post.call_args.args[0], "https://api.mailjet.com/v3.1/send")
+            msg = post.call_args.kwargs["json"]["Messages"][0]
+            self.assertEqual(msg["From"]["Email"], "verify@notify.example.org")
+            self.assertIn("012345", msg["TextPart"])

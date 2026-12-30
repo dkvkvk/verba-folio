@@ -70,7 +70,21 @@ class AdminStore:
             """, (query, (page - 1) * 20))
             invites = db.execute("SELECT substr(hash,1,16) AS id, expires FROM invites "
                                  "WHERE expires>? ORDER BY expires DESC, rowid DESC", (now,))
-            return dict(total=total, archives=archives, versions=retained, bytes=size,
+            mail = {}
+            try:
+                cols = [r[1] for r in db.execute("PRAGMA table_info(mail_sends)")]
+                if cols:
+                    expr = "provider" if "provider" in cols else "'resend'"
+                    for name, day, month in db.execute(
+                            f"SELECT {expr},count(CASE WHEN ts>? THEN 1 END),count(*) "
+                            "FROM mail_sends WHERE ts>? GROUP BY 1", (now - 86400, now - 31 * 86400)):
+                        mail[name] = dict(day=day, month=month)
+            except Exception:
+                mail = {}
+            for name, (dl, ml) in (("resend", (90, 2700)), ("mailjet", (180, 5400))):
+                entry = mail.setdefault(name, dict(day=0, month=0))
+                entry.update(day_limit=dl, month_limit=ml)
+            return dict(total=total, archives=archives, versions=retained, bytes=size, mail=mail,
                         database=self.path.stat().st_size, match=match, page=page,
                         users=list(map(dict, users)), invites=list(map(dict, invites)), now=now)
 

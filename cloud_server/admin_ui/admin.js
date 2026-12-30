@@ -142,6 +142,22 @@ function render(data) {
     return li;
   }));
   byId("noInvites").hidden = data.invites.length > 0;
+  const mail = data.mail || {};
+  const names = {resend:"Resend（主）", mailjet:"Mailjet（备）"};
+  const current = (mail.resend && mail.resend.day < mail.resend.day_limit && mail.resend.month < mail.resend.month_limit)
+    ? "Resend" : "Mailjet";
+  byId("mailStatus").textContent = "当前优先：" + current + "；本地硬限制为免费额度的 90%，与服务商后台统计可能略有差异。";
+  byId("mailProviders").replaceChildren(...Object.keys(names).map(name => {
+    const m = mail[name] || {day:0, month:0, day_limit:0, month_limit:0};
+    const row = document.createElement("div");
+    const pct = m.day_limit ? Math.round(m.day * 100 / m.day_limit) : 0;
+    row.textContent = names[name] + "：今日 " + m.day + "/" + m.day_limit + "（" + pct + "%），本月 "
+      + m.month + "/" + m.month_limit + (pct >= 100 ? "，已耗尽自动切换" : pct >= 80 ? "，接近上限" : "");
+    const bar = document.createElement("progress");
+    bar.max = m.day_limit || 1; bar.value = Math.min(m.day, bar.max);
+    row.append(bar);
+    return row;
+  }));
   login.hidden = byId("loading").hidden = true;
   dashboard.hidden = byId("tools").hidden = false;
 }
