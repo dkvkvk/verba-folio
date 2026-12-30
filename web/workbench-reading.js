@@ -1089,7 +1089,14 @@
           }
         }
         if (Number.isFinite(saved.libraryY)) libraryY = saved.libraryY;
-        if (saved.route) restoreRoute(saved.route, saved.filters);
+        if (saved.route?.library) {
+          restoreRoute(saved.route, saved.filters);
+        } else if (saved.route) {
+          libraryOpen = false;
+          if (saved.route.section) sectionId = saved.route.section;
+          expandedPaper = saved.route.overview && saved.route.key ? saved.route.key : "";
+          workshopOpen = Boolean(saved.route.workshop);
+        }
       },
       selectExam() { libExam = ""; libYear = ""; sectionId = ""; expandedPaper = ""; },
       mockPending: () => Boolean(mock && !mock.report),

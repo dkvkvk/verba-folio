@@ -188,6 +188,18 @@
 
 
   let pendingStudioTask = null;
+  let studyAssetsBooted = false;
+  function ensureStudyAssets() {
+    if (studyAssetsBooted) return;
+    studyAssetsBooted = true;
+    loadStarterVocab().then((added) => {
+      if (added && state.page === "today") renderPage();
+      if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
+    });
+    loadPaperCatalog().then(() => {
+      if (window.ExamRoom.read()) fullExam();
+    });
+  }
 
   const { navigate, recordRoute, goBack, goHome, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute,
           restoreReloadState, restoreReloadScroll } =
@@ -1155,19 +1167,6 @@
       collapseBtn.onclick = () => applySidebarCollapsed(true);
       expandBtn.onclick = () => applySidebarCollapsed(false);
     }
-    let studyAssetsBooted = false;
-    function ensureStudyAssets() {
-      if (studyAssetsBooted) return;
-      studyAssetsBooted = true;
-      loadStarterVocab().then((added) => {
-        if (added && state.page === "today") renderPage();
-        if (added && state.page === "vocab") vocabularyPage.refreshPersonal();
-      });
-      loadPaperCatalog().then(() => {
-        if (window.ExamRoom.read()) fullExam();
-      });
-    }
-
     window.__verbaToggleTheme = () => {
       appearance.toggleResolvedTheme(hadStoredState || !coverAccount());
     };

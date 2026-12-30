@@ -22,7 +22,8 @@
         exam = !!localStorage.getItem("verba-folio-exam-v1");
         returning = !!localStorage.getItem("verba_folio_web_state_v1");
         const navOrigin = JSON.parse(sessionStorage.getItem("verba_folio_nav_origin_v1") || "null");
-        const viewState = JSON.parse(sessionStorage.getItem("verba_folio_view_state_v1") || "null");
+        const isReload = performance.getEntriesByType?.("navigation")?.[0]?.type === "reload";
+        const viewState = isReload ? JSON.parse(sessionStorage.getItem("verba_folio_view_state_v1") || "null") : null;
         studyLogin = requested === "login" && (navOrigin?.from === "study" || Boolean(viewState?.studyReturn));
       } catch {}
       // A plain visit opens the cover. Preserve exam recovery, installed apps and bookmarked tools.
