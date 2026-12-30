@@ -144,7 +144,7 @@ dialog::backdrop { background:#0a193c66 }
 #mailFirst { font-size:clamp(19px,2.5vw,30px); overflow-wrap:anywhere }
 #mailReady, #mailFirst { color:var(--blue) }
 .mail-heading { padding:20px 24px 16px }
-.mail-grid { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(112px,1.2fr) minmax(82px,1fr) minmax(82px,1fr) 220px;
+.mail-grid { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(112px,1.2fr) repeat(2,minmax(112px,1fr)) 220px;
   align-items:center; column-gap:16px; padding:16px 24px; font-size:14px }
 .mail-labels { padding-block:8px; background:var(--paper); color:var(--muted) }
 .mail-labels span:last-child { text-align:center }
@@ -175,13 +175,27 @@ dialog::backdrop { background:#0a193c66 }
 .idle { font-weight:400; color:var(--muted) }
 .available { color:#116350; font-weight:600 }
 .limited { color:var(--red) }
-.mail-usage small { display:none }
+.mail-usage { min-width:0 }
+#mailRows .edit-limit { display:block; width:100%; padding:4px 0; border:0; text-align:left;
+  color:var(--ink); font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:normal }
+#mailRows .edit-limit strong { color:var(--blue); font-weight:600; text-decoration:underline;
+  text-decoration-style:dotted; text-underline-offset:3px }
+#mailRows .edit-limit:hover strong, #mailRows .edit-limit:focus-visible strong { text-decoration-style:solid }
+#mailRows .edit-limit small { display:none; margin:0 0 2px }
 .mail-usage progress { display:block; height:6px; margin-top:6px; border:0; border-radius:4px; width:100%; background:var(--line); accent-color:var(--blue) }
 .mail-usage progress::-webkit-progress-bar { background:var(--line); border-radius:4px }
 .mail-usage progress::-webkit-progress-value { background:var(--blue); border-radius:4px }
 .mail-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px }
 .mail-pair > div { min-width:0 }
-.mail-pair label { margin-top:16px; font-size:14px }
+.mail-pair label { margin:4px 0; font-size:14px }
+.mail-pair small { display:block; margin-top:4px; font-size:13px }
+#mailDialog { width:min(100% - 32px,496px); overscroll-behavior:contain }
+#mailLimits { margin-top:16px; padding:12px 0 16px; border-block:1px solid var(--line) }
+.limit-heading strong { font-weight:600 }
+#mailReset { color:var(--blue); background:none; border:0; padding-inline:8px; margin-right:-8px }
+#mailReset:hover { background:var(--paper) }
+#mailLimitError { color:var(--red); margin-top:8px }
+#mailLimits input[aria-invalid=true] { border-color:var(--red) }
 #mailFields > label[for="mailPosition"] { display:block; margin:16px 0 4px; font-size:14px }
 #mailCap { margin-top:8px }
 .enable-mail { display:flex; align-items:center; gap:8px; min-height:44px; margin:16px 0 0 }
@@ -198,8 +212,7 @@ dialog::backdrop { background:#0a193c66 }
   .mail-state { text-align:right }
   .mail-buttons { grid-column:1/-1; margin-top:4px }
   .mail-buttons button { flex:1 }
-  .mail-usage { display:grid; gap:2px }
-  .mail-usage small { display:block }
+  #mailRows .edit-limit small { display:block }
   .mail-name span { display:none }
   .workspace { margin:-4px 0 16px }
   #mailArea .title { flex-wrap:wrap }
@@ -210,9 +223,16 @@ dialog::backdrop { background:#0a193c66 }
   #mailDialog, #testDialog, #connectionDialog { padding:16px }
   .mail-buttons button { padding-inline:6px }
   #testDialog .actions { flex-wrap:wrap }
-  #mailDialog .mail-pair { grid-template-columns:minmax(0,1fr); gap:0 }
+  #mailDialog .mail-pair { gap:8px }
+  #mailDialog .mail-pair label { font-size:13px }
+  #mailDialog .mail-pair input { padding-inline:8px }
+  #mailRows .edit-limit { font-size:13px }
   #mailData dl div { padding-inline:12px }
   li.mail-grid { gap:8px; padding-inline:12px; font-size:13px }
 }
 
 #mailWhy, #mailHint { overflow-wrap:anywhere }
+@media(max-width:350px) {
+  #mailDialog .mail-pair label, #mailDialog .mail-pair small, #mailRows .edit-limit { font-size:12px }
+  #mailDialog .mail-pair input { padding-inline:6px }
+}

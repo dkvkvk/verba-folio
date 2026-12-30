@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from unittest.mock import Mock, patch
 
-from . import mail_probe
+from . import mail_channels, mail_probe
 from .admin import TTL, AdminStore, admin_for, initialize
 from .api import app_for
 from .admin_factors import authenticator
@@ -112,6 +112,56 @@ class AdminTests(unittest.TestCase):
         self.now += TTL
         self.call("overview", 401)
 
+    def test_edit_channel_budgets_before_connection_and_after_restart(self):
+        self.login()
+        state = self.call("mail")
+        for channel in list(state["channels"]):
+            provider = channel["id"]
+            state = self.call("mail/update", revision=state["revision"], id=provider, daily=300, monthly=8000)
+        self.assertTrue(all(not r["active"] and (r["daily"], r["monthly"]) == (300, 8000)
+                            for r in state["channels"]))
+        self.call("mail/update", 409, id="mailtrap", position=1, enabled=True,
+                  daily=300, monthly=8000, revision=state["revision"])
+        sources = {"mailtrap": Source("mail@example.org", 20, 200, None)}
+        with TestClient(app_for(self.sync, mail_sender=sources)):
+            row = next(r for r in self.call("mail")["channels"] if r["id"] == "mailtrap")
+            self.assertTrue(row["configured"])
+            self.assertFalse(row["active"])
+            self.assertEqual((row["daily"], row["monthly"]), (300, 8000))
+            self.assertEqual((row["defaultDay"], row["defaultMonth"]), (20, 200))
+
+    def test_quota_update_is_atomic_and_applies_to_real_reservations(self):
+        self.login()
+        sources = {"resend": Source("mail@example.org", 90, 2700, None)}
+        with TestClient(app_for(self.sync, mail_sender=sources)):
+            with self.sync.transaction() as (db, now):
+                db.executemany("INSERT INTO mail_delivery VALUES(?,?,'resend','accepted')",
+                               [(now, str(i)) for i in range(90)])
+            initial = self.call("mail")
+            self.assertFalse(initial["channels"][0]["available"])
+            params = dict(revision=initial["revision"], id="resend", daily=120, monthly=4000)
+            updated = self.call("mail/update", **params)
+            self.assertTrue(updated["channels"][0]["available"])
+            self.assertEqual(updated["channels"][1:], initial["channels"][1:])
+            self.assertEqual(self.call("mail/update", 409, **params)["error"], "mail_changed")
+            with self.sync.transaction() as (db, now):
+                self.assertEqual(mail_channels.reserve(db, now, "next", sources, now), "resend")
+            params["revision"] = updated["revision"]
+            for day, month in [(0, 15), (1, 0), (14, 13), (True, 50), ("1", 50), (1, 1.5), (1, 1000001)]:
+                self.assertEqual(self.call("mail/update", 400, **dict(params, daily=day, monthly=month))["error"],
+                                 "mail_limits")
+            self.assertEqual(self.call("mail/update", 409, **dict(params, daily=91))["error"], "mail_last")
+            row = self.call("mail")["channels"][0]
+            self.assertEqual((row["daily"], row["monthly"], row["usedDay"], row["usedMonth"]), (120, 4000, 91, 91))
+        with TestClient(app_for(self.sync, mail_sender=sources)):
+            self.assertEqual(self.call("mail")["channels"][0], row)
+            state = self.call("mail/update", **dict(params, daily=92, monthly=4000))
+            self.assertEqual(state["channels"][0]["usedDay"], 91)
+            self.now += 86401
+            self.login()
+            restored = self.call("mail/update", id="resend", daily=90, monthly=2700, revision=state["revision"])
+            self.assertEqual((restored["channels"][0]["usedDay"], restored["channels"][0]["usedMonth"]), (0, 91))
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "production IPC requires Linux")
     def test_mail_socket_uses_kernel_identity_even_with_emulated_root(self):
         left, right = socket.socketpair()
@@ -197,7 +247,9 @@ class AdminTests(unittest.TestCase):
             state = self.call("mail/connect", **request)
             self.assertNotEqual(request["revision"], state["revision"])
             state = self.call("mail/update", revision=state["revision"], id="postmark", position=2,
-                              daily=5, monthly=20, enabled=True)
+                              daily=75, monthly=1500, enabled=True)
+            request.update(revision=state["revision"], key=secrets.token_hex(20))
+            state = self.call("mail/connect", **request)
             request.update(revision=state["revision"], id="resend", key=secrets.token_hex(20))
             state = self.call("mail/connect", **request)
             self.assertTrue(state["channels"][0]["active"])
@@ -206,6 +258,7 @@ class AdminTests(unittest.TestCase):
         with service():
             channels = self.call("mail")["channels"]
             self.assertEqual([r["id"] for r in channels if r["active"]], ["resend", "postmark"])
+            self.assertEqual((channels[1]["daily"], channels[1]["monthly"]), (75, 1500))
             self.assertNotIn(request["key"], str(channels))
 
     def test_invite_round_trip_and_statistics(self):

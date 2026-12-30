@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=8b79153a2f3ba73e">
-  <script defer src="/admin.js?v=79ee55c636e7726b"></script>
+  <link rel="stylesheet" href="/admin.css?v=9b43b2ac8295f991">
+  <script defer src="/admin.js?v=410f71b937fa235a"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -113,7 +113,7 @@
           <section aria-labelledby="channelHeading">
             <div class="mail-heading">
               <h2 id="channelHeading">发信顺序</h2>
-              <p>注册验证码按顺序选择可用渠道。测试发送只走选中的服务，不会切换到其他渠道。</p>
+              <p>点击用量数字可调整本站发信上限。验证码按顺序选用渠道，测试邮件只走指定渠道。</p>
             </div>
             <div class="mail-grid mail-labels" aria-hidden="true">
               <span>服务商</span><span>发信状态</span>
@@ -205,19 +205,32 @@
     </form>
   </dialog>
   <dialog id="mailDialog" aria-labelledby="mailTitle">
-    <form id="mailForm" method="post">
+    <form id="mailForm" method="post" novalidate>
       <h2 id="mailTitle">编辑邮件服务</h2>
       <p id="mailHint"></p>
       <div id="mailFields">
-        <label for="mailPosition">发信顺序</label>
-        <select id="mailPosition"></select>
         <div id="mailLimits">
-          <div class="mail-pair">
-            <div><label for="mailDay">近 24 小时上限</label><input id="mailDay" type="number" min="1" step="1" required></div>
-            <div><label for="mailMonth">近 31 天上限</label><input id="mailMonth" type="number" min="1" step="1" required></div>
+          <div class="row limit-heading">
+            <strong>本站发信上限</strong>
+            <button type="button" id="mailReset">恢复默认</button>
           </div>
+          <div class="mail-pair">
+            <div>
+              <label for="mailDay">近 24 小时上限</label>
+              <input id="mailDay" type="number" inputmode="numeric" autocomplete="off" min="1" step="1" required aria-describedby="mailDayUsage mailLimitError">
+              <small id="mailDayUsage"></small>
+            </div>
+            <div>
+              <label for="mailMonth">近 31 天上限</label>
+              <input id="mailMonth" type="number" inputmode="numeric" autocomplete="off" min="1" step="1" required aria-describedby="mailMonthUsage mailLimitError">
+              <small id="mailMonthUsage"></small>
+            </div>
+          </div>
+          <p id="mailLimitError" aria-live="polite"></p>
           <p id="mailCap"></p>
         </div>
+        <label for="mailPosition">发信顺序</label>
+        <select id="mailPosition"></select>
         <label class="enable-mail"><input id="mailEnable" type="checkbox"> 参与验证码发信</label>
         <p id="mailWhy"></p>
       </div>

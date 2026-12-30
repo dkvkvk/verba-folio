@@ -8,7 +8,8 @@ import stat
 import httpx
 
 from .store import Problem, credential, digest, require
-from .mail_channels import BEARER, CREDENTIALS, DAY, NAMES, Limited, Source, publish_sources, reserve, reserve_test
+from .mail_channels import (BEARER, CREDENTIALS, DAY, MAX_LIMIT, NAMES, Limited, Source,
+                            default_limits, publish_sources, reserve, reserve_test)
 
 
 def mailbox(value):
@@ -140,11 +141,11 @@ def source_for(provider, config, generation=""):
     secret = config.get("VERBA_MAILJET_SECRET_KEY", "").strip() if provider == "mailjet" else None
     if not sender or not key or (provider == "mailjet" and not secret):
         return None
-    default_day, default_month = (90, 2700) if provider == "resend" else ((20, 200) if provider in BEARER else (5, 20))
+    default_day, default_month = default_limits(provider)
     day = config.get(prefix + "DAILY_LIMIT", str(default_day)).strip()
     month = config.get(prefix + "MONTHLY_LIMIT", str(default_month)).strip()
     if not (len(day) <= 7 and len(month) <= 7 and day.isdecimal() and month.isdecimal()
-            and 0 < int(day) <= int(month) <= 1000000):
+            and 0 < int(day) <= int(month) <= MAX_LIMIT):
         return None
     return _http_source(provider, sender, key, int(day), int(month), secret=secret, generation=generation)
 

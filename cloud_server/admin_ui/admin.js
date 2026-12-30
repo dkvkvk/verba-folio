@@ -70,7 +70,7 @@ async function api(path, data = {}) {
     slow_down: "操作过于频繁，请在一分钟后重试。",
     invite_unavailable: "这条邀请已使用、过期或被撤销。",
     mail_changed: "其他窗口已调整发信设置，请取消并刷新后重试。",
-    mail_limits: "请核对额度。31 天上限不能低于日上限，也不能高于服务端限制。",
+    mail_limits: "请填写有效的正整数，31 天上限不能低于 24 小时上限。",
     mail_last: "请先启用其他可用渠道，避免注册验证码停发。",
     mail_not_ready: "请先接入这个发信服务。",
     email_format: "请填写一个有效的收件邮箱。",
@@ -80,7 +80,7 @@ async function api(path, data = {}) {
     mail_limits_used: "该渠道的本站发信额度已用完。",
     mail_test_reserved: "剩余的最后一次额度已为注册验证码保留。",
     mail_test_limited: "该服务商已限流。请稍后再试，本次没有切换服务商。",
-    mail_test_auth: "服务商拒绝了授权。请核对服务器凭据和发件域名权限。",
+    mail_test_auth: "服务商拒绝发信。请先检查账号是否已获批或被暂停，再核对密钥和发件域名。",
     mail_test_rejected: "服务商拒绝了本次发送。请检查发件人、收件地址及平台审核状态。",
     mail_test_unknown: "暂时无法确认服务商是否受理。请先查看收件箱，避免重复发送。",
     mail_protected: "无法安全更新该渠道的配置，原有密钥未更改。",
@@ -350,6 +350,7 @@ const mailPanel = (() => {
   const area = byId("mailArea"), dialog = byId("mailDialog"), notice = byId("mailNotice");
   const enabled = byId("mailEnable"), position = byId("mailPosition");
   const day = byId("mailDay"), month = byId("mailMonth"), save = byId("mailSave");
+  const resetLimits = byId("mailReset");
   const test = byId("testDialog"), address = byId("testAddress"), send = byId("testSubmit");
   const result = byId("testResult"), closeTest = byId("testClose");
   const connection = byId("connectionDialog"), connectForm = byId("connectionForm");
@@ -379,21 +380,26 @@ const mailPanel = (() => {
     show(false);
     byId("mailData").hidden = true;
     for (const id of [...values, "mailRows", "mailNotice", "mailHint", "mailTitle",
-                      "mailCap", "mailUpdated", "mailError", "mailWhy"]) byId(id).replaceChildren();
+                      "mailCap", "mailUpdated", "mailError", "mailWhy", "mailLimitError",
+                      "mailDayUsage", "mailMonthUsage"]) byId(id).replaceChildren();
     byId("mailForm").reset();
   }
-  function meter(label, value, max) {
-    const cell = element("div", "");
-    cell.className = "mail-usage";
-    cell.append(element("small", label), element("span", max ? value + " / " + max : value || "—"));
-    if (max) {
-      const bar = document.createElement("progress");
-      bar.value = value;
-      bar.max = max;
-      bar.setAttribute("aria-label", label + "已使用 " + value + " 次，上限 " + max + " 次");
-      cell.append(bar);
-    }
-    return cell;
+  function meter(channel, label, value, max, input) {
+    const button = element("button", "");
+    button.type = "button";
+    button.className = "mail-usage edit-limit";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", "修改 " + channel.name + " " + label + "上限，已用 " + value + " 次，上限 " + max + " 次");
+    button.title = "修改" + label + "上限";
+    button.onclick = () => edit(channel, input);
+    const numbers = element("span", value + " / ");
+    numbers.append(element("strong", max));
+    const bar = document.createElement("progress");
+    bar.max = max;
+    bar.value = Math.min(value, max);
+    bar.setAttribute("aria-hidden", "true");
+    button.append(element("small", label), numbers, bar);
+    return button;
   }
   function row(channel, first) {
     const item = document.createElement("li");
@@ -434,8 +440,8 @@ const mailPanel = (() => {
     probe.onclick = () => openTest(channel);
     buttons.append(change, probe);
     state.className = "mail-state";
-    item.append(name, state, meter("近 24 小时", channel.usedDay, channel.daily),
-      meter("近 31 天", channel.usedMonth, channel.monthly), buttons);
+    item.append(name, state, meter(channel, "近 24 小时", channel.usedDay, channel.daily, day),
+      meter(channel, "近 31 天", channel.usedMonth, channel.monthly, month), buttons);
     return item;
   }
   function renderMail(data) {
@@ -448,6 +454,7 @@ const mailPanel = (() => {
     byId("mailAccepted").textContent = sum("accepted");
     byId("mailFailed").textContent = sum("failed");
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
+    if (testing) showTestUsage(channels.find(p => p.id === testing.channel.id));
     byId("mailData").hidden = false;
     notice.textContent = live.length ? "" : "暂无可用渠道。请检查发信配置和额度。";
   }
@@ -531,14 +538,17 @@ const mailPanel = (() => {
     for (const key of ["testHint", "testTitle", "testResult", "testQuota"]) byId(key).textContent = "";
     if (id && !area.hidden) byId("mailRows").querySelector('[data-provider="' + id + '"] button:last-child')?.focus();
   }
+  function showTestUsage(channel) {
+    byId("testQuota").textContent = "近 24 小时已测试 " + channel.testsToday + " / " + model.testsPerDay +
+      " 次。每次计入发信额度，同一渠道间隔 60 秒。";
+  }
   function openTest(channel) {
     testing = {channel, revision:model.revision, busy:false};
     byId("testTitle").textContent = channel.name + " · 测试发送";
     const reason = channel.configured ? "" : "请先接入 " + channel.name + "，填写发件邮箱和密钥。";
     byId("testHint").textContent = reason ||
       "将由 " + channel.sender + " 直接发送一封测试邮件，请确认该服务已通过审核且有可用的免费额度。";
-    byId("testQuota").textContent = "近 24 小时已测试 " + channel.testsToday + " / " + model.testsPerDay +
-      " 次。每次计入发信额度，同一渠道间隔 60 秒。";
+    showTestUsage(channel);
     address.value = "";
     byId("testFields").hidden = address.disabled = send.hidden = send.disabled = !!reason;
     byId("testConnect").hidden = channel.configured;
@@ -591,28 +601,66 @@ const mailPanel = (() => {
       }
     }
   };
-  function edit(channel) {
+  function previewLimits() {
+    if (!editing) return;
+    const check = input => /^\d+$/.test(input.value) && input.validity.valid;
+    const okDay = check(day), okMonth = check(month);
+    const reversed = okDay && okMonth && month.valueAsNumber < day.valueAsNumber;
+    function usage(input, used, valid) {
+      input.setAttribute("aria-invalid", String(!valid));
+      const left = Math.max(0, input.valueAsNumber - used);
+      byId(input.id + "Usage").textContent = "已用 " + used + (valid ? " · 剩余 " + left : "");
+    }
+    usage(day, editing.usedDay, okDay);
+    usage(month, editing.usedMonth, okMonth && !reversed);
+    let message = "";
+    if (!okDay || !okMonth) message = "请填写 1 到 " + day.max + " 之间的整数。";
+    else if (reversed) message = "31 天上限不能低于 24 小时上限。";
+    else if (enabled.checked && (day.valueAsNumber <= editing.usedDay || month.valueAsNumber <= editing.usedMonth)) {
+      message = editing.available && !model.channels.some(c => c.id !== editing.id && c.available)
+        ? "这是最后一个可用渠道。请提高上限或先启用其他渠道。"
+        : "当前用量已达到新上限，此渠道将暂停发信，直到有剩余额度。";
+    }
+    byId("mailLimitError").textContent = message;
+    return !okDay ? day : !okMonth || reversed ? month : null;
+  }
+  function edit(channel, input = day) {
     editing = channel;
     revision = model.revision;
-    byId("mailTitle").textContent = channel.name;
+    byId("mailTitle").textContent = channel.name + " · 发信设置";
     byId("mailHint").textContent = channel.sender || "尚未接入";
     position.replaceChildren(...model.channels.map((_, i) => new Option("第 " + (i + 1) + " 位", i + 1)));
     position.value = String(channel.position);
     enabled.checked = channel.enabled;
-    byId("mailLimits").hidden = day.disabled = month.disabled = !channel.configured;
     day.max = channel.maxDay;
     month.max = channel.maxMonth;
     day.value = channel.daily;
     month.value = channel.monthly;
-    byId("mailCap").textContent = "服务端上限为 24 小时 " + channel.maxDay + " 次、31 天 " + channel.maxMonth + " 次。";
+    byId("mailCap").textContent = "默认上限为 " + channel.defaultDay + " / " + channel.defaultMonth +
+      " 次。请按服务商的免费额度填写，调整不会清零用量。";
     enabled.disabled = !channel.configured;
-    byId("mailWhy").textContent = channel.configured ? "请确认平台审核通过且有免费额度，再启用注册发信。" : "点「接入」保存凭据后即可启用。";
+    byId("mailWhy").textContent = channel.configured ? "请确认平台审核通过且有免费额度，再启用注册发信。" : "可先保存额度和顺序，接入后再启用发信。";
     byId("mailError").textContent = "";
     save.textContent = "保存设置";
+    previewLimits();
     dialog.showModal();
+    input.focus();
+    input.select();
   }
+  day.oninput = month.oninput = enabled.onchange = () => {
+    byId("mailError").textContent = "";
+    previewLimits();
+  };
+  resetLimits.onclick = () => {
+    day.value = editing.defaultDay;
+    month.value = editing.defaultMonth;
+    byId("mailError").textContent = "";
+    previewLimits();
+  };
   function busy(value) {
-    save.disabled = byId("mailCancel").disabled = value;
+    save.disabled = byId("mailCancel").disabled = resetLimits.disabled = value;
+    position.disabled = day.disabled = month.disabled = value;
+    enabled.disabled = value || !editing?.configured;
   }
   byId("mailTab").onclick = () => { show(true); load(); };
   byId("accountTab").onclick = () => { show(false); refresh(); };
@@ -621,8 +669,12 @@ const mailPanel = (() => {
   byId("mailForm").onsubmit = async event => {
     event.preventDefault();
     if (save.disabled || !model || !editing || !dialog.open) return;
-    const data = {revision, id:editing.id, enabled:enabled.checked,
-      position:Number(position.value), daily:Number(day.value), monthly:Number(month.value)};
+    const invalid = previewLimits();
+    if (invalid) return invalid.focus();
+    const data = {revision, id:editing.id, daily:day.valueAsNumber, monthly:month.valueAsNumber};
+    if (Number(position.value) !== editing.position || enabled.checked !== editing.enabled) {
+      Object.assign(data, {position:Number(position.value), enabled:enabled.checked});
+    }
     const current = generation;
     ++fetchId;
     busy(true);
@@ -631,7 +683,9 @@ const mailPanel = (() => {
       const result = await api("mail/update", data);
       if (current !== generation) return;
       renderMail(result);
-      notice.textContent = editing.name + " 设置已保存。";
+      const channel = result.channels.find(c => c.id === editing.id);
+      notice.textContent = channel.name + " 已保存。近 24 小时上限 " + channel.daily +
+        " 次，近 31 天上限 " + channel.monthly + " 次。";
       dialog.close();
       if (editing) byId("mailRows").querySelector('[data-provider="' + editing.id + '"] .manage-mail')?.focus();
     } catch (error) {

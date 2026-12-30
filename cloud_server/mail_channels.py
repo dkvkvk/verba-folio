@@ -15,6 +15,16 @@ CREDENTIALS = {"resend": "VERBA_RESEND_API_KEY", "sender": "VERBA_SENDER_API_KEY
 BEARER = frozenset(("resend", "sender", "mailtrap"))
 TESTS_PER_DAY = 5
 DAY = 86400
+MAX_LIMIT = 1_000_000
+
+
+def default_limits(provider):
+    """Conservative starting budgets, independent of the provider's actual plan."""
+    if provider == "resend":
+        return 90, 2700
+    if provider in ("sender", "mailtrap"):
+        return 20, 200
+    return 5, 20
 
 
 @dataclass(frozen=True)
@@ -53,8 +63,10 @@ def _settings(db):
     rows = []
     for rank, (provider, name) in enumerate(NAMES.items(), 1):
         config, pref = sources.get(provider), prefs.get(provider)
-        day = config["daily"] if config else 0
-        month = config["monthly"] if config else 0
+        day, month = (config["daily"], config["monthly"]) if config else default_limits(provider)
+        # A zero pair follows the source defaults. Explicit budgets also apply
+        # when first connecting, replacing a credential or restarting the API.
+        daily, monthly = (pref["daily"], pref["monthly"]) if pref and pref["daily"] else (day, month)
         # Retain the existing primary only when it was supplied by the server.
         initial = bool(config and provider == "resend" and provider not in generations)
         rows.append(dict(id=provider, name=name,
@@ -62,9 +74,8 @@ def _settings(db):
                          position=pref["priority"] if pref else rank,
                          managed=provider in generations, generation=generations.get(provider, ""),
                          enabled=bool(config and pref["enabled"]) if pref else initial,
-                         maxDay=day, maxMonth=month,
-                         daily=min(day, pref["daily"] or day) if pref else day,
-                         monthly=min(month, pref["monthly"] or month) if pref else month))
+                         defaultDay=day, defaultMonth=month, maxDay=MAX_LIMIT, maxMonth=MAX_LIMIT,
+                         daily=daily, monthly=monthly))
     return sorted(rows, key=lambda row: row["position"])
 
 
@@ -131,25 +142,29 @@ def update(db, now, data):
     require(data.get("revision") == digest(json.dumps(rows, sort_keys=True)), 409, "mail_changed")
     src = data.get("id")
     require(isinstance(src, str) and src in NAMES)
+    item = next(row for row in rows if row["id"] == src)
+    if set(data) == {"id", "daily", "monthly", "revision"}:
+        data = dict(data, enabled=item["enabled"], position=item["position"])
     require(set(data) == {"id", "position", "enabled", "daily", "monthly", "revision"})
     require(type(data["enabled"]) is bool)
-    require(all(type(data[k]) is int for k in ("position", "daily", "monthly")))
-    require(1 <= data["position"] <= len(rows))
-    item = next(row for row in rows if row["id"] == src)
-    if item["configured"]:
-        require(1 <= data["daily"] <= item["maxDay"] and data["daily"] <= data["monthly"] <= item["maxMonth"],
-                400, "mail_limits")
-    else:
-        require(data["daily"] == data["monthly"] == 0)
+    require(type(data["position"]) is int and 1 <= data["position"] <= len(rows))
+    daily, monthly = data["daily"], data["monthly"]
+    require(type(daily) is int and type(monthly) is int and 1 <= daily <= monthly <= MAX_LIMIT,
+            400, "mail_limits")
     require(not data["enabled"] or item["configured"], 409, "mail_not_ready")
-    rows.remove(item)
-    rows.insert(data["position"] - 1, item)
-    item.update({k: data[k] for k in ("enabled", "daily", "monthly")})
     before = overview(db, now)
-    # Keep the legacy column populated for rollback without using it to gate delivery.
-    db.executemany("INSERT OR REPLACE INTO mail_preferences VALUES (?,?,?,?,?,?)",
-                   ((row["id"], n, "ready" if row["enabled"] else "unknown", row["enabled"], row["daily"], row["monthly"])
-                    for n, row in enumerate(rows, 1)))
+    if data["position"] != item["position"]:
+        rows.remove(item)
+        rows.insert(data["position"] - 1, item)
+        # Moving one channel must not pin other channels to today's defaults.
+        db.executemany("INSERT INTO mail_preferences VALUES (?,?,?,?,0,0) "
+                       "ON CONFLICT(provider) DO UPDATE SET priority=excluded.priority",
+                       ((r["id"], n, "ready" if r["enabled"] else "unknown", r["enabled"])
+                        for n, r in enumerate(rows, 1) if r["id"] != src and n != r["position"]))
+    if (daily, monthly) == (item["defaultDay"], item["defaultMonth"]):
+        daily = monthly = 0
+    db.execute("INSERT OR REPLACE INTO mail_preferences VALUES (?,?,?,?,?,?)",
+               (src, data["position"], "ready" if data["enabled"] else "unknown", data["enabled"], daily, monthly))
     after = overview(db, now)
     for key in ("active", "available"):
         require(not any(r[key] for r in before["channels"]) or any(r[key] for r in after["channels"]), 409, "mail_last")

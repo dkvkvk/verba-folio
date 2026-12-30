@@ -39,6 +39,30 @@ async function exercise({url, setup}) {
     await page.click("#mailTab");
     await page.locator('[data-provider="postmark"] .connect-mail').waitFor();
     assert.equal(await page.locator("#mailRows .connect-mail").count(), 6);
+    assert.equal(await page.locator("#mailRows .edit-limit").count(), 12);
+    const limits = page.locator('[data-provider="mailtrap"] .edit-limit');
+    await limits.first().click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "mailDay");
+    assert.ok(await page.isDisabled("#mailEnable"));
+    await page.fill("#mailDay", "350");
+    await page.fill("#mailMonth", "200");
+    await page.click("#mailSave");
+    assert.match(await page.textContent("#mailLimitError"), /不能低于/);
+    await page.fill("#mailMonth", "9000");
+    assert.match(await page.textContent("#mailMonthUsage"), /剩余 9000/);
+    await page.click("#mailSave");
+    await page.locator("#mailDialog").waitFor({state:"hidden"});
+    assert.equal(await limits.first().locator("strong").textContent(), "350");
+    await page.click("#refresh");
+    await page.waitForFunction(() => !document.querySelector("#mailNotice").textContent.includes("正在读取"));
+    await limits.last().click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "mailMonth");
+    assert.equal(await page.inputValue("#mailMonth"), "9000");
+    await page.click("#mailReset");
+    assert.equal(await page.inputValue("#mailDay"), "20");
+    assert.equal(await page.inputValue("#mailMonth"), "200");
+    await page.click("#mailCancel");
+    assert.equal(await limits.last().locator("strong").textContent(), "9000");
     assert.equal(await page.locator("#mailStage, #importMail, #connectionMethod").count(), 0);
     await page.click('[data-provider="resend"] .connect-mail');
     assert.equal(await page.textContent("#connectionKeyLabel"), "API Key");
@@ -46,6 +70,14 @@ async function exercise({url, setup}) {
     for (const width of [1366, 820, 375, 320]) {
       await page.setViewportSize({width, height:740});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.click('[data-provider="mailtrap"] .manage-mail');
+      assert.equal(await page.inputValue("#mailDay"), "350");
+      await page.click("#mailReset");
+      assert.ok(await page.evaluate(() => {
+        const dialog = document.getElementById("mailDialog");
+        return dialog.scrollWidth <= dialog.clientWidth && dialog.offsetWidth <= innerWidth;
+      }), "limit editor width " + width);
+      await page.click("#mailCancel");
       await page.click('[data-provider="mailjet"] .connect-mail');
       assert.ok(await page.locator("#connectionSecret").isVisible());
       assert.equal(await page.getAttribute("#connectionKey","type"),"password");
@@ -55,7 +87,12 @@ async function exercise({url, setup}) {
       }));
       await page.click("#connectionCancel");
     }
-    await page.click('[data-provider="postmark"] button:last-child');
+    await limits.first().click();
+    await page.click("#mailReset");
+    await page.click("#mailSave");
+    await page.locator("#mailDialog").waitFor({state:"hidden"});
+    assert.equal(await limits.first().locator("strong").textContent(), "20");
+    await page.click('[data-provider="postmark"] .mail-buttons button:last-child');
     await page.click("#testConnect");
     assert.equal(await page.textContent("#connectionKeyLabel"),"Server API Token");
     assert.ok(await page.locator("#connectionSecret").isHidden());
