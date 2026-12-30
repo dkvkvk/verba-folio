@@ -1,0 +1,148 @@
+"""Local policy for registration mail. Only the sending process owns credentials."""
+from dataclasses import dataclass
+import json
+from typing import Callable
+
+from .store import digest, require
+
+NAMES = {"resend": "Resend", "postmark": "Postmark", "sender": "Sender",
+         "mailtrap": "Mailtrap", "mailjet": "Mailjet", "elastic": "Elastic Email"}
+# These names are safe to show in the admin UI. Values stay in the sending process.
+CREDENTIALS = {"resend": "VERBA_RESEND_API_KEY", "sender": "VERBA_SENDER_API_KEY",
+               "mailtrap": "VERBA_MAILTRAP_API_TOKEN"}
+STAGES = {"unknown", "dns", "ownership", "review", "card", "ready"}
+DAY = 86400
+
+
+@dataclass(frozen=True)
+class Source:
+    sender: str
+    daily: int
+    monthly: int
+    deliver: Callable[[str, str], None]
+
+
+class Limited(Exception):
+    """Explicit refusal before accepting a message. Never retry an ambiguous delivery."""
+
+
+def publish_sources(db, sources):
+    """Report configuration on API startup. Admin does not need the API's environment."""
+    # A changed or removed fallback sender must be reviewed again.
+    for provider, sender in db.execute("SELECT provider,sender FROM mail_sources"):
+        if provider != "resend" and (provider not in sources or sources[provider].sender != sender):
+            db.execute("UPDATE mail_preferences SET enabled=0,stage='unknown' WHERE provider=?", (provider,))
+    db.execute("DELETE FROM mail_sources")
+    db.executemany("INSERT INTO mail_sources VALUES(?,?,?,?)",
+                   ((p, s.sender, s.daily, s.monthly) for p, s in sources.items()))
+
+
+def _settings(db):
+    sources = {r["provider"]: r for r in db.execute("SELECT * FROM mail_sources")}
+    prefs = {r["provider"]: r for r in db.execute("SELECT * FROM mail_preferences")}
+    rows = []
+    for rank, (provider, name) in enumerate(NAMES.items(), 1):
+        config, pref = sources.get(provider), prefs.get(provider)
+        day = config["daily"] if config else 0
+        month = config["monthly"] if config else 0
+        initial = bool(config and provider == "resend")
+        rows.append(dict(id=provider, name=name, credentialName=CREDENTIALS.get(provider, ""),
+                         configured=bool(config), sender=config["sender"] if config else "",
+                         stage=pref["stage"] if pref else ("ready" if initial else "unknown"),
+                         position=pref["priority"] if pref else rank,
+                         enabled=bool(pref["enabled"]) if pref else initial,
+                         maxDay=day, maxMonth=month,
+                         daily=min(day, pref["daily"] or day) if pref else day,
+                         monthly=min(month, pref["monthly"] or month) if pref else month))
+    return sorted(rows, key=lambda row: row["position"])
+
+
+def _usage(db, now):
+    # Legacy versions wrote one request per code. Keep those rows and count
+    # them once, even if the earlier Mailjet branch already added provider.
+    has_provider = any(c[1] == "provider" for c in db.execute("PRAGMA table_info(mail_sends)"))
+    legacy = "m.provider" if has_provider else "'resend'"
+    sql = f"""
+        WITH attempts AS (
+            SELECT ts,provider,outcome FROM mail_delivery WHERE ts>?
+            UNION ALL
+            SELECT m.ts,{legacy},'unknown' FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
+                SELECT 1 FROM mail_delivery d WHERE d.ts=m.ts AND d.invite=m.invite)
+        )
+        SELECT provider, count(CASE WHEN ts>? THEN 1 END) AS usedDay, count(*) AS usedMonth,
+               count(CASE WHEN ts>? AND outcome='accepted' THEN 1 END) AS accepted,
+               count(CASE WHEN ts>? AND outcome IN ('failed','limited') THEN 1 END) AS failed,
+               max(CASE WHEN outcome='accepted' THEN ts END) AS lastAccepted,
+               max(CASE WHEN outcome='failed' THEN ts END) AS lastError,
+               max(CASE WHEN outcome='limited' THEN ts END) AS lastLimited
+        FROM attempts GROUP BY provider
+    """
+    cutoff = now - 31 * DAY
+    return {row["provider"]: dict(row) for row in db.execute(sql, (cutoff, cutoff, *([now - DAY] * 3)))}
+
+
+def overview(db, now):
+    rows = _settings(db)
+    revision = digest(json.dumps(rows, sort_keys=True))
+    usage = _usage(db, now)
+    for row in rows:
+        stats = usage.get(row["id"], {})
+        for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited"):
+            row[key] = stats.get(key) or 0
+        row["active"] = row["enabled"] and row["configured"] and row["stage"] == "ready"
+        row["available"] = (row["active"] and row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"]
+                            and (not row["lastLimited"] or row["lastLimited"] + 60 <= now))
+    return dict(channels=rows, revision=revision, now=now)
+
+
+def update(db, now, data):
+    rows = _settings(db)
+    require(data.get("revision") == digest(json.dumps(rows, sort_keys=True)), 409, "mail_changed")
+    if set(data) == {"revision", "progress"}:
+        # A progress list contains enum values only. It cannot change routing,
+        # overwrite an active provider, or carry tokens/free text into SQLite.
+        changes = data["progress"]
+        require(isinstance(changes, dict) and changes and set(changes) <= NAMES.keys()
+                and all(isinstance(v, str) and v in STAGES for v in changes.values()))
+        for row in rows:
+            key = row["id"]
+            if key in changes and not row["enabled"]:
+                db.execute("INSERT INTO mail_preferences VALUES (?,?,?,?,0,0) "
+                           "ON CONFLICT(provider) DO UPDATE SET stage=excluded.stage",
+                           (key, row["position"], changes[key], False))
+        return overview(db, now)
+    src = data.get("id")
+    require(isinstance(src, str) and src in NAMES)
+    require(set(data) == {"id", "stage", "position", "enabled", "daily", "monthly", "revision"})
+    require(isinstance(data["stage"], str) and data["stage"] in STAGES and type(data["enabled"]) is bool)
+    require(all(type(data[k]) is int for k in ("position", "daily", "monthly")))
+    require(1 <= data["position"] <= len(rows))
+    item = next(row for row in rows if row["id"] == src)
+    if item["configured"]:
+        require(1 <= data["daily"] <= item["maxDay"] and data["daily"] <= data["monthly"] <= item["maxMonth"],
+                400, "mail_limits")
+    else:
+        require(data["daily"] == data["monthly"] == 0)
+    require(not data["enabled"] or (item["configured"] and data["stage"] == "ready"), 409, "mail_not_ready")
+    rows.remove(item)
+    rows.insert(data["position"] - 1, item)
+    item.update({k: data[k] for k in ("enabled", "stage", "daily", "monthly")})
+    before = overview(db, now)
+    db.executemany("INSERT OR REPLACE INTO mail_preferences VALUES (?,?,?,?,?,?)",
+                   ((row["id"], n, row["stage"], row["enabled"], row["daily"], row["monthly"])
+                    for n, row in enumerate(rows, 1)))
+    after = overview(db, now)
+    for key in ("active", "available"):
+        require(not any(r[key] for r in before["channels"]) or any(r[key] for r in after["channels"]), 409, "mail_last")
+    return after
+
+
+def reserve(db, now, key, sources, sent_at, excluded=()):
+    """The caller holds BEGIN IMMEDIATE until the quota reservation commits."""
+    candidates = [r for r in overview(db, now)["channels"]
+                  if r["id"] in sources and r["id"] not in excluded and r["active"]]
+    require(candidates or excluded, 503, "mail_unavailable")
+    provider = next((r["id"] for r in candidates if r["available"]), None)
+    require(provider, 429, "mail_limit")
+    db.execute("INSERT INTO mail_delivery VALUES (?,?,?,'pending')", (sent_at, key, provider))
+    return provider

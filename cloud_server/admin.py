@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from . import mail_channels
 from .api import RateLimit, error, origin, read_body, unpack
 from .admin_factors import AdminFactors
 from .passkeys import Passkeys, initialize
@@ -54,6 +55,12 @@ class AdminStore:
             removed = db.execute("DELETE FROM invites WHERE substr(hash,1,16)=? AND expires>?", (key, now))
             require(removed.rowcount == 1, 409, "invite_unavailable")
 
+    def mail(self, data=None):
+        with self.transaction(write=data is not None) as (db, now):
+            if data is None:
+                return mail_channels.overview(db, now)
+            return mail_channels.update(db, now, data)
+
     def overview(self, query, page):
         with self.transaction() as (db, now):
             total = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
@@ -83,7 +90,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
     cookie = "__Host-vf-admin" if secure else "vf-local-admin"
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     sessions = {}
-    attempts, creation = RateLimit(6), RateLimit(20)
+    attempts, creation, mail_edits = RateLimit(6), RateLimit(20), RateLimit(24)
     keys = Passkeys(key_file, public_origin, clock)
     factors = AdminFactors(key_file, public_origin, clock)
 
@@ -215,6 +222,19 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         result["sessionExpires"] = sessions[session(req)]
         result["passwordEnabled"] = factors.enabled()
         return result
+
+    @api.post("/api/mail")
+    async def mail(req: Request):
+        session(req)
+        require(unpack(await read_body(req, 1024)) == {})
+        return await run_in_threadpool(store.mail)
+
+    @api.post("/api/mail/update")
+    async def edit_mail(req: Request):
+        session(req)
+        data = unpack(await read_body(req, 1024))
+        require(mail_edits.admit("edit"), 429, "slow_down")
+        return await run_in_threadpool(store.mail, data)
 
     @api.post("/api/invites")
     async def invite(req: Request):

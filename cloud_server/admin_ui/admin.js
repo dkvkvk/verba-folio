@@ -25,6 +25,7 @@ function lock(message = "", leaving = false) {
   clearTimeout(debounce);
   expiry = 0;
   security.close();
+  mailPanel.clear();
   loginStep();
   modal.close();
   byId("code").value = byId("query").value = byId("setup").value = "";
@@ -68,6 +69,10 @@ async function api(path, data = {}) {
     already_bound: "管理台已绑定设备，请用已有通行密钥登录。",
     slow_down: "操作过于频繁，请在一分钟后重试。",
     invite_unavailable: "这条邀请已使用、过期或被撤销。",
+    mail_changed: "其他窗口已调整发信设置，请取消并刷新后重试。",
+    mail_limits: "请核对额度。31 天上限不能低于日上限，也不能高于服务端限制。",
+    mail_last: "请先启用其他可用渠道，避免注册验证码停发。",
+    mail_not_ready: "请先完成服务端配置和平台验证。",
     storage_unavailable: "暂时无法读取数据库，请稍后重试。"
   };
   if (result.error === "setup_required" || result.error === "already_bound") {
@@ -258,7 +263,7 @@ byId("logout").onclick = async () => {
   try { await api("logout"); lock(); }
   catch { lock("未能确认退出，请恢复网络后重新打开并退出。"); }
 };
-byId("refresh").onclick = () => refresh();
+byId("refresh").onclick = () => byId("mailArea").hidden ? refresh() : mailPanel.load();
 byId("prev").onclick = () => { page = Math.max(1, page - 1); refresh(); };
 byId("next").onclick = () => { page++; refresh(); };
 byId("query").oninput = () => {
@@ -327,6 +332,198 @@ byId("confirm").onclick = async () => {
     if (!dashboard.hidden) await refresh(notice);
   }
 };
+const mailPanel = (() => {
+  const area = byId("mailArea"), dialog = byId("mailDialog"), notice = byId("mailNotice");
+  const stages = {
+    unknown: ["未登记", "先在发信平台核对账号与发信域名。"],
+    dns: ["待配置 DNS", "按平台给出的记录配置发信域名，等待验证通过。"],
+    ownership: ["待验证邮件", "检查收件箱和垃圾邮件，完成域名所有权验证。"],
+    review: ["审核中", "等待平台审核完成，暂不参与发信。"],
+    card: ["要求绑卡", "暂时搁置，不绑卡，不启用。"],
+    ready: ["已验证", "已在平台完成验证。实际启用还需要服务端配置。"]
+  };
+  const stage = byId("mailStage"), enabled = byId("mailEnable"), position = byId("mailPosition");
+  const day = byId("mailDay"), month = byId("mailMonth"), save = byId("mailSave");
+  const values = ["mailFirst", "mailReady", "mailAccepted", "mailFailed"];
+  let model, editing, progress, revision, fetchId = 0;
+
+  function show(active) {
+    area.hidden = !active;
+    byId("accountArea").hidden = active;
+    byId("mailTab").setAttribute("aria-pressed", String(active));
+    byId("accountTab").setAttribute("aria-pressed", String(!active));
+  }
+  function clear() {
+    ++fetchId;
+    model = editing = progress = revision = null;
+    dialog.close();
+    show(false);
+    byId("mailData").hidden = true;
+    byId("importMail").disabled = true;
+    byId("mailFile").value = "";
+    for (const id of [...values, "mailRows", "mailNotice", "mailHint", "mailPreview", "mailTitle",
+                      "mailCap", "mailNext", "mailUpdated", "mailError", "mailWhy"]) byId(id).replaceChildren();
+    byId("mailForm").reset();
+  }
+  function meter(label, value, max) {
+    const cell = element("div", "");
+    cell.className = "mail-usage";
+    cell.append(element("small", label), element("span", max ? value + " / " + max : value || "—"));
+    if (max) {
+      const bar = document.createElement("progress");
+      bar.value = value;
+      bar.max = max;
+      bar.setAttribute("aria-label", label + "已使用 " + value + " 次，上限 " + max + " 次");
+      cell.append(bar);
+    }
+    return cell;
+  }
+  function row(channel, first) {
+    const item = document.createElement("li");
+    item.className = "mail-grid";
+    item.dataset.provider = channel.id;
+    const name = element("div", "");
+    name.className = "mail-name";
+    const identity = element("div", "");
+    identity.append(element("strong", channel.name), element("small", channel.sender ||
+      (channel.configured ? "已配置发信服务" : channel.credentialName ? "待配置发信服务" : "仅登记进度")));
+    name.append(element("span", String(channel.position).padStart(2, "0")), identity);
+    const state = element("div", "");
+    const label = !channel.configured ? "未接入" : !channel.active ? "未启用" :
+      channel.available ? (channel === first ? "首选" : "备用") :
+      channel.usedDay >= channel.daily || channel.usedMonth >= channel.monthly ? "额度已用完" : "限流中";
+    const route = element("strong", label);
+    route.className = channel.available ? "available" : channel.active ? "limited" : "idle";
+    state.append(route);
+    const lastProblem = Math.max(channel.lastError, channel.lastLimited);
+    if (lastProblem && lastProblem >= channel.lastAccepted) {
+      state.append(element("small", (channel.lastLimited >= channel.lastError ? "限流 " : "发送失败 ") + date(lastProblem)));
+    } else if (channel.lastAccepted) state.append(element("small", "受理 " + date(channel.lastAccepted)));
+    const change = element("button", "管理");
+    change.setAttribute("aria-label", "管理 " + channel.name);
+    change.onclick = () => edit(channel);
+    const setup = element("div", stages[channel.stage][0]);
+    setup.className = "mail-stage";
+    item.append(name, setup, state, meter("近 24 小时", channel.usedDay, channel.daily),
+      meter("近 31 天", channel.usedMonth, channel.monthly), change);
+    return item;
+  }
+  function renderMail(data) {
+    model = data;
+    const channels = data.channels, live = channels.filter(p => p.available);
+    const sum = prop => channels.reduce((n, p) => n + p[prop], 0);
+    byId("mailUpdated").textContent = "注册验证码 · 更新于 " + date(data.now).slice(11);
+    byId("mailFirst").textContent = live[0]?.name || "暂无";
+    byId("mailReady").textContent = live.length + " / " + channels.length;
+    byId("mailAccepted").textContent = sum("accepted");
+    byId("mailFailed").textContent = sum("failed");
+    byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
+    byId("mailData").hidden = false;
+    byId("importMail").disabled = false;
+    notice.textContent = live.length ? "" : "暂无可用渠道。请检查发信配置和额度。";
+  }
+  async function load() {
+    const id = ++fetchId;
+    notice.textContent = "正在读取发信设置…";
+    try {
+      const data = await api("mail");
+      if (id === fetchId) renderMail(data);
+    } catch (error) {
+      if (id === fetchId) notice.textContent = explain(error);
+    }
+  }
+  function availability() {
+    const ready = editing.configured && stage.value === "ready";
+    byId("mailNext").textContent = stage.value === "ready" && (editing.configured || !editing.credentialName) ? "" : stages[stage.value][1];
+    byId("mailWhy").textContent = !editing.credentialName ? "当前仅记录准备进度，不参与发信。" :
+      !editing.configured ? "请在服务端配置 " + editing.credentialName + "。管理台不接收密钥。" :
+      !ready ? "此进度会暂停发信。" : "保存后对下一封注册邮件生效。";
+    enabled.disabled = !ready;
+    if (!ready) enabled.checked = false;
+  }
+  function edit(channel) {
+    editing = channel;
+    revision = model.revision;
+    progress = null;
+    byId("mailFields").hidden = false;
+    byId("mailPreview").replaceChildren();
+    byId("mailTitle").textContent = channel.name;
+    byId("mailHint").textContent = channel.sender || "登记进度与实际发信状态分别管理。";
+    stage.replaceChildren(...Object.entries(stages).map(([k, [label]]) => new Option(label, k)));
+    stage.value = channel.stage;
+    position.replaceChildren(...model.channels.map((_, i) => new Option("第 " + (i + 1) + " 位", i + 1)));
+    position.value = String(channel.position);
+    enabled.checked = channel.enabled;
+    byId("mailLimits").hidden = day.disabled = month.disabled = !channel.configured;
+    day.max = channel.maxDay;
+    month.max = channel.maxMonth;
+    day.value = channel.daily;
+    month.value = channel.monthly;
+    byId("mailCap").textContent = "服务端上限为 24 小时 " + channel.maxDay + " 次、31 天 " + channel.maxMonth + " 次。";
+    availability();
+    byId("mailError").textContent = "";
+    save.textContent = "保存设置";
+    dialog.showModal();
+  }
+  function busy(value) {
+    save.disabled = byId("mailCancel").disabled = value;
+  }
+  async function preview(file) {
+    if (!file || !model) return;
+    const original = model;
+    try {
+      if (file.size > 2048) throw Error();
+      const data = JSON.parse(await file.text());
+      if (model !== original || area.hidden) return;
+      const entries = Object.entries(data);
+      if (!entries.length || !entries.every(([k,v]) => typeof v === "string" && Object.hasOwn(stages,v) &&
+          model.channels.some(c => c.id === k))) throw Error();
+      const rows = model.channels.filter(c => !c.enabled && data[c.id] && c.stage !== data[c.id]);
+      if (!rows.length) { notice.textContent = "未启用渠道没有需要更新的登记进度。"; return; }
+      editing = null;
+      revision = model.revision;
+      progress = Object.fromEntries(rows.map(c => [c.id, data[c.id]]));
+      byId("mailTitle").textContent = "导入登记进度";
+      byId("mailHint").textContent = "仅更新以下未启用渠道的进度，不改变顺序、额度或发信开关。";
+      byId("mailFields").hidden = day.disabled = month.disabled = true;
+      byId("mailPreview").replaceChildren(...rows.map(c =>
+        element("p", c.name + "　" + stages[c.stage][0] + " → " + stages[data[c.id]][0])));
+      byId("mailError").textContent = "";
+      save.textContent = "确认导入";
+      dialog.showModal();
+    } catch {
+      if (!area.hidden) notice.textContent = "请选择仅含服务商和登记进度的 JSON，不要上传密钥。";
+    }
+  }
+  byId("mailTab").onclick = () => { show(true); load(); };
+  byId("accountTab").onclick = () => { show(false); refresh(); };
+  byId("importMail").onclick = () => byId("mailFile").click();
+  byId("mailFile").onchange = event => { preview(event.target.files[0]); event.target.value = ""; };
+  stage.onchange = availability;
+  byId("mailCancel").onclick = () => dialog.close();
+  dialog.oncancel = e => { if (save.disabled) e.preventDefault(); };
+  byId("mailForm").onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled || !model || !dialog.open) return;
+    const data = editing ? {revision, id:editing.id, stage:stage.value, enabled:enabled.checked,
+      position:Number(position.value), daily:Number(day.value), monthly:Number(month.value)} : {revision, progress};
+    const current = generation;
+    ++fetchId;
+    busy(true);
+    byId("mailError").textContent = "";
+    try {
+      const result = await api("mail/update", data);
+      if (current !== generation) return;
+      renderMail(result);
+      notice.textContent = editing ? editing.name + " 设置已保存。" : "登记进度已导入。";
+      dialog.close();
+      if (editing) byId("mailRows").querySelector('[data-provider="' + editing.id + '"] button')?.focus();
+    } catch (error) {
+      if (current === generation) byId("mailError").textContent = explain(error);
+    } finally { busy(false); }
+  };
+  return {clear, load};
+})();
 window.addEventListener("pagehide", () => lock("", true));
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
 document.addEventListener("visibilitychange", () => {

@@ -135,3 +135,71 @@ dialog::backdrop { background:#0a193c66 }
   .section-title { padding-inline:12px }
   h2 { font-size:16px }
 }
+
+/* Registration email. Keep operator notes separate from live availability. */
+.workspace { display:flex; gap:24px; margin:-12px 0 24px; border-bottom:1px solid var(--line) }
+.workspace button { border:0; border-radius:0; background:none; color:var(--muted); font-size:15px; padding:8px 0 12px; border-bottom:3px solid transparent }
+.workspace button[aria-pressed=true] { color:var(--blue); border-color:currentColor; font-weight:600 }
+#mailNotice { margin-top:12px }
+#mailFirst { font-size:clamp(19px,2.5vw,30px); overflow-wrap:anywhere }
+#mailReady, #mailFirst { color:var(--blue) }
+.mail-heading { padding:20px 24px 16px }
+.mail-grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(84px,.9fr) minmax(126px,1.3fr) minmax(82px,1fr) minmax(82px,1fr) 64px;
+  align-items:center; column-gap:20px; padding:16px 24px; font-size:14px }
+.mail-labels { padding-block:8px; background:var(--paper); color:var(--muted) }
+.mail-labels span:last-child { text-align:center }
+#mailRows { padding:0; margin:0; list-style:none }
+#mailRows li { border-top:1px solid var(--line); overflow-wrap:anywhere }
+#mailRows button { color:var(--blue); border:1px solid var(--line) }
+#mailRows small { line-height:1.5; font-size:12px; margin-top:4px }
+.mail-name { display:flex; align-items:baseline; min-width:0; gap:12px }
+.mail-name span { color:var(--muted); font-size:13px }
+.mail-name strong { font-size:16px; font-weight:600 }
+.mail-stage, .idle { font-weight:400; color:var(--muted) }
+.available { color:#116350; font-weight:600 }
+.limited { color:var(--red) }
+.mail-usage small { display:none }
+.mail-usage progress { display:block; height:6px; margin-top:6px; border:0; border-radius:4px; width:100%; background:var(--line); accent-color:var(--blue) }
+.mail-usage progress::-webkit-progress-bar { background:var(--line); border-radius:4px }
+.mail-usage progress::-webkit-progress-value { background:var(--blue); border-radius:4px }
+.mail-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.mail-pair > div { min-width:0 }
+.mail-pair label { margin-top:16px; font-size:14px }
+#mailNext, #mailCap { margin-top:8px }
+#mailPreview { margin-top:16px }
+#mailPreview p { padding:8px 0; border-bottom:1px solid var(--line); color:var(--ink) }
+.enable-mail { display:flex; align-items:center; gap:8px; min-height:44px; margin:16px 0 0 }
+.enable-mail input { width:18px; min-height:0; height:18px; accent-color:var(--blue); margin:0 }
+#mailDialog select, #mailDialog input { font-size:16px }
+@media(max-width:940px) {
+  .mail-grid { column-gap:12px; padding-inline:16px }
+  .mail-name { gap:8px }
+  .mail-heading { padding:16px }
+}
+@media(max-width:780px) {
+  .mail-labels { display:none }
+  li.mail-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px 16px; align-items:start }
+  .mail-name { grid-column:1/3 }
+  .mail-grid button { grid-area:1/3; justify-self:end }
+  .mail-stage { grid-column:1 }
+  .mail-stage::before { content:"登记 · " }
+  .mail-grid > div:nth-child(3) { grid-column:2/4 }
+  .mail-grid > div:nth-child(3)::before { content:"发信 · "; color:var(--muted) }
+  .mail-usage { display:grid; gap:2px }
+  .mail-usage small { display:block }
+  .mail-usage:last-of-type { grid-column:2/4 }
+  .mail-name span { display:none }
+  .workspace { margin:-4px 0 16px }
+  #mailArea .title { flex-wrap:wrap }
+  #mailData dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 0 }
+  #mailData dl div:nth-child(3) { border:0 }
+}
+@media(max-width:400px) {
+  #mailDialog { padding:16px }
+  #mailDialog .mail-pair { grid-template-columns:minmax(0,1fr); gap:0 }
+  #mailData dl div { padding-inline:12px }
+  li.mail-grid { gap:8px; padding-inline:12px; font-size:13px }
+  #importMail { font-size:13px; padding-inline:8px }
+}
+
+#mailWhy, #mailHint { overflow-wrap:anywhere }

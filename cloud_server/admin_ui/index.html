@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=6dd683935d405aff">
-  <script defer src="/admin.js?v=92d669d87266a82f"></script>
+  <link rel="stylesheet" href="/admin.css?v=25082347e7c0172e">
+  <script defer src="/admin.js?v=2647f8cdbc58c485"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -55,6 +55,11 @@
     </form>
     <p id="loading" role="status">正在检查登录状态…</p>
     <div id="dashboard" hidden>
+      <nav class="workspace" aria-label="管理模块">
+        <button id="accountTab" aria-controls="accountArea" aria-pressed="true">账号与邀请</button>
+        <button id="mailTab" aria-controls="mailArea" aria-pressed="false">邮箱管理</button>
+      </nav>
+      <div id="accountArea">
       <div class="row title">
         <div><h1>账号与邀请</h1><p id="updated"></p></div>
         <button id="create" class="primary"><svg aria-hidden="true"><use href="#plus"/></svg>生成邀请码</button>
@@ -92,6 +97,35 @@
         </section>
       </div>
       <button id="configure">设置密码和两步验证</button>
+      </div>
+      <div id="mailArea" hidden>
+        <div class="row title">
+          <div><h1>邮箱管理</h1><p id="mailUpdated">注册验证码发信渠道</p></div>
+          <input type="file" accept=".json,application/json" id="mailFile" hidden>
+          <button id="importMail" disabled>导入登记进度</button>
+        </div>
+        <p role="status" id="mailNotice"></p>
+        <div id="mailData" hidden>
+          <dl>
+            <div><dt>首选渠道</dt><dd id="mailFirst"></dd></div>
+            <div><dt>可用渠道</dt><dd id="mailReady"></dd></div>
+            <div><dt>近 24 小时受理</dt><dd id="mailAccepted"></dd></div>
+            <div><dt>近 24 小时异常</dt><dd id="mailFailed"></dd></div>
+          </dl>
+          <section aria-labelledby="channelHeading">
+            <div class="mail-heading">
+              <h2 id="channelHeading">发信顺序</h2>
+              <p>按顺序选用已启用的渠道。达到本机限额或明确收到限流响应时，自动尝试下一家。</p>
+            </div>
+            <div class="mail-grid mail-labels" aria-hidden="true">
+              <span>服务商</span><span>登记进度</span><span>发信状态</span>
+              <span>近 24 小时</span><span>近 31 天</span><span>操作</span>
+            </div>
+            <ol id="mailRows"></ol>
+            <p class="footer">登记进度由管理员维护。用量统计本站的发送尝试，包含失败和限流，不含其他站点。受理表示服务商已接收请求，最终送达以收件箱为准。</p>
+          </section>
+        </div>
+      </div>
     </div>
   </main>
   <dialog id="security" aria-labelledby="securityTitle">
@@ -130,6 +164,34 @@
     </div>
     <p role="alert" id="feedback"></p>
     <div class="actions"><button id="dismiss"></button><button id="confirm"></button></div>
+  </dialog>
+  <dialog id="mailDialog" aria-labelledby="mailTitle">
+    <form id="mailForm" method="post">
+      <h2 id="mailTitle">编辑邮件服务</h2>
+      <p id="mailHint"></p>
+      <div id="mailFields">
+        <div class="mail-pair">
+          <div><label for="mailStage">登记进度</label><select id="mailStage"></select></div>
+          <div><label for="mailPosition">发信顺序</label><select id="mailPosition"></select></div>
+        </div>
+        <p id="mailNext"></p>
+        <div id="mailLimits">
+          <div class="mail-pair">
+            <div><label for="mailDay">近 24 小时上限</label><input id="mailDay" type="number" min="1" step="1" required></div>
+            <div><label for="mailMonth">近 31 天上限</label><input id="mailMonth" type="number" min="1" step="1" required></div>
+          </div>
+          <p id="mailCap"></p>
+        </div>
+        <label class="enable-mail"><input id="mailEnable" type="checkbox"> 参与验证码发信</label>
+        <p id="mailWhy"></p>
+      </div>
+      <div id="mailPreview"></div>
+      <p role="alert" id="mailError"></p>
+      <div class="actions">
+        <button type="button" id="mailCancel">取消</button>
+        <button class="primary" id="mailSave">保存设置</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>

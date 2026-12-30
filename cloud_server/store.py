@@ -26,6 +26,14 @@ CREATE TABLE IF NOT EXISTS registration_policy(email_required INTEGER PRIMARY KE
 CREATE TABLE IF NOT EXISTS mail_codes(
     invite TEXT PRIMARY KEY, recipient TEXT NOT NULL, proof BLOB NOT NULL, expires INTEGER, attempts INTEGER);
 CREATE TABLE IF NOT EXISTS mail_sends(ts INTEGER NOT NULL, invite TEXT NOT NULL, recipient TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_sources(
+    provider TEXT PRIMARY KEY, sender TEXT NOT NULL, daily INTEGER NOT NULL, monthly INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_preferences(
+    provider TEXT PRIMARY KEY, priority INTEGER NOT NULL, stage TEXT NOT NULL, enabled INTEGER NOT NULL,
+    daily INTEGER NOT NULL, monthly INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_delivery(
+    ts INTEGER NOT NULL, invite TEXT NOT NULL, provider TEXT NOT NULL, outcome TEXT NOT NULL,
+    PRIMARY KEY(ts,invite,provider));
 CREATE TABLE IF NOT EXISTS account_sync(
     archive TEXT PRIMARY KEY REFERENCES accounts(archive) ON DELETE CASCADE, key_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(

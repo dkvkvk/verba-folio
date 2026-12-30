@@ -127,7 +127,7 @@ class MailTests(unittest.TestCase):
         with patch.dict(os.environ, {"VERBA_MAIL_FROM":"verify@mail.example.org",
                                      "VERBA_RESEND_API_KEY":secrets.token_hex(16)}), patch("httpx.post") as send:
             send.return_value = httpx.Response(200)
-            sender_from_env()(self.email, "012345")
+            sender_from_env()["resend"].deliver(self.email, "012345")
             self.assertEqual(send.call_args.args[0], "https://api.resend.com/emails")
             payload = send.call_args.kwargs["json"]
             self.assertEqual(payload["to"], [self.email])
