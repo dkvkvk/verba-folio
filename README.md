@@ -20,9 +20,9 @@
 
 | 平台 | 技术栈（均为纯原生，无套壳） | 源码版本 | 特点与获取方式 |
 | :--- | :--- | :--- | :--- |
-| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v5.0.1` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://red2blue.xyz/) |
-| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v5.0.1` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
-| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v5.0.1` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
+| **Web 网页版 / PWA** | 零依赖原生 HTML/CSS/ES Modules | `v5.0.2` | 打开即用，全新现代配色与聚光箭头导览、今日智能一轮、全真模考、熟词僻义词块精读、错因定向组卷与写译工坊 → [打开在线版 ↗](https://red2blue.xyz/) |
+| **Windows 桌面版** | Python + PySide6 (Qt Widgets) + SQLite | `v5.0.2` | 独立安装包，自带运行时，支持现代三套明暗配色、聚光箭头引导、刷题/背词/写译精修、全真模考、原生 PDF 与内置更新 → [下载 Windows x64 `.exe`](https://github.com/dkvkvk/verba-folio/releases/latest) · [桌面说明](qt_desktop/README.md) |
+| **Android 手机 / 平板** | Kotlin + Jetpack Compose + Media3 + Room | `v5.0.2` | **纯原生 APK（零 WebView · API 36）**；现代三套明暗配色、Compose 聚光箭头引导、刷题/背词/写译精修、全真模考与免限流更新 → [下载 Android `.apk`](https://github.com/dkvkvk/verba-folio/releases/latest) · [安卓说明](android_native/README.md) |
 
 ---
 
@@ -139,6 +139,7 @@
 
 ## 近期版本演进
 
+- **全端 v5.0.2（邮箱注册与账号同步）** 正式站注册需邀请码和邮箱验证码，已验证邮箱的账号可用邮箱或用户名登录。新档案由服务器管理同步密钥，旧加密档案继续使用原口令。管理台支持 Windows Hello 或管理员密码加动态码。
 - **全端 v5.0.1（登录与断网恢复）** 三端首页或侧栏可直接登录。网页多标签刷新登录时遇到断网，恢复联网后可继续自动同步。自托管服务默认不再限制档案总数，注册仍需邀请码。
 - **全端 v5.0.0（2026-12，账号与加密同步）** 正式网页与两端原生客户端接入同一服务。离线仍可学习，联网后继续合并，历史版本支持单条找回。另提供[完整静态包构建和部署方法](docs/web-self-host.md)。
 - **全端 v4.5.0（2026-12，阅读与作答体验优化）** 手机网页支持原文与试题分栏、独立滚动和返回定位，词本按需显示批量操作。Windows 优化窄窗口下的写译和错题复习。Android 改善键盘避让、答题面板拖动和词卡滑动体验。

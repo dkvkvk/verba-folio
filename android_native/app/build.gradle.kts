@@ -22,9 +22,9 @@ android {
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Keep repeated CI builds of the same version installable in order.
-        versionCode = 50001 + providers.environmentVariable("VERBA_ANDROID_BUILD_NUMBER")
+        versionCode = 50002 + providers.environmentVariable("VERBA_ANDROID_BUILD_NUMBER")
             .map { it.toInt() }.getOrElse(0)
-        versionName = "5.0.1"
+        versionName = "5.0.2"
     }
     buildTypes.getByName("release") {
         ndk.abiFilters += setOf("arm64-v8a", "x86_64")
