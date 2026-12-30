@@ -10,7 +10,7 @@ const screenshots = process.env.VERBA_SCREENSHOTS && resolve(process.env.VERBA_S
 const types = new Map([
   [".html", "text/html"], [".css", "text/css"], [".js", "text/javascript"],
   [".svg", "image/svg+xml"], [".json", "application/json"],
-  [".webmanifest", "application/manifest+json"], [".png", "image/png"], [".tsv", "text/plain"],
+  [".webmanifest", "application/manifest+json"], [".png", "image/png"], [".m4a", "audio/mp4"], [".tsv", "text/plain"],
 ]);
 const sizes = [[390, 844], [768, 1024], [1366, 900], [1920, 1080]];
 const presets = ["oxford", "modern", "notebook"];
@@ -42,11 +42,12 @@ function serve() {
   return createServer(async (request, response) => {
     const pathname = new URL(request.url, "http://localhost").pathname;
     const name = pathname === "/" ? "index.html" : pathname.slice(1);
-    const type = (/^[\w.-]+$/.test(name) || /^content\/(?:papers\/)?[\w-]+\.json$/.test(name)) && types.get(extname(name));
+    const type = (/^[\w.-]+$/.test(name) || /^content\/(?:papers\/)?[\w-]+\.json$/.test(name)
+      || /^content\/audio\/[\w-]+\.m4a$/.test(name)) && types.get(extname(name));
     if (!type) { response.writeHead(404).end(); return; }
     try {
       const file = await readFile(join(webRoot, name));
-      response.writeHead(200, { "Content-Type": type + (type === "image/png" ? "" : "; charset=utf-8") }).end(file);
+      response.writeHead(200, { "Content-Type": type + (type === "image/png" || type === "audio/mp4" ? "" : "; charset=utf-8") }).end(file);
     } catch (error) {
       response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
     }
