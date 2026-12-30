@@ -10,6 +10,8 @@
     let restoring = false;
     const browser = typeof window !== "undefined" && window.history;
     const session = Date.now();
+    // A direct login document belongs to the cover. In-app accounts retain the study route beneath them.
+    const coverAccount = () => state.page === "login" && index <= 0;
     function remember() {
       if (index < 0 || restoring) return;
       entries[index].y = window.scrollY;
@@ -26,7 +28,9 @@
       rememberFilters();
       const next = index + 1;
       try {
-        browser[next ? "pushState" : "replaceState"]({ folio: session, index: next }, "");
+        const leavingCover = next === 1 && entries[0].page === "login";
+        const url = leavingCover ? "?page=resume" : undefined;
+        browser[next ? "pushState" : "replaceState"]({ folio: session, index: next }, "", url);
         browser.scrollRestoration = "manual";
       } catch { return; } // sandboxed or file previews may disallow history changes
       entries.splice(next, entries.length, { page: state.page, route, key, y: 0 });
@@ -137,7 +141,8 @@
 
     function renderPage(animate = false) {
       if (document.body?.hasAttribute?.("data-in-exam")) return;
-      document.documentElement?.toggleAttribute?.("data-account", state.page === "login");
+      document.documentElement?.toggleAttribute?.("data-account", coverAccount());
+      document.documentElement?.toggleAttribute?.("data-study-account", state.page === "login" && !coverAccount());
       window.Writing?.stop();
       clearPageClock();
       const root = document.getElementById("page-root");
@@ -169,13 +174,13 @@
       const requested = new URLSearchParams(location.search).get("page") || location.hash.replace(/^#/, "");
       if (Object.hasOwn(renderers, requested) || (requested.startsWith("plugin:") && renderers.plugin)) {
         state.page = requested;
-      } else if (requested === "resume" && state.page === "login") {
+      } else if (state.page === "login") {
         state.page = "today";
       }
       return requested;
     }
 
-    return { navigate, recordRoute, goBack, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute };
+    return { navigate, recordRoute, goBack, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute };
   }
 
   root.VerbaAppRouter = { create };

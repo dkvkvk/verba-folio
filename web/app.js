@@ -69,6 +69,7 @@
   let lastWriteParent;
   let storageMergeCount = 0;
   let state = loadState();
+  let lastStudyPage = state.page === "login" ? "today" : state.page;
   const storageWriter = window.VerbaStateStorage.createWriter(writeState);
   const syncSignature = () => {
     const { vocab_study, ...snapshot } = state.snapshot;
@@ -187,7 +188,7 @@
 
   let pendingStudioTask = null;
 
-  const { navigate, recordRoute, goBack, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
+  const { navigate, recordRoute, goBack, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute } =
     window.VerbaAppRouter.create({
       state, saveState: saveInMemoryOnFailure, allPapersForExam, applyZen, workbench: workbenchPage,
       clearPageClock: () => workbenchPage.clearClock(),
@@ -209,6 +210,8 @@
         plugin: (root, id) => window.VerbaPlugins.renderPluginWorkspace(root, id, pluginManager, pluginHost()),
         login: root => {
           root.replaceChildren(document.getElementById("account-view").content.cloneNode(true));
+          root.querySelector(".account-back").onclick = () => goBack("today");
+          root.querySelector(".account-start").onclick = () => navigate(lastStudyPage);
           syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), true);
         },
         sync: (root) => window.VerbaSyncPage.render(root,
@@ -310,7 +313,9 @@
       mergeSavedProgress(undefined, true);
       signature = syncSignature();
       window.VerbaSync.trackChanges(state.cloud, savedStudy, signature);
-      serialized = JSON.stringify(state);
+      // Opening an account must not replace the study destination for “继续学习”.
+      if (state.page !== "login") lastStudyPage = state.page;
+      serialized = JSON.stringify(state.page === "login" ? { ...state, page: lastStudyPage } : state);
       if (serialized !== lastSavedState) localStorage.setItem(STORAGE_KEY, serialized);
     } catch (error) {
       state.cloud.revision = previousRevision;
@@ -430,7 +435,8 @@
     const quickBackup = state.page !== "today" && !["sync", "login"].includes(state.page) &&
       action === "登录" && !!target && (pending || failed) && !offline;
     quick.toggleAttribute("data-backup", quickBackup);
-    updateAccountEntry(quick, quickBackup ? "立即同步" : ["sync", "login"].includes(state.page) ? "返回" : action);
+    updateAccountEntry(quick, coverAccount() ? "返回首页" : quickBackup ? "立即同步" :
+      ["sync", "login"].includes(state.page) ? "返回" : action);
     const text = live || (offline ? "离线模式 · 本地可用" : failed ? "自动同步未完成" : weak ? "网络较慢 · 可先练习本地内容" : pending ? "有未同步变更"
       : target ? (state.cloud.checkpoints?.[target] ? "云端同步完成" : "云端已配置") : "本机保存 · 登录后可同步");
     const sidebarLabel = document.getElementById("sidebar-account-label");
@@ -1099,6 +1105,7 @@
     document.getElementById("sidebar-account").onclick = openAccount;
     for (const button of document.querySelectorAll("[data-quick-sync]")) button.onclick = () => {
       if (button.id === "quick-sync-btn" && !button.hasAttribute("data-backup")) {
+        if (coverAccount()) return window.location.replace("?page=home");
         return ["sync", "login"].includes(state.page) ? goBack("today") : openAccount();
       }
       if (state.page !== "sync") navigate("sync");

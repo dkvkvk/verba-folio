@@ -36,7 +36,7 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
   font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 #folio-home :focus-visible { outline: 3px solid var(--ember); outline-offset: 4px; }
-#folio-home svg, html[data-account] :is(.mobile-bar, .account-cover) svg {
+#folio-home svg, html[data-account] .mobile-bar svg, .account-cover svg {
   display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -67,13 +67,13 @@ html:is([data-home], [data-account]) #update-notice { bottom: env(safe-area-inse
 .folio-intro { min-width: 0; }
 .folio-fox { width: 100%; height: auto; display: block; }
 .folio-kicker { display: flex; align-items: center; gap: 10px; color: var(--pencil); font-size: 14px; letter-spacing: .09em; }
-#folio-home .folio-kicker svg, html[data-account] .folio-kicker svg { color: var(--ember); stroke-width: 2.6; }
+#folio-home .folio-kicker svg, .account-cover .folio-kicker svg { color: var(--ember); stroke-width: 2.6; }
 #folio-home h1 {
   margin: 12px 0 28px; white-space: nowrap; font: 500 clamp(64px, 8.1vw, 104px)/1.04 var(--english);
   letter-spacing: -.058em;
 }
 #folio-home h1 em, .account-title em { position: relative; letter-spacing: -.06em; }
-#folio-home h1 svg, html[data-account] .account-title svg {
+#folio-home h1 svg, .account-cover .account-title svg {
   position: absolute; bottom: -.028em; left: 0; width: 102%; height: .16em;
   color: var(--ember); stroke-width: 3.3;
 }

@@ -56,7 +56,7 @@ async function main() {
       await page.click("#folio-theme");
       assert.ok(await page.locator("#folio-theme .folio-sun").isHidden());
       assert.ok(await page.locator("#folio-theme .folio-moon").isVisible());
-      await page.click(".folio-brand");
+      await page.getByRole("button", { name: "返回首页", exact: true }).click();
       await page.getByText("继续学习", {exact:true}).waitFor();
       await page.click(".folio-start");
       await page.locator(".today-header-top").waitFor();
