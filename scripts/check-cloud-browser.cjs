@@ -84,6 +84,10 @@ async function directLogin(browser, plain) {
   await context.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== home) return route.abort();
+    if (url.pathname === "/v1/accounts/registration" && request.method() === "GET") {
+      assert.equal(request.postData(), null);
+      return route.fulfill({json:{email_required:true}});
+    }
     if (url.pathname.startsWith("/v1/")) {
       calls.push([url.pathname, request.method(), request.postDataJSON()?.name]);
       return route.fulfill({json:{ access:"a".repeat(43), refresh:"b".repeat(43), device:"c".repeat(32),
@@ -135,6 +139,8 @@ async function directLogin(browser, plain) {
       await page.locator('[aria-controls="vf-password"]').click();
     }
     assert.equal(await page.locator("#vf-code").isVisible(),mode !== "login");
+    assert.equal(await page.locator("#vf-email").isVisible(),mode === "register");
+    assert.equal(await page.locator("#vf-pin").isVisible(),mode === "register");
     assert.equal(await page.locator("#vf-again").isVisible(),mode !== "login");
     if (mode !== "login") assert.equal(await page.locator('label[for="vf-code"]').textContent(),mode === "reset" ? "恢复码" : "邀请码");
     await view(page);
@@ -514,8 +520,42 @@ async function exercise(plain, nested, {url,invites}) {
     console.log("Cloud UI: account and legacy modes, remembered sync, sign-in, registration, password reset, deletion, mobile previews, quota rollback, offline reconnect, tab isolation and sidebar passed");
   } finally { await browser.close(); }
 }
+async function emailSignup(plain, {url, invites, inbox}) {
+  const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || undefined});
+  try {
+    const page = await profile(browser, plain, 375, archive, url);
+    const email = "example-registration+mobile@example.org";
+    await page.locator('[data-mode="register"]').click();
+    await page.fill("#vf-user", "邮箱测试");
+    await page.fill("#vf-password", loginPassword);
+    await page.fill("#vf-again", loginPassword);
+    await page.fill("#vf-code", invites[0]);
+    await page.fill("#vf-email", email);
+    const mail = inbox();
+    await page.click("#vf-send");
+    await page.locator("#vf-sent").filter({hasText:"验证码已发送"}).waitFor();
+    const received = await mail;
+    assert.equal(received.email, email);
+    assert.ok(await page.locator("#vf-send").isDisabled());
+    await view(page);
+    await page.fill("#vf-pin", received.pin);
+    await page.click("#vf-join");
+    await page.getByRole("dialog",{name:"请单独保存恢复码"}).getByText("已妥善保存",{exact:true}).click();
+    await page.locator("#vf-sync").waitFor();
+    const other = await profile(browser, plain, 390, archive, url);
+    await login(other, undefined, email);
+    await other.locator("#vf-sync").waitFor();
+    assert.match(await other.locator("[data-device]").innerText(), /邮箱测试/);
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(email));
+    assert.deepEqual(errors, []);
+    console.log("Cloud UI: invite + email verification and email login passed on a disposable server.");
+  } finally { await browser.close(); }
+}
 (async()=>{
   const plain=await site("/"), nested=await site("/verba-folio/");
-  try {await withCloud([plain.origin,nested.origin], cfg=>exercise(plain,nested,cfg));}
+  try {
+    await withCloud([plain.origin], cfg=>emailSignup(plain,cfg), {mail:true});
+    await withCloud([plain.origin,nested.origin], cfg=>exercise(plain,nested,cfg));
+  }
   finally {plain.server.close();nested.server.close();}
 })().catch(e=>{ console.error(e); process.exitCode=1; });

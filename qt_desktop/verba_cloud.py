@@ -159,11 +159,34 @@ class VerbaClient:
             return None
         return self.accept(self.request("/pairings", "POST", data, auth=False))
 
-    def account(self, username, password, name, code=None):
+    def email_required(self):
+        try:
+            required = self.request("/accounts/registration", auth=False).get("email_required")
+            require(type(required) is bool)
+            return required
+        except CloudError as exc:
+            if exc.status in (404, 405):
+                return False
+            raise
+
+    def email_code(self, code, email):
+        try:
+            result = self.request("/accounts/email-code", "POST", {"code": code, "email": email}, auth=False)
+            require(result.get("ok") is True)
+        except CloudError as exc:
+            if exc.status in (400, 401):
+                raise ValueError("请核对邀请码和邮箱地址。") from None
+            if exc.status == 429:
+                raise ValueError("发送次数已达上限，请稍后重试。") from None
+            raise
+
+    def account(self, username, password, name, code=None, email=None, pin=None):
         require(not self.grant)
         data = {"username": username.strip(), "password": password, "name": name.strip()}
         if code is not None:
             data["code"] = code.strip()
+            if email and code.startswith("invite-"):
+                data.update(email=email.strip(), email_code=pin)
         try:
             return self.accept(self.request("/accounts/" + ("register" if code is not None else "login"),
                                             "POST", data, auth=False))
@@ -171,6 +194,8 @@ class VerbaClient:
             if exc.status in (400, 401, 409):
                 if code is None:
                     raise ValueError("用户名或登录密码不正确。") from None
+                if email:
+                    raise ValueError("注册未完成，请检查用户名、邀请码和最新的邮箱验证码。") from None
                 field = "恢复码" if code.startswith("recover-") else "邀请码"
                 raise ValueError(f"请检查用户名、密码和{field}。") from None
             raise

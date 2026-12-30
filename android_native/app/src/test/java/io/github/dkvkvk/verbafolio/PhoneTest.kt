@@ -123,6 +123,7 @@ class PhoneTest {
     }
 
     private fun loginAndPreview(managed: Boolean) {
+        model.cloud.registrationEmail.value = true
         compose.runOnIdle { model.page.value = Destination.Settings }
         compose.onNodeWithText("账号登录与云同步").performScrollTo().performClick()
         compose.onNodeWithText("GitHub Gist").assertDoesNotExist()
@@ -131,11 +132,13 @@ class PhoneTest {
         compose.onNodeWithText("收起更多备份方式").performScrollTo().performClick()
         compose.onNodeWithText("与其他设备相同的同步口令").assertDoesNotExist()
         compose.onNodeWithText("登录 / 注册").performScrollTo().performClick()
-        compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("用户名或邮箱").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("服务地址").assertDoesNotExist()
         compose.onNodeWithText("高级设置").assertDoesNotExist()
         compose.onNodeWithText("注册").performScrollTo().performClick()
         compose.onNodeWithText("邀请码").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("邮箱验证码").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("获取验证码").assertIsNotEnabled()
         compose.onNodeWithText("确认登录密码").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("创建账号").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("忘记密码").performScrollTo().performClick()
@@ -168,7 +171,7 @@ class PhoneTest {
             fun fill(label: String, text: String) {
                 compose.onNodeWithText(label).performScrollTo().performTextReplacement(text)
             }
-            fill("用户名", "device-test")
+            fill("用户名或邮箱", "device-test")
             fill("登录密码", "temporary-login-password")
             compose.onNodeWithText("登录").performScrollTo().assertIsEnabled()
             model.cloud.createApi = { io.github.dkvkvk.verbafolio.data.VerbaApi(server.url("/").toString()) }

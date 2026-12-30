@@ -15,6 +15,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect
 
 from .store import REFRESH_TTL, Problem, Store, digest, require, username
+from .mail import Verification, mailbox
 
 LIMIT = 9 * 1024 * 1024
 META = 8192
@@ -108,7 +109,8 @@ def error(status, code):
                         headers={"Retry-After": "60"} if status == 429 else None)
 
 
-def app_for(store: Store, origins=(), *, auth_rate=60):
+def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None):
+    verification = Verification(store, mail_sender)
     allowed = [origin(value) for value in origins]
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     limiter = RateLimit(auth_rate)
@@ -145,9 +147,17 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
     def health():
         return {"ok": True}
 
+    @api.get("/v1/accounts/registration")
+    def registration():
+        return {"email_required": verification.required}
+
     @api.post("/v1/accounts/{action}")
     async def account(action: str, req: Request):
         data = unpack(await read_body(req))
+        if action == "email-code":
+            require(set(data) == {"code", "email"} and "authorization" not in req.headers)
+            await run_in_threadpool(verification.issue, data["code"], data["email"])
+            return {"ok": True}
         if action == "delete":
             require(set(data) == {"password"})
             browser = browser_key(req) if "x-verba-web" in req.headers else None
@@ -159,14 +169,20 @@ def app_for(store: Store, origins=(), *, auth_rate=60):
             return result
         require(action in ("register", "login") and "authorization" not in req.headers)
         keys = {"username", "password", "name"}
+        verified = None
         if action == "register":
             keys.add("code")
             require(isinstance(data.get("code"), str))
+            if verification.required and not data["code"].startswith("recover-"):
+                keys.update(("email", "email_code"))
+                require(set(data) == keys, 400, "email_required")
+                verified = await run_in_threadpool(verification.check, data["code"], data["email"], data["email_code"])
         require(set(data) == keys)
-        user = username(data["username"])
+        handle = data["username"]
+        user = mailbox(handle) if action == "login" and isinstance(handle, str) and "@" in handle else username(handle)
         require(accounts.admit(digest(user)), 429, "slow_down")
         async with hashing:
-            return await run_in_threadpool(store.account, user, data["password"], data["name"], data.get("code"))
+            return await run_in_threadpool(store.account, user, data["password"], data["name"], data.get("code"), verified)
 
     @api.post("/v1/pairings")
     async def pairings(req: Request):

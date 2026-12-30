@@ -53,6 +53,8 @@ internal class CloudSession(
     @Volatile private var foreground = false
     private var scheduled: Job? = null
     val view = MutableStateFlow(CloudView())
+    val registrationEmail = MutableStateFlow<Boolean?>(null)
+    val resendAt = MutableStateFlow(0L)
     val prompt = MutableStateFlow<CloudPrompt?>(null)
     private var items = emptyList<CloudVersion>()
     private var code = ""
@@ -200,10 +202,25 @@ internal class CloudSession(
         }
     }
 
-    fun connect(username: String, password: String, credential: String?, stay: Boolean) = launch {
+    fun registrationPolicy() {
+        if (registrationEmail.value == null) launch {
+            registrationEmail.value = createApi().emailRequired()
+            message = ""
+        }
+    }
+
+    fun sendEmail(invite: String, email: String) = launch {
+        check(device == null && registrationEmail.value == true) { "请返回注册页后重试。" }
+        createApi().emailCode(invite, email)
+        resendAt.value = android.os.SystemClock.elapsedRealtime() + 60000
+        message = "验证码已发送，5 分钟内有效。请留意垃圾邮件。"
+    }
+
+    fun connect(username: String, password: String, credential: String?, stay: Boolean,
+                email: String = "", pin: String = "") = launch {
         check(device == null && !vault.exists()) { "请先退出本机授权。" }
         val api = createApi()
-        val result = api.signIn("Android 手机", username, password, credential)
+        val result = api.signIn("Android 手机", username, password, credential, email, pin)
         device = CloudDevice(api).apply { this.stay = stay }
         code = result
         message = when (api.mode) {

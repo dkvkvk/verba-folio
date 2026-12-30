@@ -66,7 +66,27 @@ code,textarea { font:15px/1.5 Consolas,monospace; overflow-wrap:anywhere }
 #login, dialog { width:min(100%,420px); margin:8vh auto 0; padding:32px; box-shadow:0 8px 32px #20375c0a }
 #login h1 { font-size:28px }
 label { display:block; margin:24px 0 8px }
-#login button { margin:24px 0 12px; width:100% }
+#login { display:grid; width:min(100%,800px); grid-template-columns:1fr 1fr; align-items:start; gap:48px; padding:48px; border-radius:24px }
+.login-title svg { width:40px; height:40px; margin-bottom:16px; color:var(--blue) }
+.login-fields { align-self:center; min-width:0 }
+.login-fields label:first-child { margin-top:0 }
+.login-fields input { min-height:48px; font-size:16px }
+.login-fields .show { display:flex; align-items:center; gap:8px; margin:8px 0 12px; font-size:14px }
+.login-fields .show input { width:16px; height:16px; min-height:0; margin:0 }
+#login button:not(.actions button) { width:100% }
+#login .actions button { min-width:88px }
+#signIn:not(.primary), #enroll:not([hidden]) + #signIn { margin-top:16px }
+.deviceHint { margin-top:8px; text-align:center; font-size:13px }
+#pin, #bindPin { letter-spacing:.4em; font-size:20px }
+#configure { margin-top:24px; color:var(--blue) }
+#qr { display:block; margin:12px auto; max-width:100%; height:auto }
+#manual { display:block; font:15px/1.5 monospace; text-align:center; overflow-wrap:anywhere; user-select:all }
+#setupError, #loginMessage { margin-top:12px; color:var(--red) }
+@media(max-width:760px) {
+  #login { display:block; max-width:440px; padding:24px; margin-top:4vh; border-radius:16px }
+  .login-title { margin-bottom:24px }
+  .login-title svg { margin-bottom:8px }
+}
 #code { white-space:pre-wrap; word-break:break-all; max-height:35dvh }
 dialog { width:min(100% - 32px,440px); margin:auto; color:var(--ink); max-height:90dvh; overflow:auto }
 dialog::backdrop { background:#0a193c66 }

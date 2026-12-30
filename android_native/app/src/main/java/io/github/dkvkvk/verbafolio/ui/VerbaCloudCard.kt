@@ -111,35 +111,71 @@ private fun CloudLogin(session: CloudSession, busy: Boolean) {
     var password by remember(mode) { mutableStateOf("") }
     var repeat by remember(mode) { mutableStateOf("") }
     var code by remember(mode) { mutableStateOf("") }
+    val policy by session.registrationEmail.collectAsStateWithLifecycle()
+    val needsEmail = mode == 1 && policy == true
+    var email by remember(mode) { mutableStateOf("") }
+    var pin by remember(mode, email, code) { mutableStateOf("") }
     var stay by remember { mutableStateOf(true) }
     if (!login) Text(
         if (reset) "输入原用户名和上次保存的恢复码。重置后其他设备需重新登录。"
         else "注册后请保存恢复码，忘记密码时需要用到。",
         style = MaterialTheme.typography.bodySmall,
     )
-    OutlinedTextField(user, { user = it.take(32) }, Modifier.fillMaxWidth(), enabled = !busy,
-        label = { Text("用户名") }, singleLine = true, placeholder = { Text("3–32 个字，支持中文") })
+    OutlinedTextField(user, { user = it.take(if (login) 254 else 32) }, Modifier.fillMaxWidth(), enabled = !busy,
+        label = { Text(if (login) "用户名或邮箱" else "用户名") }, singleLine = true,
+        placeholder = { Text(if (login) "输入用户名或邮箱" else "3–32 个字，支持中文") })
     PasswordInput(password, if (login) "登录密码" else if (reset) "新密码（6–128 位）" else "登录密码（6–128 位）", !busy) { password = it }
     val validPassword = password.codePointCount(0, password.length) in 6..128
     val validCode = login || code.trim().startsWith(if (reset) "recover-" else "invite-")
     if (!login) {
         PasswordInput(repeat, if (reset) "确认新密码" else "确认登录密码", !busy) { repeat = it }
         PasswordInput(code, if (reset) "恢复码" else "邀请码", !busy) { code = it }
+        if (needsEmail) {
+            val resendAt by session.resendAt.collectAsStateWithLifecycle()
+            fun remaining() = ((resendAt - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
+            var wait by remember(resendAt) { mutableLongStateOf(remaining()) }
+            LaunchedEffect(resendAt) {
+                while (wait > 0) {
+                    kotlinx.coroutines.delay(1000)
+                    wait = remaining()
+                }
+            }
+            OutlinedTextField(email, { email = it.take(254) }, Modifier.fillMaxWidth(), enabled = !busy,
+                label = { Text("邮箱") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(pin, { pin = it.filter { c -> c in '0'..'9' }.take(6) }, Modifier.weight(1f),
+                    enabled = !busy, label = { Text("邮箱验证码") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                TextButton({ session.sendEmail(code, email) },
+                    enabled = !busy && validCode && '@' in email && wait == 0L) {
+                    Text(if (wait > 0) "$wait 秒后重发" else "获取验证码")
+                }
+            }
+        }
         if (password.isNotEmpty() && !validPassword) Text("密码需要 6–128 个字符。", color = MaterialTheme.colorScheme.error)
         if (repeat.isNotEmpty() && repeat != password) Text("两次密码不一致。", color = MaterialTheme.colorScheme.error)
         if (code.isNotBlank() && !validCode) Text(if (reset) "请填写恢复码。" else "请填写邀请码。", color = MaterialTheme.colorScheme.error)
     }
     Toggle("保持登录", stay, !busy) { stay = it }
     Button({
-        session.connect(user, password, code.trim().takeUnless { login }, stay)
-        password = ""; repeat = ""; code = ""
+        if (mode == 1 && policy == null) {
+            session.registrationPolicy()
+        } else {
+            session.connect(user, password, code.trim().takeUnless { login }, stay, email, pin)
+            password = ""; repeat = ""
+        }
     }, Modifier.fillMaxWidth(), enabled = !busy && user.isNotBlank() && password.isNotBlank() &&
-        (login || validPassword && validCode && password == repeat)) {
+        (!needsEmail || '@' in email && pin.length == 6) && (login || validPassword && validCode && password == repeat)) {
         Text(listOf("登录", "创建账号", "重置密码")[mode])
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         listOf("返回登录", "注册", "忘记密码").forEachIndexed { index, label ->
-            if (index != mode) TextButton({ mode = index }, enabled = !busy) { Text(label) }
+            if (index != mode) TextButton({
+                if (index == 1) session.registrationPolicy()
+                if (index != 0 && '@' in user) user = ""
+                mode = index
+            }, enabled = !busy) { Text(label) }
         }
     }
 }

@@ -2,13 +2,30 @@
 const byId = id => document.getElementById(id);
 const login = byId("login"), dashboard = byId("dashboard"), modal = byId("modal");
 let page = 1, generation = 0, request = 0, timer, debounce, expiry, revokeId, inviteTimer;
+let passwordEnabled = false, ticket = "", setupTimer;
+const security = byId("security");
 
-function lock(message = "") {
+function loginStep(challenge = "") {
+  ticket = challenge;
+  login.reset();
+  byId("password").type = "password";
+  byId("passwordStep").hidden = !passwordEnabled || !!ticket;
+  byId("pinStep").hidden = !ticket;
+  byId("loginTitle").textContent = ticket ? "两步验证" : "管理员登录";
+  byId("loginHint").textContent = ticket ? "打开 Google Authenticator，输入素笺研习的动态码。" : "管理素笺研习的账号与注册邀请";
+  byId("signIn").classList.toggle("primary", !passwordEnabled);
+  byId("loginMessage").textContent = "";
+  if (ticket) byId("pin").focus();
+}
+
+function lock(message = "", leaving = false) {
   generation++;
   clearTimeout(timer);
   clearTimeout(inviteTimer);
   clearTimeout(debounce);
   expiry = 0;
+  security.close();
+  loginStep();
   modal.close();
   byId("code").value = byId("query").value = byId("setup").value = "";
   byId("users").replaceChildren();
@@ -18,6 +35,14 @@ function lock(message = "") {
   login.hidden = false;
   page = 1;
   byId("loginMessage").textContent = message;
+  if (leaving) return;
+  api("methods").then(data => {
+    if (!login.hidden && !ticket && passwordEnabled !== data.password) {
+      passwordEnabled = data.password;
+      loginStep();
+      byId("loginMessage").textContent = message;
+    }
+  }).catch(() => {});
 }
 
 async function api(path, data = {}) {
@@ -29,10 +54,14 @@ async function api(path, data = {}) {
   const result = await response.json();
   if (current !== generation) throw new Error("会话已结束");
   if (response.ok) return result;
-  if (response.status === 401 && !["login","begin"].includes(path)) {
+  if (response.status === 401 && result.error === "login_required") {
     lock(dashboard.hidden ? "" : "登录已过期，请重新登录。");
   }
   const messages = {
+    invalid_login: "管理员密码不正确。",
+    invalid_pin: "动态码无效或已经使用，请输入最新的 6 位数字。",
+    admin_password: "请使用 12–128 个字符的管理员密码。",
+    already_enabled: "已完成设置，请刷新页面。",
     invalid_setup: "设置码无效或已过期，请重新获取。",
     invalid_passkey: "未能验证通行密钥，请重试。",
     expired_challenge: "验证已过期，请重新登录。",
@@ -48,6 +77,7 @@ async function api(path, data = {}) {
     byId("setup").value = "";
     if (enroll) throw new Error("请先输入一次性设置码，绑定管理员设备。");
   }
+  if (result.error === "expired_challenge" && ticket) loginStep();
   throw new Error(messages[result.error] || "请求失败，请刷新页面后重试。");
 }
 
@@ -70,6 +100,8 @@ function element(tag, text) {
   return node;
 }
 function render(data) {
+  passwordEnabled = data.passwordEnabled;
+  byId("configure").hidden = passwordEnabled;
   page = data.page;
   clearTimeout(timer);
   expiry = Date.now() + (data.sessionExpires - data.now) * 1000;
@@ -128,9 +160,8 @@ async function refresh(notice = "") {
   }
 }
 
-login.onsubmit = async event => {
-  event.preventDefault();
-  const button = login.querySelector("button");
+byId("signIn").onclick = async () => {
+  const button = byId("signIn");
   button.disabled = true;
   try {
     if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON || !PublicKeyCredential.parseRequestOptionsFromJSON) {
@@ -143,11 +174,83 @@ login.onsubmit = async event => {
       ? await navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(challenge.options)})
       : await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options)});
     await api("login", {ticket:challenge.ticket, credential:key.toJSON()});
+    loginStep();
     byId("enroll").hidden = true;
     byId("signIn").textContent = "使用通行密钥登录";
     await refresh();
   } catch (e) {
     byId("loginMessage").textContent = e.name === "NotAllowedError" ? "已取消或超时，请重新确认。" : explain(e);
+  } finally { button.disabled = false; }
+};
+byId("back").onclick = () => { loginStep(); byId("password").focus(); };
+byId("reveal").onchange = e => { byId("password").type = e.target.checked ? "text" : "password"; };
+login.onsubmit = async e => {
+  e.preventDefault();
+  if (!passwordEnabled) return byId("signIn").click();
+  const buttons = login.querySelectorAll("button");
+  buttons.forEach(b => b.disabled = true);
+  byId("loginMessage").textContent = "";
+  try {
+    if (!ticket) {
+      const password = byId("password").value;
+      byId("password").value = "";
+      if (!password) throw Error("请填写管理员密码。");
+      loginStep((await api("password", {password})).ticket);
+    } else {
+      const pin = byId("pin").value.trim();
+      byId("pin").value = "";
+      if (!/^\d{6}$/.test(pin)) throw Error("请输入 6 位动态码。");
+      await api("totp", {ticket, pin});
+      loginStep();
+      await refresh();
+    }
+  } catch (error) { byId("loginMessage").textContent = explain(error); }
+  finally { buttons.forEach(b => b.disabled = false); }
+};
+byId("configure").onclick = () => security.showModal();
+byId("cancelSetup").onclick = () => security.close();
+security.onclose = () => {
+  clearTimeout(setupTimer);
+  byId("enable").reset();
+  byId("manual").textContent = byId("setupError").textContent = "";
+  byId("qr").removeAttribute("src");
+  byId("choosePassword").hidden = false;
+  byId("pairOtp").hidden = true;
+  byId("enableButton").textContent = "验证身份";
+};
+byId("enable").onsubmit = async e => {
+  e.preventDefault();
+  const button = byId("enableButton");
+  if (button.disabled) return;
+  button.disabled = true;
+  byId("setupError").textContent = "";
+  try {
+    if (byId("pairOtp").hidden) {
+      const password = byId("newPassword").value;
+      if (!password.trim() || [...password].length < 12) throw Error("管理员密码至少 12 个字符。");
+      if (password !== byId("repeatPassword").value) throw Error("两次密码不一致。");
+      const challenge = await api("begin");
+      const key = await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options)});
+      if (!security.open) return;
+      const result = await api("setup-password", {password, ticket:challenge.ticket, credential:key.toJSON()});
+      if (!security.open) return;
+      byId("enable").reset();
+      byId("qr").src = "data:image/svg+xml;base64," + result.qr;
+      byId("manual").textContent = result.secret;
+      byId("choosePassword").hidden = true;
+      byId("pairOtp").hidden = false;
+      button.textContent = "确认启用";
+      byId("bindPin").focus();
+      setupTimer = setTimeout(() => security.close(), 300000);
+    } else {
+      const pin = byId("bindPin").value.trim();
+      byId("bindPin").value = "";
+      await api("confirm-password", {pin});
+      security.close();
+      await refresh("两步登录已启用。下次登录请使用新的动态码，或直接使用通行密钥。");
+    }
+  } catch (error) {
+    if (security.open) byId("setupError").textContent = error.name === "NotAllowedError" ? "已取消设备验证。" : explain(error);
   } finally { button.disabled = false; }
 };
 byId("logout").onclick = async () => {
@@ -224,7 +327,7 @@ byId("confirm").onclick = async () => {
     if (!dashboard.hidden) await refresh(notice);
   }
 };
-window.addEventListener("pagehide", () => lock());
+window.addEventListener("pagehide", () => lock("", true));
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && expiry && Date.now() >= expiry) lock("登录已过期，请重新登录。");

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from .admin import TTL, AdminStore, admin_for, initialize
 from .api import app_for
+from .admin_factors import authenticator
 from .store import Problem, Store, digest
 from .test_api import wire
 
@@ -42,6 +43,40 @@ class AdminTests(unittest.TestCase):
         # Real WebAuthn registration and assertion are covered by check-cloud-admin-browser.
         with patch("cloud_server.admin.Passkeys.finish"):
             return self.client.post("/api/login", json={"ticket":"fixture","credential":{}})
+
+    def test_password_needs_new_passkey_and_totp_rejects_replay(self):
+        password = secrets.token_hex(16)
+        params = dict(password=password, credential={}, ticket="test")
+        self.call("setup-password", 401, **params)
+        self.login()
+        self.call("setup-password", 403, **params)
+        with patch("cloud_server.admin.Passkeys.read", return_value=(object(), None)):
+            self.call("setup-password", 401, **params)
+            with patch("cloud_server.admin.Passkeys.finish"):
+                data = self.call("setup-password", **params)
+        self.assertFalse(self.call("methods")["password"])
+        otp = authenticator(data["secret"])
+        pin = otp.generate(self.now).decode()
+        self.call("confirm-password", 400, pin="x")
+        self.call("confirm-password", pin=pin)
+        self.assertTrue(self.call("overview")["passwordEnabled"])
+        self.call("logout")
+        self.call("password", 401, password="incorrect")
+        ticket = self.call("password", password=password)["ticket"]
+        self.call("overview", 401)
+        self.call("totp", 400, ticket=ticket, pin=pin)
+        self.now += 30
+        pin = otp.generate(self.now).decode()
+        self.call("totp", ticket=ticket, pin=pin)
+        self.call("overview")
+        self.call("totp", 400, ticket=ticket, pin=pin)
+        self.assertNotIn(password, Path(str(self.encoded) + ".admin-auth").read_text())
+        with TestClient(admin_for(self.store, ORIGIN, self.encoded, clock=lambda: self.now),
+                        base_url=ORIGIN, headers={"Origin": ORIGIN}) as restarted:
+            ticket = restarted.post("/api/password", json={"password": password}).json()["ticket"]
+            self.assertEqual(restarted.post("/api/totp", json={"ticket": ticket, "pin": pin}).status_code, 400)
+            self.now += 121
+            self.assertEqual(restarted.post("/api/totp", json={"ticket": ticket, "pin": otp.generate(self.now).decode()}).status_code, 400)
 
     def test_isolated_host_and_session(self):
         res = self.client.get("/")

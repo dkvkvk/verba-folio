@@ -64,11 +64,22 @@ function android(config) {
     fs.rmdirSync(dir);
   }
 }
-async function exercise(url, invite, managed) {
+async function exercise(url, invite, managed, inbox) {
   const web = VerbaCloud.connect(url);
   const cfg = { url, username: "study-" + randomUUID().slice(0, 10), password: randomUUID() };
   if (!managed) cfg.secret = "三端🌱" + randomUUID();
-  await web.signIn(cfg.username, cfg.password, "Web", invite);
+  if (managed) {
+    const email = cfg.username + "+mobile@example.org";
+    assert.equal(await web.emailRequired(), true);
+    const mail = inbox();
+    await web.emailCode(invite, email);
+    const received = await mail;
+    assert.equal(received.email, email);
+    await web.signIn(cfg.username, cfg.password, "Web", invite, email, received.pin);
+    cfg.username = email; // Both independent native clients must resolve this verified alias.
+  } else {
+    await web.signIn(cfg.username, cfg.password, "Web", invite);
+  }
   // Only legacy clients exchange a user-supplied passphrase through the fixture.
   const key = managed ? await web.accountSecret() : cfg.secret;
   const io = {
@@ -95,7 +106,7 @@ async function exercise(url, invite, managed) {
   await web.logout();
   console.log((managed ? "Account" : "Legacy") + " Web → Qt → Android → Web + Qt: signup, independent sessions, encrypted CAS, tombstone recovery and four stable versions passed.");
 }
-withCloud([], async ({url, invites}) => {
-  await exercise(url, invites[0], true);
-  await exercise(url, invites[1], false);
-}).catch(error => { console.error(error); process.exitCode = 1; });
+(async () => {
+  await withCloud([], ({url, invites, inbox}) => exercise(url, invites[0], true, inbox), {mail:true});
+  await withCloud([], ({url, invites}) => exercise(url, invites[0], false));
+})().catch(error => { console.error(error); process.exitCode = 1; });

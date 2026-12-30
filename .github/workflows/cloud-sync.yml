@@ -47,7 +47,7 @@ jobs:
       - name: Exercise isolated SQLite and two service restarts
         run: |
           python -m pip install -r cloud_server/requirements.txt
-          python -B -m unittest -v cloud_server.test_api cloud_server.test_restart cloud_server.test_admin
+          python -B -m unittest -v cloud_server.test_api cloud_server.test_restart cloud_server.test_admin cloud_server.test_mail
           node --test scripts/check-cloud.cjs
       - name: Exercise mobile and desktop profiles on localhost only
         run: |

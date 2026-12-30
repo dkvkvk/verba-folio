@@ -1949,6 +1949,9 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 .vf-account-page .form-grid label:not(:first-child) { margin-top: 8px; }
 .vf-account-page .input-control, #vf-current { width: 100%; min-height: 44px; }
 .vf-account-page [data-login] { margin-top: 0; }
+.vf-email-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; min-width:0; }
+.vf-email-row button { min-height:44px; white-space:nowrap; padding-inline:12px; }
+#vf-sent { margin:0; grid-column:1/-1; font-size:.875rem; }
 #vf-mode { display: flex; justify-content: space-between; gap: 8px; }
 #vf-mode button { padding-inline: 8px; min-height: 44px; min-width: 48px; color: var(--accent); border-color: transparent; }
 #vf-mode button:hover { background: var(--accent-soft); }

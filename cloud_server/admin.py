@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .api import RateLimit, error, origin, read_body, unpack
+from .admin_factors import AdminFactors
 from .passkeys import Passkeys, initialize
 from .store import Problem, digest, issue_invite, require, token
 
@@ -84,6 +85,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
     sessions = {}
     attempts, creation = RateLimit(6), RateLimit(20)
     keys = Passkeys(key_file, public_origin, clock)
+    factors = AdminFactors(key_file, public_origin, clock)
 
     @api.exception_handler(Problem)
     async def problem(_, exc):
@@ -106,7 +108,8 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
             "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-                                       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                                       "img-src data:; connect-src 'self'; frame-ancestors 'none'; "
+                                       "base-uri 'none'; form-action 'none'"
         })
         return response
 
@@ -140,6 +143,9 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         require(set(data) == {"ticket", "credential"})
         require(attempts.admit("finish"), 429, "slow_down")
         keys.finish(data["ticket"], data["credential"])
+        return grant(req)
+
+    def grant(req):
         for key in list(sessions):
             if sessions[key] <= clock():
                 del sessions[key]
@@ -149,6 +155,46 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         response = JSONResponse({"ok": True})
         response.set_cookie(cookie, value, max_age=TTL, secure=secure, httponly=True, samesite="strict")
         return response
+
+    @api.post("/api/methods")
+    async def methods(req: Request):
+        require(not unpack(await read_body(req, 1024)))
+        return {"password": factors.enabled()}
+
+    @api.post("/api/setup-password")
+    async def setup_password(req: Request):
+        current = session(req)
+        data = unpack(await read_body(req, 32768))
+        require(set(data) == {"password", "credential", "ticket"})
+        require(attempts.admit("setup"), 429, "slow_down")
+        # A valid session alone may never add a login method.
+        require(keys.read()[0] is not None, 403, "setup_required")
+        keys.finish(data["ticket"], data["credential"])
+        result = await run_in_threadpool(factors.begin_setup, current, data["password"])
+        session(req)
+        return result
+
+    @api.post("/api/confirm-password")
+    async def confirm_password(req: Request):
+        data = unpack(await read_body(req, 1024))
+        require(set(data) == {"pin"})
+        await run_in_threadpool(factors.confirm, session(req), data["pin"])
+        return {"ok": True}
+
+    @api.post("/api/password")
+    async def password(req: Request):
+        data = unpack(await read_body(req, 1024))
+        require(set(data) == {"password"})
+        require(attempts.admit("password"), 429, "slow_down")
+        return await run_in_threadpool(factors.password, data["password"])
+
+    @api.post("/api/totp")
+    async def totp(req: Request):
+        data = unpack(await read_body(req, 1024))
+        require(set(data) == {"ticket", "pin"})
+        require(attempts.admit("totp"), 429, "slow_down")
+        await run_in_threadpool(factors.finish, data["ticket"], data["pin"])
+        return grant(req)
 
     @api.post("/api/logout")
     async def logout(req: Request):
@@ -167,6 +213,7 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
                 and type(page) is int and page >= 1)
         result = await run_in_threadpool(store.overview, query.strip().lower(), page)
         result["sessionExpires"] = sessions[session(req)]
+        result["passwordEnabled"] = factors.enabled()
         return result
 
     @api.post("/api/invites")

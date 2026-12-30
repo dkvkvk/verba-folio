@@ -4,9 +4,9 @@ const { once } = require("node:events");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
-async function withCloud(origins, run, { admin = false } = {}) {
+async function withCloud(origins, run, { admin = false, mail = false } = {}) {
   const proc = spawn(process.env.VERBA_CLOUD_PYTHON || "python", ["-B", join(__dirname, "cloud-test-server.py"),
-    ...(admin ? ["--admin"] : []), ...origins.flatMap(value => ["--origin", value])],
+    ...(admin ? ["--admin"] : []), ...(mail ? ["--mail"] : []), ...origins.flatMap(value => ["--origin", value])],
     { windowsHide: true, stdio: ["pipe", "pipe", "inherit"] });
   const finished = once(proc, "close");
   const output = createInterface({ input: proc.stdout });
@@ -15,6 +15,7 @@ async function withCloud(origins, run, { admin = false } = {}) {
     const [line] = await Promise.race([once(output, "line"), finished.then(() => { throw Error("Local API did not start"); })]);
     clearTimeout(timer);
     const config = JSON.parse(line);
+    if (mail) config.inbox = () => once(output, "line").then(([msg]) => JSON.parse(msg));
     assert.match(config.url, admin ? /^http:\/\/localhost:\d+$/ : /^http:\/\/127\.0\.0\.1:\d+$/);
     return await run(config);
   } finally {

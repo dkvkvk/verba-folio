@@ -3,6 +3,8 @@ pydantic==2.14.1
 starlette==1.9.0
 argon2-cffi==25.1.0
 fido2==2.3.0
+cryptography>=43,<53
+qrcode==8.2
 uvicorn==0.52.4
 httpx==0.28.1
 # Keep the same FastAPI dependency range as the desktop tests.

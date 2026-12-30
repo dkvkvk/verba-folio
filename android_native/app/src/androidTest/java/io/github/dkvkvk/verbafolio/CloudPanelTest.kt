@@ -37,7 +37,7 @@ class CloudPanelTest {
                 MaterialTheme { VerbaCloudCard(session, enabled = true, compact = true) }
             }
             compose.onNodeWithTag("home-account").assertTextEquals("登录 / 注册").performClick()
-            compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("用户名或邮箱").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("登录密码").performScrollTo().assertIsDisplayed()
             compose.onNodeWithContentDescription("显示登录密码").performScrollTo().performClick()
             compose.onNodeWithContentDescription("隐藏登录密码").performClick()
@@ -70,11 +70,13 @@ class CloudPanelTest {
         try {
             compose.setContent {
                 val scope = rememberCoroutineScope()
-                val session = remember { CloudSession(app, scope, store, MutableStateFlow(0L)) { true } }
+                val session = remember {
+                    CloudSession(app, scope, store, MutableStateFlow(0L)) { true }.apply { registrationEmail.value = true }
+                }
                 MaterialTheme { VerbaCloudCard(session, true) }
             }
             compose.onNodeWithText("登录 / 注册").performClick()
-            compose.onNodeWithText("用户名").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("用户名或邮箱").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("登录密码").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("服务地址").assertDoesNotExist()
             compose.onNodeWithText("设备名称").assertDoesNotExist()
@@ -88,6 +90,9 @@ class CloudPanelTest {
             compose.onNodeWithText("创建账号").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithText("用户名").performScrollTo().performTextInput("tester")
             compose.onNodeWithText("邀请码").performScrollTo().performTextInput("invite-example")
+            compose.onNodeWithText("邮箱").performScrollTo().performTextInput("reader@example.org")
+            compose.onNodeWithText("获取验证码").assertIsEnabled()
+            compose.onNodeWithText("邮箱验证码").performScrollTo().performTextInput("012345")
             compose.onNodeWithText("确认登录密码").performScrollTo().performTextInput("abc123")
             compose.onNodeWithText("登录密码（6–128 位）").performScrollTo().performTextInput("abc12")
             compose.onNodeWithText("创建账号").assertIsNotEnabled()

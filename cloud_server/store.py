@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS archives(
 CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts(
     username TEXT PRIMARY KEY, archive TEXT NOT NULL UNIQUE REFERENCES archives(id), password_hash TEXT);
+CREATE TABLE IF NOT EXISTS account_emails(
+    email TEXT PRIMARY KEY, archive TEXT NOT NULL UNIQUE REFERENCES accounts(archive) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS registration_policy(email_required INTEGER PRIMARY KEY CHECK(email_required=1));
+CREATE TABLE IF NOT EXISTS mail_codes(
+    invite TEXT PRIMARY KEY, recipient TEXT NOT NULL, proof BLOB NOT NULL, expires INTEGER, attempts INTEGER);
+CREATE TABLE IF NOT EXISTS mail_sends(ts INTEGER NOT NULL, invite TEXT NOT NULL, recipient TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS account_sync(
     archive TEXT PRIMARY KEY REFERENCES accounts(archive) ON DELETE CASCADE, key_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(
@@ -192,17 +198,24 @@ class Store:
         db.execute("DELETE FROM browser_retries WHERE device=?", (device,))
         event(db, now, "revoke", archive, device)
 
-    def account(self, user, password, name, code=None):
-        user = username(user)
+    def account(self, user, password, name, code=None, verified=None):
+        by_email = code is None and isinstance(user, str) and "@" in user
+        if by_email:
+            from .mail import mailbox
+            user = mailbox(user)
+        else:
+            user = username(user)
         name = device_name(name)
         require(isinstance(password, str) and 6 <= len(password) <= 128 and password.strip()
                 and not re.search("[\ud800-\udfff]", password), 400, "password_length")
         # Expensive work never holds SQLite's writer lock. Recheck inside the grant transaction.
         if code is not None:
             credential(code)
-            return self.join(code, name, registration=(user, self.hasher.hash(password)))
+            return self.join(code, name, registration=(user, self.hasher.hash(password)), verified=verified)
         with self.transaction(write=False) as (db, _):
-            row = db.execute("SELECT archive,password_hash FROM accounts WHERE username=?", (user,)).fetchone()
+            row = db.execute("SELECT username,archive,password_hash FROM accounts "
+                             "LEFT JOIN account_emails USING(archive) WHERE " +
+                             ("email=?" if by_email else "username=?"), (user,)).fetchone()
         stored = row["password_hash"] if row else None
         try:
             self.hasher.verify(stored or self.dummy, password)
@@ -212,7 +225,7 @@ class Store:
         updated = self.hasher.hash(password) if self.hasher.check_needs_rehash(stored) else stored
         with self.transaction() as (db, now):
             require(db.execute("UPDATE accounts SET password_hash=? WHERE username=? AND archive=? AND password_hash=?",
-                               (updated, user, row["archive"], stored)).rowcount, 401, "invalid_login")
+                               (updated, row["username"], row["archive"], stored)).rowcount, 401, "invalid_login")
             return self._grant(db, now, row["archive"], name)
 
     def delete_account(self, bearer, password):
@@ -238,18 +251,25 @@ class Store:
             db.execute("DELETE FROM events WHERE archive=?", (archive,))
             db.execute("DELETE FROM archives WHERE id=?", (archive,))
 
-    def join(self, code, name, *, registration=None):
+    def join(self, code, name, *, registration=None, verified=None):
         name = device_name(name)
         key = credential(code)
         recovery = "recover-" + token()
         with self.transaction() as (db, now):
             if db.execute("DELETE FROM invites WHERE hash=? AND expires>?", (key, now)).rowcount:
+                if db.execute("SELECT 1 FROM registration_policy").fetchone():
+                    require(registration and verified, 400, "email_required")
+                    require(db.execute("DELETE FROM mail_codes WHERE invite=? AND recipient=? AND proof=? "
+                                       "AND expires>? AND attempts>0",
+                                       (key, digest(verified[0]), verified[1], now)).rowcount,
+                            400, "invalid_email_code")
                 if self.capacity is not None:
                     require(db.execute("SELECT count(*) FROM archives").fetchone()[0] < self.capacity, 409, "archive_limit")
                 archive = uid()
                 db.execute("INSERT INTO archives(id,recovery) VALUES (?,?)", (archive, digest(recovery)))
                 event(db, now, "create", archive)
             else:
+                require(not verified, 400, "invalid_invite")
                 row = db.execute("SELECT id FROM archives WHERE recovery=?", (key,)).fetchone()
                 require(row, 401, "invalid_credential")
                 archive = row[0]
@@ -265,6 +285,8 @@ class Store:
                     db.execute("INSERT INTO accounts VALUES(?,?,?) ON CONFLICT(archive) DO UPDATE "
                                "SET password_hash=excluded.password_hash WHERE username=excluded.username",
                                (user, archive, encoded))
+                    if verified:
+                        db.execute("INSERT INTO account_emails VALUES(?,?)", (verified[0], archive))
                 except sqlite3.IntegrityError:
                     raise Problem(409, "registration_failed") from None
                 require(db.execute("SELECT changes()").fetchone()[0], 409, "registration_failed")
@@ -470,6 +492,7 @@ class Store:
             for archive, key_id in db.execute("SELECT archive,key_id FROM account_sync"):
                 require(digest(result._account_key(db, archive, path=key_path)) == key_id, 503, "sync_key_unavailable")
             db.execute("DELETE FROM invites")
+            db.execute("DELETE FROM mail_codes")
             db.execute("DELETE FROM pairings")
             db.execute("DELETE FROM receipts")
             db.execute("DELETE FROM browser_retries")

@@ -89,8 +89,41 @@ async function exercise({url, setup}) {
     await page.click("#signIn");
     await page.locator("#dashboard").waitFor();
     assert.equal(await page.textContent("#pending"),"6");
+    await page.click("#configure");
+    const password = require("node:crypto").randomBytes(20).toString("hex");
+    await page.fill("#newPassword", password);
+    await page.fill("#repeatPassword", password);
+    await page.click("#enableButton");
+    await page.locator("#manual").waitFor();
+    const secret = await page.textContent("#manual");
+    assert.match(secret, /^[A-Z2-7]{32}$/);
+    await page.waitForFunction(() => document.getElementById("qr").naturalWidth > 0);
+    const otp = drift => require("node:child_process").execFileSync(
+      process.env.VERBA_CLOUD_PYTHON || "python", ["-B", "-c",
+        "import sys,time;from cloud_server.admin_factors import authenticator;sys.stdout.buffer.write(authenticator(sys.stdin.read()).generate(int(time.time())+int(sys.argv[1])))",
+        String(drift)], {input:secret, windowsHide:true, encoding:"ascii", cwd:join(__dirname,"..")});
+    await page.fill("#bindPin", otp(0));
+    await page.click("#enableButton");
+    await page.locator("#configure").waitFor({state:"hidden"});
+    await page.waitForFunction(() => !document.getElementById("manual").textContent);
+    await page.click("#logout");
+    await page.waitForFunction(() => !document.querySelector("#login").hidden && !document.querySelector("#loginMessage").textContent);
+    await page.setViewportSize({width:1366,height:800});
+    await capture("password");
+    await page.fill("#password", password);
+    await page.click("#nextStep");
+    await page.locator("#pin").waitFor();
+    await page.setViewportSize({width:375,height:740});
+    await capture("authenticator");
+    assert.equal(await page.inputValue("#password"),"");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.fill("#pin", otp(30));
+    await page.locator("#pin").press("Enter");
+    await page.locator("#dashboard").waitFor();
+    assert.ok(await page.locator("#configure").isHidden());
+    assert.equal(await page.textContent("#pending"),"6");
     assert.deepEqual(errors,[]);
-    console.log("Admin UI passed: login, statistics, search, one-time disclosure, revoke, logout and 320–1366 px.");
+    console.log("Admin UI passed: passkey, QR + TOTP, password, statistics, search, invite/revoke, logout and 320–1366 px.");
   } finally { await browser.close(); }
 }
 withCloud([], exercise, {admin:true}).catch(e => {console.error(e); process.exitCode = 1;});

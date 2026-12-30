@@ -51,6 +51,30 @@ class Transport(unittest.TestCase):
         self.local = value
         return True
 
+    def test_email_verification_and_login(self):
+        def service(req):
+            if req.url.path.endswith("/registration"):
+                return httpx.Response(200, json={"email_required": True})
+            body = json.loads(req.content)
+            if req.url.path.endswith("/email-code"):
+                self.assertEqual(body, {"email": "mail@example.org", "code": "invite-example"})
+                return httpx.Response(200, json={"ok": True})
+            if req.url.path.endswith("/register"):
+                self.assertEqual(body["email_code"], "012345")
+                self.assertEqual(body["email"], "mail@example.org")
+            else:
+                self.assertNotIn("email_code", body)
+                self.assertEqual(body["username"], "mail@example.org")
+            return httpx.Response(200, json=GRANT)
+        for register in (True, False):
+            client = VerbaClient("https://sample.invalid", transport=httpx.MockTransport(service))
+            if register:
+                self.assertTrue(client.email_required())
+                client.email_code("invite-example", "mail@example.org")
+                client.account("example", "mock-only", "Qt", "invite-example", "mail@example.org", "012345")
+            else:
+                client.account("mail@example.org", "mock-only", "Qt")
+
     def test_account_key_first_sync_and_legacy_isolation(self):
         key = "f" * 64
         key_id = hashlib.sha256(key.encode()).hexdigest()
@@ -382,6 +406,7 @@ class Gui(unittest.TestCase):
         self.assertFalse(panel.submit.isEnabled())
         self.assertFalse(panel.remove.isVisible())
         self.assertFalse(hasattr(panel, "url") or hasattr(panel, "advanced"))
+        panel.email_required = True
         for mode in (1, 2, 0):
             panel.password.setText("mock-only")
             panel.password.toggle.click()
@@ -392,6 +417,9 @@ class Gui(unittest.TestCase):
             self.assertFalse(panel.links[mode].isVisible())
             self.assertFalse(panel.password.text())
             self.assertEqual(panel.code.isVisible(), mode != 0)
+            self.assertEqual(panel.send.isVisible(), mode == 1)
+            self.assertEqual(panel.email.isVisible(), mode == 1)
+            self.assertEqual(panel.pin.isVisible(), mode == 1)
             if mode:
                 self.assertEqual(panel.code.accessibleName(), "邀请码" if mode == 1 else "恢复码")
             check()

@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QSignalBlocker, Qt, Slot
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Slot
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 
@@ -58,6 +58,7 @@ class CloudPanel(QDialog):
         self.login, login = box("Flat", 0, 8)
         body.addWidget(self.login)
         self.mode = 0
+        self.email_required = None
         self.hint = label("", "Muted")
         login.addWidget(self.hint)
         self.form = form = QFormLayout()
@@ -71,6 +72,21 @@ class CloudPanel(QDialog):
                            ("邀请码", self.code)):
             form.addRow(text, edit if edit is self.username else edit.container)
             edit.setAccessibleName(text)
+        self.email = field("接收注册验证码")
+        self.email.setMaxLength(254)
+        self.pin = field("6 位数字")
+        self.pin.setMaxLength(6)
+        self.email.setAccessibleName("邮箱")
+        self.pin.setAccessibleName("邮箱验证码")
+        self.send = button("获取验证码", self.send_email)
+        self.retry = QTimer(self)
+        self.retry.setSingleShot(True)
+        self.retry.timeout.connect(self.login_ready)
+        self.email.textChanged.connect(self.pin.clear)
+        self.code.textChanged.connect(self.pin.clear)
+        form.addRow("邮箱", self.email)
+        form.addRow("邮箱验证码", self.pin)
+        form.addRow("", self.send)
         login.addLayout(form)
         self.stay = QCheckBox("保持登录（公用设备请取消）")
         self.stay.setChecked(os.name == "nt")
@@ -81,12 +97,14 @@ class CloudPanel(QDialog):
         self.links = [button(caption, lambda n=n: self.mode_changed(n), "Quiet")
                       for n, caption in enumerate(("返回登录", "注册", "忘记密码"))]
         login.addLayout(toolbar(self.links[0], self.links[1], None, self.links[2]))
-        for edit in (self.username, self.password, self.again, self.code):
+        for edit in (self.username, self.password, self.again, self.code, self.email, self.pin):
             edit.textChanged.connect(self.login_ready)
         self.username.returnPressed.connect(self.password.setFocus)
         self.password.returnPressed.connect(lambda: self.submit.click() if self.mode == 0 else self.again.setFocus())
         self.again.returnPressed.connect(self.code.setFocus)
-        self.code.returnPressed.connect(self.submit.click)
+        self.code.returnPressed.connect(lambda: self.email.setFocus() if self.mode == 1 and self.email_required else self.submit.click())
+        self.email.returnPressed.connect(self.send.click)
+        self.pin.returnPressed.connect(self.submit.click)
         self.mode_changed(0)
         self.sync_toggle = button("学习同步", style="Quiet")
         self.sync_toggle.setCheckable(True)
@@ -139,10 +157,45 @@ class CloudPanel(QDialog):
     def login_ready(self):
         mode = self.mode
         ready = bool(self.username.text().strip() and self.password.text())
+        mail = mode == 1 and self.email_required is True
+        for widget in (self.email, self.pin, self.send):
+            self.form.setRowVisible(widget, mail)
+        can_send = "@" in self.email.text() and self.code.text().strip().startswith("invite-")
+        self.send.setEnabled(can_send and not self.retry.isActive())
+        self.send.setText("请稍后重发" if self.retry.isActive() else "获取验证码")
+        if mail:
+            ready = ready and can_send and len(self.pin.text()) == 6 and self.pin.text().isdigit()
         self.submit.setEnabled(ready and (mode == 0 or bool(self.code.text().strip() and self.again.text())))
+
+    def send_email(self):
+        client = VerbaClient(DEFAULT_SERVICE)
+        invite, address = self.code.text().strip(), self.email.text().strip()
+
+        def sent(_):
+            self.pin.clear()
+            self.retry.start(60000)
+            self.login_ready()
+            self.control.message = "验证码已发送，5 分钟内有效。请留意垃圾邮件。"
+
+        self.control.perform(client, lambda _: client.email_code(invite, address), sent, owner=self)
+
+    def load_policy(self):
+        client = VerbaClient(DEFAULT_SERVICE)
+
+        def loaded(required):
+            self.email_required = required
+            self.control.message = ""
+            self.login_ready()
+
+        self.control.perform(client, lambda _: client.email_required(), loaded, owner=self)
 
     def mode_changed(self, mode):
         self.mode = mode
+        self.email.clear()
+        self.pin.clear()
+        self.username.setMaxLength(32 if mode else 254)
+        self.username.setPlaceholderText("3–32 个字，支持中文" if mode else "用户名或邮箱")
+        self.form.labelForField(self.username).setText("用户名" if mode else "用户名或邮箱")
         for index, link in enumerate(self.links):
             link.setVisible(index != mode)
         self.title.setText(["登录", "注册", "忘记密码"][mode])
@@ -164,6 +217,8 @@ class CloudPanel(QDialog):
         if hasattr(self, "status"):
             self.status.clear()
         self.login_ready()
+        if mode == 1 and self.email_required is None:
+            self.load_policy()
 
     @Slot()
     def render(self):
@@ -235,6 +290,11 @@ class CloudPanel(QDialog):
         if mode and not code.startswith("invite-" if mode == 1 else "recover-"):
             self.status.setText("请填写有效的邀请码。" if mode == 1 else "请填写有效的恢复码。")
             return
+        if mode == 1 and self.email_required is None:
+            self.load_policy()
+            return
+        email = self.email.text().strip() if mode == 1 and self.email_required else None
+        pin = self.pin.text() if email else None
         client = VerbaClient(DEFAULT_SERVICE)
         self.password.clear()
         self.again.clear()
@@ -244,6 +304,8 @@ class CloudPanel(QDialog):
             c.stay = self.stay.isChecked()
             self.username.clear()
             self.code.clear()
+            self.email.clear()
+            self.pin.clear()
             c.message = ("首次同步前，请确认本机记录属于你。" if c.managed else
                          "旧档案需要输入原同步口令。" if c.client.mode else "登录成功。")
             if recovery:
@@ -251,7 +313,7 @@ class CloudPanel(QDialog):
             if c.linked:
                 c.save()
 
-        c.perform(client, lambda _: client.account(user, password, DEFAULT_DEVICE, code if mode else None),
+        c.perform(client, lambda _: client.account(user, password, DEFAULT_DEVICE, code if mode else None, email, pin),
                   success, owner=self)
 
     def show_code(self, message, code):

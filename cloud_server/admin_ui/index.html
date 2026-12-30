@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=23e07f122229c04f">
-  <script defer src="/admin.js?v=29b7ddc97dd58e96"></script>
+  <link rel="stylesheet" href="/admin.css?v=6dd683935d405aff">
+  <script defer src="/admin.js?v=92d669d87266a82f"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -26,16 +26,32 @@
     </div>
   </div></header>
   <main class="wrap">
-    <form id="login" hidden>
-      <h1>管理员登录</h1>
-      <p>管理素笺研习的账号与注册邀请</p>
-      <div id="enroll" hidden>
-        <label for="setup">首次绑定设置码</label>
-        <input type="password" autocomplete="off" maxlength="128" id="setup" spellcheck="false">
+    <form id="login" hidden method="post" novalidate>
+      <div class="login-title">
+        <svg aria-hidden="true"><use href="#book"/></svg>
+        <h1 id="loginTitle">管理员登录</h1>
+        <p id="loginHint">管理素笺研习的账号与注册邀请</p>
       </div>
-      <button class="primary" id="signIn">使用通行密钥登录</button>
-      <p>按设备提示使用 Windows Hello、指纹或手机确认。</p>
-      <p role="alert" id="loginMessage"></p>
+      <div class="login-fields">
+        <div id="passwordStep" hidden>
+          <label for="password">管理员密码</label>
+          <input id="password" type="password" autocomplete="current-password" maxlength="128">
+          <label class="show"><input type="checkbox" id="reveal">显示密码</label>
+          <button id="nextStep" class="primary">下一步</button>
+        </div>
+        <div id="pinStep" hidden>
+          <label for="pin">6 位动态码</label>
+          <input id="pin" type="text" maxlength="6" autocomplete="one-time-code" inputmode="numeric">
+          <div class="actions"><button type="button" id="back">返回</button><button class="primary">登录</button></div>
+        </div>
+        <div id="enroll" hidden>
+          <label for="setup">首次绑定设置码</label>
+          <input type="password" autocomplete="off" maxlength="128" id="setup" spellcheck="false">
+        </div>
+        <button type="button" class="primary" id="signIn">使用通行密钥登录</button>
+        <p class="deviceHint">支持 Windows Hello、指纹或手机确认</p>
+        <p role="alert" id="loginMessage"></p>
+      </div>
     </form>
     <p id="loading" role="status">正在检查登录状态…</p>
     <div id="dashboard" hidden>
@@ -75,8 +91,31 @@
           <p class="footer">每个邀请码仅限注册一次。已使用或过期的邀请码会从列表移除。</p>
         </section>
       </div>
+      <button id="configure">设置密码和两步验证</button>
     </div>
   </main>
+  <dialog id="security" aria-labelledby="securityTitle">
+    <form id="enable" method="post">
+      <h2 id="securityTitle">设置两步登录</h2>
+      <div id="choosePassword">
+        <p>使用通行密钥确认身份，再绑定 Google Authenticator。之后仍可直接用 Windows Hello 登录。</p>
+        <label for="newPassword">管理员密码</label>
+        <input id="newPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="至少 12 个字符">
+        <label for="repeatPassword">确认密码</label>
+        <input id="repeatPassword" type="password" autocomplete="new-password" maxlength="128">
+      </div>
+      <div id="pairOtp" hidden>
+        <p>在 Google Authenticator 中点「+」扫码，或手动输入下方密钥，选择基于时间。请勿分享二维码或密钥。</p>
+        <img id="qr" alt="绑定验证器的二维码" width="196" height="196">
+        <code id="manual"></code>
+        <label for="bindPin">输入 6 位动态码完成绑定</label>
+        <input id="bindPin" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      </div>
+      <p id="setupError" role="alert"></p>
+      <div class="actions"><button type="button" id="cancelSetup">取消</button>
+        <button class="primary" id="enableButton">验证身份</button></div>
+    </form>
+  </dialog>
   <dialog id="modal" aria-labelledby="modalTitle">
     <h2 id="modalTitle"></h2><p id="detail"></p>
     <div id="options" hidden>

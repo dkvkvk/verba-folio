@@ -44,6 +44,12 @@
         pairing_expired: "配对已失效，请在原设备重新生成配对码。",
         archive_limit: "试用档案已满，未创建新档案。",
         invalid_login: "用户名或登录密码不正确，请重试。",
+        email_required: "注册需要验证邮箱，请重新打开注册页。",
+        email_format: "请填写有效的邮箱地址。",
+        invalid_invite: "邀请码无效或已过期，请核对。",
+        invalid_email_code: "邮箱验证码无效或已过期，请核对最新邮件。",
+        mail_limit: "发送次数已达上限，请稍后重试。",
+        mail_unavailable: "邮件服务暂时不可用，请稍后重试。",
         username_format: "用户名用 3–32 个汉字、字母、数字、下划线或短横线。",
         password_length: "登录密码需要 6–128 个字符。",
         passphrase_required: "另一台设备已设置原同步口令，请重新登录。",
@@ -217,12 +223,30 @@
       acknowledge() { pending = null; },
       remember: () => refresh(true),
       close,
-      async signIn(username, password, name, code) {
+      async emailRequired() {
+        try {
+          const { data } = await request("/accounts/registration", "GET", undefined, false);
+          requireThat(typeof data.email_required === "boolean");
+          return data.email_required;
+        } catch (error) {
+          if (error.code === 404 || error.code === 405) return false;
+          throw error;
+        }
+      },
+      async emailCode(code, email) {
+        const { data } = await request("/accounts/email-code", "POST", { code, email }, false);
+        requireThat(data.ok === true);
+      },
+      async signIn(username, password, name, code, email, pin) {
         requireThat(!grant && username && password && name, "请填写用户名、登录密码和设备名称。");
         const data = { username, password, name };
         if (code !== undefined) {
           requireThat(code, "注册需要邀请码，重设登录密码需要恢复码。");
           data.code = code;
+          if (email && code.startsWith("invite-")) {
+            data.email = email;
+            data.email_code = pin;
+          }
         }
         return accept((await request("/accounts/" + (code ? "register" : "login"), "POST", data, false)).data);
       },

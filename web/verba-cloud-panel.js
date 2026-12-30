@@ -306,7 +306,12 @@
         '<input id="vf-user" class="input-control" autocapitalize="none" spellcheck="false" maxlength="32" enterkeyhint="next">' +
         '<label for="vf-password">登录密码</label><input id="vf-password" class="input-control" type="password">' +
         '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="new-password">' +
-        '<label for="vf-code">邀请码</label><input id="vf-code" class="input-control" type="password" autocomplete="off"></div>' +
+        '<label for="vf-code">邀请码</label><input id="vf-code" class="input-control" type="password" autocomplete="off">' +
+        '<label for="vf-email" hidden>邮箱</label><input id="vf-email" hidden class="input-control" type="email" autocomplete="email" maxlength="254">' +
+        '<label for="vf-pin" hidden>邮箱验证码</label><div class="vf-email-row" hidden>' +
+        '<input id="vf-pin" class="input-control" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" maxlength="6">' +
+        '<button id="vf-send" class="btn-secondary" type="button">获取验证码</button></div>' +
+        '<p id="vf-sent" role="status" class="muted" hidden></p></div>' +
         '<label class="cloud-auto-sync" data-remember><input id="vf-remember" type="checkbox" checked> 保持登录（公用设备请取消）</label>' +
         '<p data-temporary class="muted" hidden>备用站仅本次登录。需要保持登录时请使用 <a href="https://red2blue.xyz/" target="_blank" rel="noopener noreferrer">正式站</a>。两站的本机记录独立保存。</p>' +
         '<button type="submit" id="vf-join" class="btn-primary">登录</button>' +
@@ -361,7 +366,31 @@
         list.append(button);
       };
       let busy = false, mode = "login";
+      let emailRequired, mailTimer, resendAfter = 0;
       const address = cloud.defaultService(root.location) || root.location.origin;
+      function mailFields() {
+        const show = mode === "register" && emailRequired === true;
+        for (const node of panel.querySelectorAll('[for="vf-email"], #vf-email, [for="vf-pin"], .vf-email-row, #vf-sent')) {
+          node.hidden = !show;
+        }
+        clearTimeout(mailTimer);
+        if (!show || !panel.isConnected) return;
+        const left = Math.ceil((resendAfter - Date.now()) / 1000);
+        get("#vf-send").disabled = busy || gate.busy || restoring || left > 0;
+        get("#vf-send").textContent = left > 0 ? left + " 秒后重发" : "获取验证码";
+        if (left > 0) mailTimer = setTimeout(mailFields, 1000);
+      }
+      async function policy() {
+        if (emailRequired !== undefined) return;
+        const client = cloud.connect(address);
+        try { emailRequired = await client.emailRequired(); }
+        finally { client.close(); mailFields(); }
+      }
+      function emailInput() {
+        const email = get("#vf-email");
+        if (!email.value.trim() || !email.validity.valid) throw Error("请填写有效的邮箱地址。");
+        return email.value.trim();
+      }
       function loginPreference() {
         const temporary = cloud.temporaryLogin(root.location, address);
         get("[data-remember]").hidden = temporary;
@@ -373,6 +402,7 @@
       }
       function clearCredentials() {
         get("#vf-password").value = get("#vf-again").value = get("#vf-code").value = "";
+        get("#vf-email").value = get("#vf-pin").value = get("#vf-sent").textContent = "";
       }
       get("#vf-remember").onchange = e => { rememberLogin = e.target.checked; };
       function selectMode(value) {
@@ -382,7 +412,13 @@
         get("[data-hint]").hidden = login;
         get("[data-hint]").textContent = reset ? "请输入原用户名和上次保存的恢复码。重置后其他设备需重新登录。" :
           "用户名 3–32 个字，支持中文。注册后请保存恢复码，忘记密码时需要用到。";
-        get("#vf-user").placeholder = "输入用户名";
+        get('[for="vf-user"]').textContent = login ? "用户名或邮箱" : "用户名";
+        get("#vf-user").maxLength = login ? 254 : 32;
+        get("#vf-user").placeholder = login ? "输入用户名或邮箱" : "输入用户名";
+        mailFields();
+        if (mode === "register") policy().catch(() => {
+          if (mode === "register" && panel.isConnected) report("需要处理", "暂时无法读取注册要求，提交时会重试。");
+        });
         get('[for="vf-password"]').textContent = reset ? "新密码" : "登录密码";
         get("#vf-password").placeholder = login ? "输入登录密码" : "6–128 个字符";
         get("#vf-password").enterKeyHint = login ? "go" : "next";
@@ -442,6 +478,7 @@
           detail === "已保持登录。" || detail === "登录已恢复。" ? hint : detail;
         get("#vf-detail").textContent = linked ? [live, navigator.onLine ? note : ""].filter(Boolean).join(" · ") : detail;
         panel.querySelectorAll("button, [data-login] input:not(#vf-remember)").forEach(b => { b.disabled = busy || gate.busy || restoring; });
+        mailFields();
       };
       function handle(fn) {
         return async () => {
@@ -454,6 +491,21 @@
           finally { busy = false; renderStatus(); }
         };
       }
+      get("#vf-code").oninput = get("#vf-email").oninput = () => {
+        get("#vf-pin").value = get("#vf-sent").textContent = "";
+      };
+      get("#vf-send").onclick = handle(async () => {
+        const code = get("#vf-code").value.trim();
+        if (mode !== "register" || !emailRequired || resendAfter > Date.now()) return;
+        if (!code.startsWith("invite-")) throw Error("请先填写邀请码。");
+        const client = cloud.connect(address);
+        try { await client.emailCode(code, emailInput()); }
+        finally { client.close(); }
+        resendAfter = Date.now() + 60000;
+        get("#vf-pin").value = "";
+        get("#vf-sent").textContent = "验证码已发送，5 分钟内有效。请留意垃圾邮件。";
+        report("", "");
+      });
       const join = handle(async () => {
         if (api) return;
         const method = mode, code = method === "login" ? undefined : get("#vf-code").value.trim();
@@ -465,10 +517,15 @@
         }
         if (method !== "login" && password !== get("#vf-again").value) throw Error("两次密码不一致。");
         if (method === "register" && !code.startsWith("invite-")) throw Error("请填写有效的邀请码。");
+        if (method === "register") await policy();
+        const email = method === "register" && emailRequired ? emailInput() : undefined;
+        const pin = get("#vf-pin").value.trim();
+        if (email && !/^\d{6}$/.test(pin)) throw Error("请填写 6 位邮箱验证码。");
         if (method === "reset" && !code.startsWith("recover-")) throw Error("请填写注册或上次重置时保存的恢复码。");
         const client = cloud.connect(address);
         get("#vf-password").value = get("#vf-again").value = "";
-        const recovery = await client.signIn(username, password, "网页浏览器", code);
+        const recovery = await client.signIn(username, password, "网页浏览器", code, email, pin);
+        clearCredentials();
         api = client;
         const tempStored = publishLogin("");
         get("#vf-code").value = get("#vf-user").value = "";

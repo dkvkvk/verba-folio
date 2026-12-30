@@ -49,6 +49,17 @@ python -m cloud_server --db ../verba-private/study.sqlite serve --origin http://
 - Web 和 Qt 本机测试可填 `http://127.0.0.1:8787`。Android 调试包用 `adb reverse tcp:8787 tcp:8787` 后填同一地址，测试后执行 `adb reverse --remove tcp:8787`。Android 正式包要求 HTTPS。其他设备要使用可信、独立的 HTTPS 入口。
 - 服务面向小范围邀请使用。自行部署时需核验可信来源、独立域名、代理及日志、TLS、上传限制、备份、容量、重启与回退。网页的不同路径共享来源，同一来源下的可执行代码都必须可信。服务不提供开放注册、邮件或短信找回。
 
+## 注册邮箱和发信
+
+未配置邮件的原有部署继续使用邀请码。启用后，注册页会在邀请码下方显示邮箱和验证码。先领取邀请，输入邮箱，点「获取验证码」并填写最新一封邮件中的 6 位数字。新账号可用用户名或验证过的邮箱登录，旧账号仍使用原用户名。忘记密码继续使用用户名和恢复码。验证邮箱仅用于注册和登录。删除账号会一并移除邮箱关联。
+
+1. 在 [Resend 域名面板](https://resend.com/domains) 添加专用发信子域名，例如 `mail.example.org`。在 DNS 管理台只加当前面板列出的发信记录。部分区域使用 DKIM TXT 和两条仅 DNS 的 CNAME，另一些使用 DKIM TXT、退信 MX 和 SPF TXT。按面板确认名称、类型、值和优先级，不要叠加两套记录。不要改根域名的 MX、网站地址或收件服务。参考 [Cloudflare 配置说明](https://resend.com/docs/guides/dns/cloudflare)。
+2. 待域名状态为 Verified 后，使用仅可从该子域名发送的 Resend 密钥。在同步服务的私密运行环境中配置 `VERBA_RESEND_API_KEY` 和 `VERBA_MAIL_FROM`（例如 `verify@mail.example.org`）。密钥不可放在网页、客户端、Git、日志或命令行参数里。管理台不需要该密钥。使用免费套餐，保持关闭付费扩容。
+3. 先备份数据库和对应的同步密钥，更新三个客户端，再启动单进程同步服务。新版本首次带两个配置项启动时，将邮箱要求记录到库中。随后即使发信密钥缺失也不会退回仅凭邀请注册。已登录设备的同步和已有账号登录不依赖邮件。旧客户端可在新网页上完成注册。不要用旧后端接管已启用验证的新注册流。
+4. 从 `GET /v1/accounts/registration` 检查 `email_required`。客户端只在打开注册页时查询。发送接口 `POST /v1/accounts/email-code` 只接收邀请码和邮箱，先验证邀请，再将收件地址与验证码发给 Resend。注册事务同时核对邀请、邮箱和验证码，成功后消耗邀请。开启后直接用邀请码请求旧配对接口不能创建档案。
+
+验证码有效 5 分钟，最多试 5 次。重发或重启会使旧码失效。每个邮箱或邀请发送间隔至少 60 秒，每 24 小时最多申请 5 次。整个数据库在滚动 24 小时内最多尝试 90 次、31 天内最多 2700 次，失败请求也占用名额。此限制不包含同一 Resend 团队的其他应用。邮箱以小写保存到独立表，SQLite 备份中也有邮箱。发送计数使用摘要，在后续发信时清理过期行。禁止将反向代理请求体写入日志。
+
 ## 数据、失败与恢复
 
 登录密码仅供服务验证，SQLite 保存 Argon2id 哈希。客户端继续使用 `verba-folio-sync-1` 和 `verba-folio-encrypted-1`，服务只接收符合既有格式的密文信封。服务可见用户名、设备名、授权摘要、档案和版本标识、时间、大小及操作类别。请妥善保护数据库及其备份。[密码哈希库说明](https://argon2-cffi.readthedocs.io/en/stable/api.html)
@@ -90,7 +101,7 @@ python -m cloud_server --db ../verba-private/rehearsal.sqlite recover ARCHIVE_ID
 ### 开发验证
 
 ```sh
-python -B -m unittest -v cloud_server.test_api cloud_server.test_restart cloud_server.test_admin
+python -B -m unittest -v cloud_server.test_api cloud_server.test_restart cloud_server.test_admin cloud_server.test_mail
 node --test scripts/check-cloud.cjs
 node scripts/check-cloud-browser.cjs
 node scripts/check-cloud-admin-browser.cjs

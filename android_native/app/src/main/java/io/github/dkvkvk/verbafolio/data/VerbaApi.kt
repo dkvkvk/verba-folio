@@ -18,6 +18,12 @@ internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String 
         "wrong_password" -> "当前密码不正确，账号未删除。"
         "account_required" -> "请用用户名和密码登录后再删除账号。"
         "invalid_login" -> "用户名或登录密码不正确。"
+        "email_required" -> "请重新打开注册页，验证邮箱后再注册。"
+        "email_format" -> "请填写有效的邮箱地址。"
+        "invalid_invite" -> "邀请码无效或已过期。"
+        "invalid_email_code" -> "邮箱验证码无效或已过期，请核对最新邮件。"
+        "mail_unavailable" -> "暂时无法发送邮件，请稍后重试。"
+        "mail_limit" -> "发送次数已达上限，请稍后重试。"
         "username_format" -> "用户名用 3–32 个汉字、字母、数字、短横线或下划线。"
         "password_length" -> "登录密码需要 6–128 个字符。"
         "registration_failed" -> "注册未完成，请核对用户名和邀请或恢复信息。"
@@ -159,11 +165,35 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
         return accountKey
     }
 
-    fun signIn(name: String, user: String, password: String, code: String? = null): String {
+    fun emailRequired(): Boolean = try {
+        val required = request("/accounts/registration", auth = false).payload?.get("email_required")
+        when (required) {
+            JsonPrimitive(true) -> true
+            JsonPrimitive(false) -> false
+            else -> error("暂时无法读取注册要求，请稍后重试。")
+        }
+    } catch (failure: CloudFailure) {
+        if (failure.status == 404 || failure.status == 405) false else throw failure
+    }
+
+    fun emailCode(invite: String, email: String) {
+        val result = post("/accounts/email-code", buildJsonObject {
+            put("code", invite.trim())
+            put("email", email.trim())
+        }, false)
+        check(result["ok"] == JsonPrimitive(true)) { "暂时无法发送邮件，请稍后重试。" }
+    }
+
+    fun signIn(name: String, user: String, password: String, code: String? = null,
+               email: String = "", pin: String = ""): String {
         check(grant == null)
         val data = buildJsonObject {
             put("name", name.trim()); put("username", user.trim()); put("password", password)
             if (code != null) put("code", code.trim())
+            if (code?.startsWith("invite-") == true && email.isNotBlank()) {
+                put("email", email.trim())
+                put("email_code", pin.trim())
+            }
         }
         return accept(post(if (code == null) "/accounts/login" else "/accounts/register", data, false))
     }

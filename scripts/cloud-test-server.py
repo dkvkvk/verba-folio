@@ -20,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--origin", action="append", default=[])
     parser.add_argument("--admin", action="store_true")
+    parser.add_argument("--mail", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="vf-local-") as tmp, socket.socket() as listener:
         store = Store(Path(tmp) / "test.sqlite")
@@ -42,7 +43,9 @@ def main():
             app = admin_for(AdminStore(store.path), url, key_file)
             config = dict(url=url, setup=setup)
         else:
-            app = app_for(store, args.origin, auth_rate=200)
+            def mailbox(email, pin):
+                print(json.dumps(dict(email=email, pin=pin)), flush=True)
+            app = app_for(store, args.origin, auth_rate=200, mail_sender=mailbox if args.mail else None)
             config = dict(url=url, invites=[store.invite() for _ in range(5)])
         server = uvicorn.Server(uvicorn.Config(app,
             host="127.0.0.1", port=port, ws="none", proxy_headers=False, access_log=False, log_level="error"))

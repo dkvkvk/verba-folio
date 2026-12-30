@@ -48,6 +48,32 @@ private fun grant() = buildJsonObject {
 }
 
 class CloudInteropTest {
+    @Test fun emailRegistrationRequiresAnInviteAndPreservesLeadingZeroes() {
+        MockWebServer().use { server ->
+            server.start()
+            val api = VerbaApi(server.url("/").toString())
+            val email = "example-registration+mobile@example.org"
+            server.enqueue(response(buildJsonObject { put("email_required", true) }))
+            assertTrue(api.emailRequired())
+            assertEquals("/v1/accounts/registration", server.takeRequest().path)
+            server.enqueue(response(buildJsonObject { put("ok", true) }))
+            api.emailCode("invite-example", email)
+            val sent = server.takeRequest()
+            assertEquals("/v1/accounts/email-code", sent.path)
+            assertFalse(sent.body.readUtf8().contains("password"))
+            server.enqueue(response(grant()))
+            api.signIn("phone", "tester", "mock-only", "invite-example", email, "012345")
+            val request = server.takeRequest()
+            assertEquals("/v1/accounts/register", request.path)
+            val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+            assertEquals(JsonPrimitive(email), body["email"])
+            assertEquals(JsonPrimitive("012345"), body["email_code"])
+            server.enqueue(response(grant()))
+            VerbaApi(server.url("/").toString()).signIn("phone", email, "mock-only")
+            assertTrue(server.takeRequest().body.readUtf8().contains(email))
+        }
+    }
+
     @Test fun managedSyncNeedsNoPassphraseAndStoresOnlyTheGrant() = runBlocking {
         MockWebServer().use { server ->
             server.start()
