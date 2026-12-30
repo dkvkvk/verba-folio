@@ -158,3 +158,173 @@ class MailTests(unittest.TestCase):
             self.assertEqual(payload["to"], [self.email])
             self.assertNotIn(self.invite, str(payload))
             self.assertIn("012345", payload["text"])
+
+    def test_internal_mail_send_auth_failover_attachments_and_split_stats(self):
+        import base64
+        from .admin import AdminStore, admin_for, initialize
+        from .store import digest
+
+        shared_key = secrets.token_urlsafe(32)
+        config = {
+            "VERBA_MAIL_FROM": "verify@mail.red2blue.xyz",
+            "VERBA_RESEND_API_KEY": secrets.token_hex(20),
+            "VERBA_SENDER_API_KEY": secrets.token_hex(20),
+            "VERBA_MAILTRAP_API_TOKEN": secrets.token_hex(20),
+            "VERBA_POSTMARK_SERVER_TOKEN": secrets.token_hex(20),
+            "VERBA_POSTMARK_FROM": "noreply@red2blue.xyz",
+            "VERBA_MAILJET_API_KEY": secrets.token_hex(20),
+            "VERBA_MAILJET_SECRET_KEY": secrets.token_hex(20),
+            "VERBA_MAILJET_FROM": "verify@notify.red2blue.xyz",
+            "VERBA_ELASTIC_API_KEY": secrets.token_hex(20),
+            "VERBA_ELASTIC_FROM": "noreply@red2blue.xyz",
+        }
+        routes = sender_from_env(config)
+        # Disabled when no internal key is configured.
+        with TestClient(app_for(self.store, mail_sender=routes)) as disabled:
+            res = disabled.post("/v1/internal/mail-send", json={"from": "admin@red2blue.xyz",
+                                                                "to": ["ext@example.org"],
+                                                                "subject": "Hi", "text": "Body"})
+            self.assertEqual((res.status_code, res.json()["error"]), (503, "internal_mail_disabled"))
+
+        setup = secrets.token_urlsafe(24)
+        key_file = self.store.path.with_name("admin-passkey.json")
+        initialize(key_file, digest(setup), self.now)
+        key_file.chmod(0o600)
+        admin_origin = "https://admin.example.invalid"
+
+        with TestClient(app_for(self.store, mail_sender=routes, internal_mail_key=shared_key)) as api, \
+                TestClient(admin_for(AdminStore(self.store.path, lambda: self.now), admin_origin, key_file,
+                                     clock=lambda: self.now),
+                           base_url=admin_origin, headers={"Origin": admin_origin}) as admin:
+            with patch("cloud_server.admin.Passkeys.finish"):
+                admin.post("/api/login", json={"ticket": "fixture", "credential": {}})
+
+            # Enable postmark (1), sender (2), mailtrap (3), resend (4), mailjet (5), elastic (6)
+            state = admin.post("/api/mail", json={}).json()
+            order = ["postmark", "sender", "mailtrap", "resend", "mailjet", "elastic"]
+            for idx, prov in enumerate(order, 1):
+                state = admin.post("/api/mail/update", json={
+                    "id": prov, "position": idx, "enabled": True,
+                    "daily": 100, "monthly": 1000, "revision": state["revision"]
+                }).json()
+
+            msg = {
+                "from": "Admin <admin@red2blue.xyz>",
+                "to": ["external@example.org"],
+                "subject": "Greetings",
+                "html": "<p>Hello</p>",
+                "text": "Hello",
+            }
+            # Missing or wrong shared key must be rejected with 401.
+            for bad_headers in ({}, {"X-Verba-Mail-Key": "wrong-secret"}, {"X-Verba-Mail-Key": shared_key + "x"}):
+                denied = api.post("/v1/internal/mail-send", json=msg, headers=bad_headers)
+                self.assertEqual((denied.status_code, denied.json()["error"]), (401, "invalid_mail_key"))
+
+            good_headers = {"X-Verba-Mail-Key": shared_key}
+            # 1) Single recipient without attachment: postmark is pending review (422), automatically falls back to sender!
+            with patch("httpx.post") as post:
+                post.side_effect = [
+                    httpx.Response(422, json={"ErrorCode": 412, "Message": "Pending approval"}),
+                    httpx.Response(200, json={"success": True, "id": "snd-001"}),
+                ]
+                res = api.post("/v1/internal/mail-send", json=msg, headers=good_headers)
+                self.assertEqual(res.status_code, 200, res.text)
+                self.assertEqual(res.json(), {"ok": True, "provider": "sender", "channel": "Sender", "id": "snd-001"})
+                self.assertEqual(post.call_count, 2)
+                # Sender uses verified root domain red2blue.xyz directly.
+                sender_payload = post.call_args_list[1].kwargs["json"]
+                self.assertEqual(sender_payload["from"], {"email": "admin@red2blue.xyz", "name": "Admin"})
+
+            # 2) Rich mail with CC, BCC, reply headers, and base64 attachment:
+            # postmark (429 limited), sender (skipped automatically for attachments/cc/bcc!), mailtrap succeeds!
+            att_b64 = base64.b64encode(b"PDF-DATA").decode("ascii")
+            rich_msg = {
+                "from": "Admin <admin@red2blue.xyz>",
+                "to": ["one@example.org", "two@example.org"],
+                "cc": ["cc@example.org", "one@example.org"],
+                "bcc": ["bcc@example.org"],
+                "subject": "Report",
+                "html": "<p>See <img src='cid:logo1'></p>",
+                "text": "See attachment",
+                "headers": {"In-Reply-To": "<msg-1@red2blue.xyz>", "References": "<msg-1@red2blue.xyz>"},
+                "attachments": [
+                    {"filename": "report.pdf", "content": att_b64, "contentType": "application/pdf"},
+                    {"filename": "logo.png", "content": "data:image/png;base64," + att_b64,
+                     "contentType": "image/png", "contentId": "<logo1>"},
+                ],
+            }
+            with patch("httpx.post") as post:
+                post.side_effect = [
+                    httpx.Response(429, json={"message": "rate limit"}),
+                    httpx.Response(200, json={"success": True, "message_ids": ["mt-99"]}),
+                ]
+                res = api.post("/v1/internal/mail-send", json=rich_msg, headers=good_headers)
+                self.assertEqual(res.status_code, 200, res.text)
+                self.assertEqual(res.json(), {"ok": True, "provider": "mailtrap", "channel": "Mailtrap", "id": "mt-99"})
+                self.assertEqual([c.args[0] for c in post.call_args_list],
+                                 ["https://api.postmarkapp.com/email", "https://send.api.mailtrap.io/api/send"])
+                mt_payload = post.call_args_list[1].kwargs["json"]
+                self.assertEqual(mt_payload["from"], {"email": "admin@notify.red2blue.xyz", "name": "Admin"})
+                self.assertEqual(mt_payload["reply_to"], {"email": "admin@red2blue.xyz"})
+                self.assertEqual(mt_payload["cc"], [{"email": "cc@example.org"}])
+                self.assertEqual(mt_payload["bcc"], [{"email": "bcc@example.org"}])
+                self.assertEqual(len(mt_payload["attachments"]), 2)
+                self.assertEqual(mt_payload["attachments"][1]["disposition"], "inline")
+                self.assertEqual(mt_payload["attachments"][1]["content_id"], "logo1")
+
+            # 3) Test remaining providers (resend, mailjet, elastic with multipart attachments) when earlier ones fail:
+            with patch("httpx.post") as post:
+                post.side_effect = [
+                    # postmark is still in 60s cooldown from 429; sender is skipped for attachments;
+                    # mailtrap rejects (403); resend rate-limited (429); mailjet under review (401); elastic succeeds!
+                    httpx.Response(403, json={"errors": ["forbidden"]}),
+                    httpx.Response(429, json={"message": "daily quota"}),
+                    httpx.Response(401, json={"ErrorMessage": "unauthorized"}),
+                    httpx.Response(200, json={"blockers": [], "data": {"TransactionId": "el-777"}}),
+                ]
+                res = api.post("/v1/internal/mail-send", json=rich_msg, headers=good_headers)
+                self.assertEqual(res.status_code, 200, res.text)
+                self.assertEqual(res.json(), {"ok": True, "provider": "elastic", "channel": "Elastic Email", "id": "el-777"})
+                self.assertEqual([c.args[0] for c in post.call_args_list], [
+                    "https://send.api.mailtrap.io/api/send",
+                    "https://api.resend.com/emails",
+                    "https://api.mailjet.com/v3.1/send",
+                    "https://api.elasticemail.com/v5/emails/transactional/with-attachments",
+                ])
+                # Resend adapted domain to mail.red2blue.xyz and kept Reply-To admin@red2blue.xyz
+                rs_payload = post.call_args_list[1].kwargs["json"]
+                self.assertEqual(rs_payload["from"], "Admin <admin@mail.red2blue.xyz>")
+                self.assertEqual(rs_payload["reply_to"], "admin@red2blue.xyz")
+                # Mailjet split regular and inlined attachments and adapted sender to verify@notify.red2blue.xyz
+                mj_item = post.call_args_list[2].kwargs["json"]["Messages"][0]
+                self.assertEqual(mj_item["From"], {"Email": "verify@notify.red2blue.xyz", "Name": "Admin"})
+                self.assertEqual(mj_item["ReplyTo"], {"Email": "admin@red2blue.xyz"})
+                self.assertEqual(len(mj_item["Attachments"]), 1)
+                self.assertEqual(len(mj_item["InlinedAttachments"]), 1)
+                # Elastic used multipart/form-data with raw attachment bytes
+                self.assertIn("message", post.call_args_list[3].kwargs["data"])
+                self.assertEqual(len(post.call_args_list[3].kwargs["files"]), 2)
+
+            # 4) Also send one registration verification code (postmark & resend in 60s cooldown, sender gets it!)
+            with patch("httpx.post", return_value=httpx.Response(200, json={"success": True})) as post:
+                code_res = api.post("/v1/accounts/email-code", json={"code": self.invite, "email": self.email})
+                self.assertEqual(code_res.status_code, 200)
+
+            # 5) Check management UI overview separates verification codes vs cloud-mail counts and leaks no PII!
+            mail_view = admin.post("/api/mail", json={}).json()
+            by_id = {r["id"]: r for r in mail_view["channels"]}
+            self.assertEqual((by_id["sender"]["usedDay"], by_id["sender"]["codeDay"], by_id["sender"]["cloudMailDay"],
+                              by_id["sender"]["codeAccepted"], by_id["sender"]["cloudMailAccepted"]),
+                             (2, 1, 1, 1, 1))
+            self.assertEqual((by_id["mailtrap"]["usedDay"], by_id["mailtrap"]["codeDay"],
+                              by_id["mailtrap"]["cloudMailDay"], by_id["mailtrap"]["cloudMailAccepted"]),
+                             (2, 0, 2, 1))
+            self.assertEqual((by_id["elastic"]["usedDay"], by_id["elastic"]["cloudMailDay"],
+                              by_id["elastic"]["cloudMailAccepted"]),
+                             (1, 1, 1))
+            self.assertEqual((by_id["postmark"]["usedDay"], by_id["postmark"]["cloudMailDay"],
+                              by_id["postmark"]["failed"]),
+                             (2, 2, 2))
+            raw_db = self.store.path.read_bytes().decode("latin1")
+            for secret_or_pii in (shared_key, "external@example.org", "Report", "Greetings", "PDF-DATA"):
+                self.assertNotIn(secret_or_pii, raw_db)

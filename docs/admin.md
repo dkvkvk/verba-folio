@@ -61,7 +61,13 @@
 
 本站按滚动时间窗口统计发信尝试。平台的免费额度、账单周期和其他网站用量可能不同，填写时请预留余量。管理员设置即时生效，重启和更换密钥后仍保留。服务器侧的 `VERBA_<服务标识>_DAILY_LIMIT` 和 `VERBA_<服务标识>_MONTHLY_LIMIT` 提供该服务的默认值，例如 `VERBA_SENDER_DAILY_LIMIT` 和 `VERBA_SENDER_MONTHLY_LIMIT`。未接入时使用表中默认值。
 
-独立管理台的 `POST /api/mail` 返回各渠道的 `daily`、`monthly`、`defaultDay`、`defaultMonth`、`usedDay` 和 `usedMonth`。在已登录的同源管理会话中，`POST /api/mail/update` 只传 `id`、`revision`、`daily`、`monthly` 即可调整额度，使用最新的 `revision` 防止覆盖其他窗口的新设置。若同时修改顺序和启用状态，再一并提供 `position` 与 `enabled`。
+独立管理台的 `POST /api/mail` 返回各渠道的 `daily`、`monthly`、`defaultDay`、`defaultMonth`、`usedDay`、`usedMonth`，以及区分来源的 `codeDay`、`codeMonth`、`cloudMailDay`、`cloudMailMonth`、`codeAccepted` 和 `cloudMailAccepted`。在已登录的同源管理会话中，`POST /api/mail/update` 只传 `id`、`revision`、`daily`、`monthly` 即可调整额度，使用最新的 `revision` 防止覆盖其他窗口的新设置。若同时修改顺序和启用状态，再一并提供 `position` 与 `enabled`。
+
+### 内部发信接口（cloud-mail 接入）
+
+同步服务提供 `POST /v1/internal/mail-send`，供 `cloud-mail` 通过共享密钥调用。服务端须在环境变量（或 `0600` 私有配置 `verba-mail-extra.env`）中配置至少 24 位可打印 ASCII 的 `VERBA_INTERNAL_MAIL_KEY`，请求头携带 `X-Verba-Mail-Key`。未配置时返回 `503 internal_mail_disabled`，密钥不匹配时按固定长度摘要常量时间比对并返回 `401 invalid_mail_key`。密钥不写入数据库、前端页面或仓库。
+
+请求 JSON 支持 `from`、`to`、`cc`、`bcc`、`subject`、`html`、`text`、`attachments`（base64，含内嵌 `contentId`）及回复头 `headers`。接口复用管理台配置的渠道优先级、24 小时 / 31 天额度上限与自动切换逻辑：未接入、未启用、额度耗尽、限流或审核未通过拒绝受理的渠道会自动跳过，发件地址自动适配各渠道已验证发件域名并保留原发件人 `Reply-To`，返回 `{"ok": true, "provider": "...", "channel": "...", "id": "..."}`。调用记录只写入渠道与结果，不落库收件人或邮件正文，并在管理台「邮箱管理」中与注册验证码用量分开统计。
 
 每次申请先按邀请码和收件人限流。渠道本机额度耗尽时跳过，明确返回 HTTP 429 时尝试下一家。超时或响应不明时停止重发，避免多封邮件。各渠道按发送尝试分别计数，用户申请仍只算一次。受理仅代表发信接口确认接收。后台不显示收件人、验证码、邀请码内容及服务商原始响应。
 

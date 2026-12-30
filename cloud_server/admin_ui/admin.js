@@ -379,12 +379,12 @@ const mailPanel = (() => {
     resetConnection();
     show(false);
     byId("mailData").hidden = true;
-    for (const id of [...values, "mailRows", "mailNotice", "mailHint", "mailTitle",
+    for (const id of [...values, "mailAcceptedSplit", "mailRows", "mailNotice", "mailHint", "mailTitle",
                       "mailCap", "mailUpdated", "mailError", "mailWhy", "mailLimitError",
                       "mailDayUsage", "mailMonthUsage"]) byId(id).replaceChildren();
     byId("mailForm").reset();
   }
-  function meter(channel, label, value, max, input) {
+  function meter(channel, label, value, max, codeValue, cloudValue, input) {
     const button = element("button", "");
     button.type = "button";
     button.className = "mail-usage edit-limit";
@@ -398,7 +398,9 @@ const mailPanel = (() => {
     bar.max = max;
     bar.value = Math.min(value, max);
     bar.setAttribute("aria-hidden", "true");
-    button.append(element("small", label), numbers, bar);
+    const split = element("span", "验证码 " + (codeValue || 0) + " · cloud-mail " + (cloudValue || 0));
+    split.className = "usage-split";
+    button.append(element("small", label), numbers, bar, split);
     return button;
   }
   function row(channel, first) {
@@ -440,18 +442,21 @@ const mailPanel = (() => {
     probe.onclick = () => openTest(channel);
     buttons.append(change, probe);
     state.className = "mail-state";
-    item.append(name, state, meter(channel, "近 24 小时", channel.usedDay, channel.daily, day),
-      meter(channel, "近 31 天", channel.usedMonth, channel.monthly, month), buttons);
+    item.append(name, state,
+      meter(channel, "近 24 小时", channel.usedDay, channel.daily, channel.codeDay, channel.cloudMailDay, day),
+      meter(channel, "近 31 天", channel.usedMonth, channel.monthly, channel.codeMonth, channel.cloudMailMonth, month),
+      buttons);
     return item;
   }
   function renderMail(data) {
     model = data;
     const channels = data.channels, live = channels.filter(p => p.available);
-    const sum = prop => channels.reduce((n, p) => n + p[prop], 0);
-    byId("mailUpdated").textContent = "验证码与测试邮件 · 更新于 " + date(data.now).slice(11);
+    const sum = prop => channels.reduce((n, p) => n + (p[prop] || 0), 0);
+    byId("mailUpdated").textContent = "验证码、cloud-mail 与测试邮件 · 更新于 " + date(data.now).slice(11);
     byId("mailFirst").textContent = live[0]?.name || "暂无";
     byId("mailReady").textContent = live.length + " / " + channels.length;
     byId("mailAccepted").textContent = sum("accepted");
+    byId("mailAcceptedSplit").textContent = "验证码 " + sum("codeAccepted") + " · cloud-mail " + sum("cloudMailAccepted");
     byId("mailFailed").textContent = sum("failed");
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
     if (testing) showTestUsage(channels.find(p => p.id === testing.channel.id));
@@ -606,13 +611,15 @@ const mailPanel = (() => {
     const check = input => /^\d+$/.test(input.value) && input.validity.valid;
     const okDay = check(day), okMonth = check(month);
     const reversed = okDay && okMonth && month.valueAsNumber < day.valueAsNumber;
-    function usage(input, used, valid) {
+    function usage(input, used, codeUsed, cloudUsed, valid) {
       input.setAttribute("aria-invalid", String(!valid));
       const left = Math.max(0, input.valueAsNumber - used);
-      byId(input.id + "Usage").textContent = "已用 " + used + (valid ? " · 剩余 " + left : "");
+      byId(input.id + "Usage").textContent = "已用 " + used +
+        "（验证码 " + (codeUsed || 0) + " · cloud-mail " + (cloudUsed || 0) + "）" +
+        (valid ? " · 剩余 " + left : "");
     }
-    usage(day, editing.usedDay, okDay);
-    usage(month, editing.usedMonth, okMonth && !reversed);
+    usage(day, editing.usedDay, editing.codeDay, editing.cloudMailDay, okDay);
+    usage(month, editing.usedMonth, editing.codeMonth, editing.cloudMailMonth, okMonth && !reversed);
     let message = "";
     if (!okDay || !okMonth) message = "请填写 1 到 " + day.max + " 之间的整数。";
     else if (reversed) message = "31 天上限不能低于 24 小时上限。";

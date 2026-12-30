@@ -35,10 +35,15 @@ class Source:
     deliver: Callable[[str, str], None]
     probe: Callable[[str], None] | None = None
     generation: str = ""
+    send_mail: Callable[..., str] | None = None
 
 
 class Limited(Exception):
     """Explicit refusal before accepting a message. Never retry an ambiguous delivery."""
+
+
+class Rejected(Exception):
+    """Explicit non-acceptance before delivery (unapproved, auth failure or HTTP error)."""
 
 
 def publish_sources(db, sources):
@@ -86,23 +91,31 @@ def _usage(db, now):
     legacy = "m.provider" if has_provider else "'resend'"
     sql = f"""
         WITH attempts AS (
-            SELECT ts,provider,outcome,invite LIKE 'test:%' AS probe FROM mail_delivery WHERE ts>?
+            SELECT ts,provider,outcome,ts>? AS today,
+                   invite LIKE 'test:%' AS probe,invite LIKE 'cloudmail:%' AS relay
+            FROM mail_delivery WHERE ts>?
             UNION ALL
-            SELECT m.ts,{legacy},'unknown',0 FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
+            SELECT m.ts,{legacy},'unknown',m.ts>?,0,0 FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
                 SELECT 1 FROM mail_delivery d WHERE d.ts=m.ts AND d.invite=m.invite)
         )
-        SELECT provider, count(CASE WHEN ts>? THEN 1 END) AS usedDay, count(*) AS usedMonth,
-               count(CASE WHEN ts>? AND outcome='accepted' THEN 1 END) AS accepted,
-               count(CASE WHEN ts>? AND outcome IN ('failed','limited') THEN 1 END) AS failed,
+        SELECT provider, count(CASE WHEN today THEN 1 END) AS usedDay, count(*) AS usedMonth,
+               count(CASE WHEN today AND NOT probe AND NOT relay THEN 1 END) AS codeDay,
+               count(CASE WHEN NOT probe AND NOT relay THEN 1 END) AS codeMonth,
+               count(CASE WHEN today AND relay THEN 1 END) AS cloudMailDay,
+               count(CASE WHEN relay THEN 1 END) AS cloudMailMonth,
+               count(CASE WHEN today AND NOT probe AND NOT relay AND outcome='accepted' THEN 1 END) AS codeAccepted,
+               count(CASE WHEN today AND relay AND outcome='accepted' THEN 1 END) AS cloudMailAccepted,
+               count(CASE WHEN today AND outcome='accepted' THEN 1 END) AS accepted,
+               count(CASE WHEN today AND outcome IN ('failed','limited') THEN 1 END) AS failed,
                max(CASE WHEN outcome='accepted' THEN ts END) AS lastAccepted,
                max(CASE WHEN outcome='failed' THEN ts END) AS lastError,
                max(CASE WHEN outcome='limited' THEN ts END) AS lastLimited,
                max(CASE WHEN probe THEN ts END) AS lastTest,
-               count(CASE WHEN probe AND ts>? THEN 1 END) AS testsToday
+               count(CASE WHEN today AND probe THEN 1 END) AS testsToday
         FROM attempts GROUP BY provider
     """
-    cutoff = now - 31 * DAY
-    return {row["provider"]: dict(row) for row in db.execute(sql, (cutoff, cutoff, *([now - DAY] * 4)))}
+    cutoff, day_cutoff = now - 31 * DAY, now - DAY
+    return {row["provider"]: dict(row) for row in db.execute(sql, (day_cutoff, cutoff, day_cutoff, cutoff))}
 
 
 def overview(db, now):
@@ -112,8 +125,9 @@ def overview(db, now):
     for row in rows:
         row.pop("generation")
         stats = usage.get(row["id"], {})
-        for key in ("usedDay", "usedMonth", "accepted", "failed", "lastAccepted", "lastError", "lastLimited",
-                    "lastTest", "testsToday"):
+        for key in ("usedDay", "usedMonth", "codeDay", "codeMonth", "cloudMailDay", "cloudMailMonth",
+                    "codeAccepted", "cloudMailAccepted", "accepted", "failed", "lastAccepted", "lastError",
+                    "lastLimited", "lastTest", "testsToday"):
             row[key] = stats.get(key) or 0
         row["active"] = row["enabled"] and row["configured"]
         row["available"] = (row["active"] and row["usedDay"] < row["daily"] and row["usedMonth"] < row["monthly"]

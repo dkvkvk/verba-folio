@@ -176,12 +176,14 @@ dialog::backdrop { background:#0a193c66 }
 .available { color:#116350; font-weight:600 }
 .limited { color:var(--red) }
 .mail-usage { min-width:0 }
+.stat-split { font-size:12px; line-height:1.4; color:var(--muted); margin-top:4px; overflow-wrap:anywhere }
 #mailRows .edit-limit { display:block; width:100%; padding:4px 0; border:0; text-align:left;
   color:var(--ink); font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:normal }
 #mailRows .edit-limit strong { color:var(--blue); font-weight:600; text-decoration:underline;
   text-decoration-style:dotted; text-underline-offset:3px }
 #mailRows .edit-limit:hover strong, #mailRows .edit-limit:focus-visible strong { text-decoration-style:solid }
 #mailRows .edit-limit small { display:none; margin:0 0 2px }
+#mailRows .usage-split { display:block; margin-top:4px; font-size:12px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere }
 .mail-usage progress { display:block; height:6px; margin-top:6px; border:0; border-radius:4px; width:100%; background:var(--line); accent-color:var(--blue) }
 .mail-usage progress::-webkit-progress-bar { background:var(--line); border-radius:4px }
 .mail-usage progress::-webkit-progress-value { background:var(--blue); border-radius:4px }
@@ -234,5 +236,6 @@ dialog::backdrop { background:#0a193c66 }
 #mailWhy, #mailHint { overflow-wrap:anywhere }
 @media(max-width:350px) {
   #mailDialog .mail-pair label, #mailDialog .mail-pair small, #mailRows .edit-limit { font-size:12px }
+  #mailRows .usage-split, .stat-split { font-size:11px }
   #mailDialog .mail-pair input { padding-inline:6px }
 }

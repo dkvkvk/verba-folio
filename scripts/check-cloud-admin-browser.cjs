@@ -40,6 +40,8 @@ async function exercise({url, setup}) {
     await page.locator('[data-provider="postmark"] .connect-mail').waitFor();
     assert.equal(await page.locator("#mailRows .connect-mail").count(), 6);
     assert.equal(await page.locator("#mailRows .edit-limit").count(), 12);
+    assert.match(await page.textContent("#mailAcceptedSplit"), /验证码 0 · cloud-mail 0/);
+    assert.match(await page.locator('[data-provider="mailtrap"] .usage-split').first().textContent(), /验证码 0 · cloud-mail 0/);
     const limits = page.locator('[data-provider="mailtrap"] .edit-limit');
     await limits.first().click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "mailDay");

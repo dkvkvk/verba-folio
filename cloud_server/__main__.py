@@ -7,7 +7,7 @@ from pathlib import Path
 import uvicorn
 
 from .api import app_for
-from .mail import sender_from_env, sending_config
+from .mail import internal_key_from_env, sender_from_env, sending_config
 from .mail_connections import MailConnections
 from .store import Store
 
@@ -45,7 +45,8 @@ def main():
             p.error("Supply both --tls-cert and --tls-key")
         config = sending_config(server.path.parent)
         app = app_for(server, args.origin, mail_sender=sender_from_env(config),
-                      mail_connections=MailConnections(server.path.parent, config))
+                      mail_connections=MailConnections(server.path.parent, config),
+                      internal_mail_key=internal_key_from_env(config))
         uvicorn.run(app, host="127.0.0.1", port=args.port,
                     ssl_certfile=args.tls_cert, ssl_keyfile=args.tls_key, proxy_headers=False,
                     access_log=False, limit_concurrency=16, ws="none")

@@ -16,9 +16,10 @@ from starlette.requests import ClientDisconnect
 
 from . import mail_probe
 from .store import REFRESH_TTL, Problem, Store, digest, require, username
-from .mail import Verification, mailbox
+from .mail import Verification, internal_key_from_env, mailbox
 
 LIMIT = 9 * 1024 * 1024
+INTERNAL_MAIL_LIMIT = 14 * 1024 * 1024
 META = 8192
 EXPOSE = ["ETag", "Retry-After", "X-Archive-State"]
 ALLOWED = ["Authorization", "Content-Type", "If-Match", "If-None-Match", "Idempotency-Key", "X-Verba-Web",
@@ -110,13 +111,17 @@ def error(status, code):
                         headers={"Retry-After": "60"} if status == 429 else None)
 
 
-def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_connections=None):
-    verification = Verification(store, mail_sender, mail_connections)
+def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_connections=None,
+            internal_mail_key=None):
+    if internal_mail_key is None:
+        internal_mail_key = internal_key_from_env()
+    verification = Verification(store, mail_sender, mail_connections, internal_key=internal_mail_key)
     allowed = [origin(value) for value in origins]
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False,
                   lifespan=mail_probe.lifespan(verification))
     limiter = RateLimit(auth_rate)
     accounts = RateLimit(10)
+    internal_failures = RateLimit(20)
     hashing = asyncio.Semaphore(1)
     uploads = asyncio.Semaphore(1)
 
@@ -129,7 +134,7 @@ def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_co
         headers = request.headers
         path = request.url.path
         result = None
-        if any(len(headers.getlist(name)) > 1 for name in ALLOWED + ["Origin", "Content-Length"]):
+        if any(len(headers.getlist(name)) > 1 for name in ALLOWED + ["Origin", "Content-Length", "X-Verba-Mail-Key"]):
             result = error(400, "duplicate_header")
         elif "origin" in headers and headers["origin"] not in allowed:
             result = error(403, "origin_denied")
@@ -152,6 +157,17 @@ def app_for(store: Store, origins=(), *, auth_rate=60, mail_sender=None, mail_co
     @api.get("/v1/accounts/registration")
     def registration():
         return {"email_required": verification.required}
+
+    @api.post("/v1/internal/mail-send")
+    async def internal_mail_send(req: Request):
+        try:
+            verification.verify_internal_key(req.headers.get("x-verba-mail-key"))
+        except Problem as exc:
+            if exc.status == 401 and not internal_failures.admit(req.client.host if req.client else "local"):
+                raise Problem(429, "slow_down") from None
+            raise
+        data = unpack(await read_body(req, INTERNAL_MAIL_LIMIT))
+        return await run_in_threadpool(verification.send_internal, data)
 
     @api.post("/v1/accounts/{action}")
     async def account(action: str, req: Request):
