@@ -24,6 +24,7 @@ internal data class CloudView(
     val code: String = "", val lockedFile: Boolean = false, val stays: Boolean = false,
     val mode: String = "", val resolving: Boolean = false, val otherOwner: Boolean = false,
     val checking: Boolean = false,
+    val logins: List<LoginDevice> = emptyList(),
 )
 
 internal sealed interface CloudPrompt {
@@ -67,12 +68,14 @@ internal class CloudSession(
     val resendAt = MutableStateFlow(0L)
     val prompt = MutableStateFlow<CloudPrompt?>(null)
     private var items = emptyList<CloudVersion>()
+    private var logins = emptyList<LoginDevice>()
     private var code = ""
     private var message = ""
     private fun clearSession() {
         scheduled?.cancel()
         device = null
         items = emptyList()
+        logins = emptyList()
         code = ""
     }
 
@@ -84,7 +87,8 @@ internal class CloudSession(
         }.orEmpty()
         view.value = CloudView(account, d?.unlocked == true, d?.remember == true,
             d?.automatic == true, d?.background == true, message, busy, items, code, d == null && vault.exists(),
-            d?.stay == true, d?.api?.mode.orEmpty(), d?.api?.resolvingMode == true, d?.ownsLocal(app) == false)
+            d?.stay == true, d?.api?.mode.orEmpty(), d?.api?.resolvingMode == true, d?.ownsLocal(app) == false,
+            logins = logins)
     }
 
     private fun launch(automatic: Boolean = false, logout: Boolean = false, connected: Boolean = false, work: suspend () -> Unit) {
@@ -343,7 +347,29 @@ internal class CloudSession(
 
     fun backupSecret() = device?.api?.accountKey.orEmpty()
 
+    fun devices() = launch {
+        val api = checkNotNull(device).api
+        items = emptyList()
+        logins = emptyList()
+        logins = loginDevices(api.devices(), api.device)
+        message = "每次登录单独列出，退出后保留该设备的本机学习记录。"
+    }
+
+    fun revoke(login: LoginDevice) = launch {
+        val api = checkNotNull(device).api
+        check(!login.current && login in logins && login.id != api.device) { "请刷新设备列表。" }
+        try {
+            api.revoke(login.id)
+            message = "已退出 " + login.caption + "。"
+        } catch (error: CloudFailure) {
+            if (!error.unknownDevice) throw error
+            message = "该设备已退出。"
+        }
+        logins = logins.filterNot { it.id == login.id }
+    }
+
     fun history() = launch {
+        logins = emptyList()
         val format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
         items = checkNotNull(device).api.history().map { row ->
             val version = row.str("version").toLong()

@@ -239,6 +239,9 @@ class Controller(QObject):
                     self.failed = True
                     if logout:
                         self.message = "已在本机退出，请在其他设备确认撤销。"
+                    elif isinstance(error, CloudError) and error.revoked and client is self.client:
+                        self.reset()
+                        self.message = "此设备的登录已失效，本机学习记录已保留。请重新登录。"
                     elif isinstance(error, CloudError) and (error.status in (0, 412, 429) or error.status >= 500):
                         self.retry_at = time.monotonic() + max(30, error.delay)
                         self.dirty = True

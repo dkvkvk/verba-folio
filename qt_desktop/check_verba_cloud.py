@@ -40,6 +40,16 @@ def client(handler):
 
 
 class Transport(unittest.TestCase):
+    def test_revoke_distinguishes_expired_record_from_missing_endpoint(self):
+        key = "e" * 32
+        api = client(lambda _: httpx.Response(404, json={"error": "unknown_device"}))
+        self.assertIs(api.revoke(key), False)
+        broken = client(lambda _: httpx.Response(404, text="Not Found"))
+        with self.assertRaises(CloudError):
+            broken.revoke(key)
+        with self.assertRaises(ValueError):
+            client(lambda _: httpx.Response(200, json={"ok": False})).revoke(key)
+
     def setUp(self):
         self.local = sample()
         self.puts = []
@@ -403,6 +413,55 @@ class Gui(unittest.TestCase):
                 c.activate()
                 self.assertTrue(c.other_owner)
                 self.assertFalse(c.can_auto())
+        finally:
+            panel.close()
+            panel.deleteLater()
+
+    def test_revoke_only_selected_session_and_keep_local_study(self):
+        other = "e" * 32
+        deleted = []
+        expired = False
+        def service(req):
+            if expired:
+                return httpx.Response(401, json={"error": "sign_in_again"})
+            if req.method == "DELETE":
+                deleted.append(req.url.path)
+                return httpx.Response(200, json={"ok": True})
+            return httpx.Response(200, json={"devices": [
+                dict(id=other, name="Android 平板", seen=200),
+                dict(id=GRANT["device"], name="Windows 桌面", seen=100)]})
+        c = self.c
+        c.client = client(service)
+        c.client.accept(dict(GRANT, sync_mode="account", username="学习者"))
+        with self.assertRaises(ValueError):
+            c.client.revoke(GRANT["device"])
+        panel = CloudPanel(self.window)
+        panel.show()
+        try:
+            panel.sync_toggle.click()
+            panel.device_button.click()
+            self.wait(lambda: not c.job)
+            self.assertEqual(panel.listing.count(), 2, c.message)
+            self.assertIn("当前设备", panel.listing.currentItem().text())
+            self.assertFalse(panel.action.isEnabled())
+            panel.listing.setCurrentRow(1)
+            self.assertTrue(panel.action.isEnabled())
+            with patch("verba_panel.choose", return_value=False):
+                panel.action.click()
+            self.assertFalse(deleted)
+            with patch("verba_panel.choose", return_value=True):
+                panel.action.click()
+            self.wait(lambda: not c.job)
+            self.assertEqual(deleted, ["/v1/devices/" + other])
+            self.assertEqual(panel.listing.count(), 1)
+            self.assertTrue(c.linked)
+            before = copy.deepcopy(self.window.book.items)
+            expired = True
+            panel.device_button.click()
+            self.wait(lambda: not c.job)
+            self.assertFalse(c.linked)
+            self.assertFalse(panel.listing.count())
+            self.assertEqual(self.window.book.items, before)
         finally:
             panel.close()
             panel.deleteLater()

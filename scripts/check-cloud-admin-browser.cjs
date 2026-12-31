@@ -41,6 +41,25 @@ async function exercise({url, setup}) {
     assert.equal(await page.locator("#mailRows .connect-mail").count(), 6);
     assert.equal(await page.locator("#mailRows .edit-limit").count(), 12);
     assert.match(await page.textContent("#mailAcceptedSplit"), /验证码 0 · 外部应用 0/);
+    assert.equal(await page.textContent("#mailFailed"), "2");
+    assert.ok(await page.isHidden("#quotaWarnings"));
+    await page.fill("#warningThreshold", "20");
+    assert.match(await page.textContent("#quotaWarnings"), /Resend.*剩余 8/);
+    await page.click("#quotaWarnings button");
+    assert.equal(await page.inputValue("#mailDay"), "10");
+    await page.click("#mailCancel");
+    await page.click("#mailFailed");
+    await page.locator("#activityRows li").first().waitFor();
+    assert.equal(await page.inputValue("#activityOutcome"), "problems");
+    assert.equal(await page.locator("#activityRows li").count(), 2);
+    assert.match(await page.textContent("#activityRows"), /Resend测试邮件限流/);
+    await page.selectOption("#activitySource", "code");
+    await page.getByText("没有匹配的记录", {exact:true}).waitFor();
+    await page.selectOption("#activityDays", "7");
+    await page.selectOption("#activityProvider", "resend");
+    await page.selectOption("#activitySource", "test");
+    await page.locator("#activityRows li").first().waitFor();
+    await page.click("#activityClose");
     assert.match(await page.locator('[data-provider="mailtrap"] .usage-split').first().textContent(), /验证码 0 · 应用 0/);
     // Paired mail clients: 2FA-style one-time pairing, rotate, manage, revoke and zero secret retention
     await page.click("#addClient");
@@ -105,6 +124,10 @@ async function exercise({url, setup}) {
     for (const width of [1366, 820, 375, 320]) {
       await page.setViewportSize({width, height:740});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.click("#viewActivity");
+      await page.locator("#activityRows li").first().waitFor();
+      assert.ok(await page.locator("#activityDialog").evaluate(d => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth));
+      await page.click("#activityClose");
       await page.click('[data-provider="mailtrap"] .manage-mail');
       assert.equal(await page.inputValue("#mailDay"), "350");
       await page.click("#mailReset");
@@ -173,6 +196,7 @@ async function exercise({url, setup}) {
     await page.reload();
     await page.locator("#dashboard").waitFor();
     assert.equal(await page.textContent("#pending"),"2");
+    assert.equal(await page.inputValue("#warningThreshold"),"20");
     assert.equal(await page.inputValue("#code"),"");
     await page.locator("#invites button").first().click();
     await page.click("#dismiss");
@@ -228,6 +252,27 @@ async function exercise({url, setup}) {
     await page.locator("#dashboard").waitFor();
     assert.ok(await page.locator("#configure").isHidden());
     assert.equal(await page.textContent("#pending"),"6");
+    await page.setViewportSize({width:320, height:640});
+    await page.click("#create");
+    await page.selectOption("#lifetime","custom");
+    await page.selectOption("#durationUnit","60");
+    await page.fill("#duration","17");
+    await page.selectOption("#count","custom");
+    await page.fill("#customCount","101");
+    await page.click("#confirm");
+    assert.match(await page.textContent("#feedback"), /1–100/);
+    await page.fill("#customCount","3");
+    await page.fill("#inviteNote","春季班 <b>六级</b>");
+    assert.ok(await page.locator("#modal").evaluate(d => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth));
+    await page.click("#confirm");
+    await page.locator("#code").waitFor();
+    assert.equal((await page.inputValue("#code")).split("\n").length, 3);
+    await page.click("#dismiss");
+    await page.fill("#inviteSearch","春季班");
+    assert.equal(await page.locator("#invites li:visible").count(), 3);
+    assert.equal(await page.locator("#invites b").count(), 0);
+    assert.equal(await page.locator("#invites strong").first().textContent(),"春季班 <b>六级</b>");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors,[]);
     console.log("Admin UI passed: passkey, QR + TOTP, password, statistics, search, invite/revoke, logout and 320–1366 px.");
   } finally { await browser.close(); }

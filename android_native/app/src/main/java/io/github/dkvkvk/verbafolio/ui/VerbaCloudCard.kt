@@ -22,6 +22,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dkvkvk.verbafolio.data.LoginDevice
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -235,11 +239,39 @@ private fun CloudControls(session: CloudSession, state: CloudView) {
     if ((state.remember || managed && state.stays) && state.automatic) Toggle("联网后允许后台续传", state.background, enabled) {
         session.settings(state.remember, state.automatic, it)
     }
-    OutlinedButton(session::history, enabled = enabled) { Text("历史版本") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(session::history, enabled = enabled) { Text("历史版本") }
+        OutlinedButton(session::devices, enabled = enabled) { Text("登录设备") }
+    }
+    if (state.logins.isNotEmpty()) LoginDeviceList(state.logins, enabled, session::revoke)
     state.items.forEach { item ->
         TextButton({ sync(item.version) }, enabled = enabled) { Text(item.title) }
     }
     DeleteAccount(session, state)
+}
+
+@Composable
+internal fun LoginDeviceList(logins: List<LoginDevice>, enabled: Boolean, revoke: (LoginDevice) -> Unit) {
+    val format = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()) }
+    var selected by remember(logins) { mutableStateOf<LoginDevice?>(null) }
+    logins.forEach { login ->
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(login.caption, style = MaterialTheme.typography.titleSmall)
+                Text("最近活动 " + format.format(Instant.ofEpochSecond(login.seen)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            if (!login.current) TextButton({ selected = login }, enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = "退出 " + login.caption }) { Text("退出") }
+        }
+    }
+    selected?.let { target ->
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text("让这台设备退出登录？") },
+            text = { Text(target.caption + " 需要重新登录才能继续同步。本机和云端的学习记录都会保留。") },
+            confirmButton = { Button({ selected = null; revoke(target) }, enabled = enabled) { Text("退出该设备") } },
+            dismissButton = { TextButton({ selected = null }) { Text("取消") } })
+    }
 }
 
 @Composable

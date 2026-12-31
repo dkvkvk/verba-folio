@@ -128,6 +128,7 @@ internal class RoundController(private val model: FolioModel, private val store:
         store.saveExercise(key, choices, store.exercise(key)?.graded().orEmpty())
         run.answers[question.uid] = option
         model.lastPaper.value = key
+        model.rememberStudy(focus.paper.header, focus.part, question)
         model.prefs.edit { putString("paper", key); putString("part-$key", focus.part.id) }
     }
 

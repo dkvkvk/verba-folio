@@ -136,7 +136,45 @@ dialog::backdrop { background:#0a193c66 }
   h2 { font-size:16px }
 }
 
+#inviteFilter { padding:0 16px 12px }
+#inviteMatch { margin-top:8px }
+#invites li > div, #detail { overflow-wrap:anywhere; min-width:0 }
+#invites strong { display:block; font-weight:600; margin-bottom:4px }
+.invite-custom { margin-top:8px }
+#durationUnit { flex:0 0 44% }
+
 /* Registration email */
+.stat-link { color:var(--blue); font:inherit; background:none; border:0; padding:0 4px; margin-left:-4px; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px }
+#mailFailed:not(:empty), #activityRows .problem { color:var(--red) }
+.activity-tools, .activity-tools label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 }
+.activity-tools { margin:0 0 16px; gap:8px 16px }
+.activity-tools button { margin-right:auto; color:var(--blue); font-weight:600 }
+#warningThreshold { width:84px }
+#quotaWarnings { padding:8px 16px; background:#fff7df; color:#754511; font-size:14px; border-left:3px solid #d99323; margin-bottom:16px; overflow-wrap:anywhere }
+#quotaWarnings .row { padding-block:4px }
+#quotaWarnings button { border-color:#dfc58e }
+#activityDialog { width:min(100% - 24px,800px) }
+.activity-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:16px 0 8px }
+.activity-filters label { margin:0; min-width:0; color:var(--muted); font-size:14px }
+.activity-filters select { margin-top:4px; color:var(--ink); text-overflow:ellipsis }
+.activity-summary { padding-block:4px 8px }
+#activityRows { max-height:45dvh; overscroll-behavior:contain }
+#activityRows li { display:grid; grid-template-columns:164px 1fr 1.4fr 72px; padding:12px 4px; font-size:14px; overflow-wrap:anywhere }
+#activityRows time { color:var(--muted) }
+#activityRows strong { font-weight:600; text-align:right }
+#activityPager { justify-content:center; gap:16px }
+@media(max-width:680px) {
+  #activityDialog { padding:16px }
+  .activity-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .activity-filters select { padding-inline:6px }
+  #activityRows li { grid-template-columns:minmax(0,1fr) auto; gap:4px 12px }
+  #activityRows time { grid-column:1/-1; font-size:13px }
+  #activityRows span:nth-child(3) { grid-column:1; color:var(--muted) }
+  #activityRows strong { grid-column:2; grid-row:2/4 }
+  .activity-tools { column-gap:8px }
+  #warningThreshold { width:64px; padding:8px }
+  #quotaWarnings { padding-inline:8px }
+}
 .workspace { display:flex; gap:24px; margin:-12px 0 24px; border-bottom:1px solid var(--line) }
 .workspace button { border:0; border-radius:0; background:none; color:var(--muted); font-size:15px; padding:8px 0 12px; border-bottom:3px solid transparent }
 .workspace button[aria-pressed=true] { color:var(--blue); border-color:currentColor; font-weight:600 }

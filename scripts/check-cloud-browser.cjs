@@ -555,6 +555,31 @@ async function emailSignup(plain, {url, invites, inbox}) {
     await status(other,"已同步");
     assert.match(await other.locator("[data-device]").innerText(), /邮箱测试/);
     assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(email));
+    await other.locator("[data-options] summary").click();
+    await other.click("#vf-devices");
+    const devices = other.locator(".vf-login-device");
+    await devices.nth(1).waitFor();
+    assert.match(await devices.first().innerText(), /当前设备/);
+    assert.equal(await devices.locator("button").count(), 1);
+    await view(other);
+    await devices.locator("button").click();
+    await other.getByRole("dialog").getByText("取消", {exact:true}).click();
+    assert.equal(await devices.count(), 2);
+    await devices.locator("button").click();
+    await other.getByRole("button", {name:"退出该设备"}).click();
+    await other.locator("[data-list]").filter({hasText:"已退出"}).waitFor();
+    await other.click("#vf-devices");
+    await devices.first().waitFor();
+    assert.equal(await devices.count(), 1);
+    const before = (await saved(page)).snapshot;
+    await page.bringToFront();
+    if (await page.isVisible("[data-options] summary")) {
+      await page.locator("[data-options] summary").click();
+      await page.click("#vf-devices");
+    }
+    await page.locator("#vf-user").waitFor();
+    assert.deepEqual((await saved(page)).snapshot, before);
+    assert.equal(await page.evaluate(() => localStorage.getItem("vf-remembered-service") || ""), "");
     assert.deepEqual(errors, []);
     console.log("Cloud UI: invite + email verification and email login passed on a disposable server.");
   } finally { await browser.close(); }

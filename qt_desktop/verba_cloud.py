@@ -33,9 +33,11 @@ def identifier(value):
 
 
 class CloudError(RuntimeError):
-    def __init__(self, status, delay=0):
+    def __init__(self, status, delay=0, *, revoked=False, unknown_device=False):
         self.status = status
         self.delay = delay
+        self.revoked = revoked
+        self.unknown_device = unknown_device
         super().__init__({
             0: "连接中断，学习记录保留在本机，联网后可重试。",
             401: "授权已过期或被撤销，请重新配对。",
@@ -138,6 +140,18 @@ class VerbaClient:
                     if status != 200:
                         if status == 401 and auth:
                             self.expires = 0
+                        if (status == 401 and (auth or path == "/session/refresh")
+                                or status == 404 and path.startswith("/devices/")):
+                            try:
+                                chunk = next(response.iter_bytes(2049), b"")
+                                reason = json.loads(chunk) if len(chunk) <= 2048 else None
+                            except ValueError:
+                                reason = None
+                            if isinstance(reason, dict):
+                                if status == 401 and reason.get("error") == "sign_in_again":
+                                    raise CloudError(401, revoked=True)
+                                if status == 404 and reason.get("error") == "unknown_device":
+                                    raise CloudError(404, unknown_device=True)
                         delay = 0
                         if status == 429:
                             raw = response.headers.get("retry-after", "")
@@ -222,9 +236,29 @@ class VerbaClient:
         require(identifier(uid))
         self.request("/pairings/approve", "POST", {"id": uid})
 
+    def devices(self):
+        rows = self.request("/devices").get("devices")
+        require(isinstance(rows, list))
+        ids = set()
+        for row in rows:
+            require(isinstance(row, dict) and identifier(row.get("id")) and row["id"] not in ids
+                    and isinstance(row.get("name"), str) and 1 <= len(row["name"].strip()) <= 48
+                    and row["name"].isprintable() and type(row.get("seen")) is int
+                    and 0 < row["seen"] < 253402214400)
+            ids.add(row["id"])
+        current = self.grant["device"]
+        require(current in ids)
+        return sorted(rows, key=lambda row: (row["id"] != current, -row["seen"]))
+
     def revoke(self, uid):
         require(identifier(uid) and self.grant["device"] != uid)
-        self.request("/devices/" + uid, "DELETE")
+        try:
+            require(self.request("/devices/" + uid, "DELETE").get("ok") is True)
+        except CloudError as error:
+            if not error.unknown_device:
+                raise
+            return False
+        return True
 
     def delete_account(self, password):
         try:

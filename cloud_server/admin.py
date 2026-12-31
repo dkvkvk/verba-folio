@@ -38,15 +38,24 @@ class AdminStore:
         uri = self.path.as_uri() + ("?mode=rw" if write else "?mode=ro")
         with closing(sqlite3.connect(uri, uri=True, timeout=4)) as db, db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db, int(self.clock())
 
-    def create(self, count, lifetime):
+    @staticmethod
+    def has_notes(db):
+        return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invite_notes'").fetchone()
+
+    def create(self, count, lifetime, note=""):
         with self.transaction(True) as (db, now):
+            require(not note or self.has_notes(db), 503, "notes_unavailable")
             items = []
             for _ in range(count):
                 code, expires = issue_invite(db, now, lifetime)
-                items.append(dict(code=code, id=digest(code)[:16], expires=expires))
+                key = digest(code)
+                if note:
+                    db.execute("INSERT INTO invite_notes(hash,note) VALUES(?,?)", (key, note))
+                items.append(dict(code=code, id=key[:16], expires=expires))
             return {"items": items}
 
     def revoke(self, key):
@@ -60,6 +69,10 @@ class AdminStore:
             if data is None:
                 return mail_channels.overview(db, now)
             return mail_channels.update(db, now, data)
+
+    def activity(self, filters):
+        with self.transaction() as (db, now):
+            return mail_channels.activity(db, now, filters)
 
     def mail_client(self, action, data):
         handlers = {
@@ -85,11 +98,15 @@ class AdminStore:
                       ORDER BY username LIMIT 20 OFFSET ?) AS a
                 LEFT JOIN versions v ON v.archive=a.archive GROUP BY a.username ORDER BY a.username
             """, (query, (page - 1) * 20))
-            invites = db.execute("SELECT substr(hash,1,16) AS id, expires FROM invites "
-                                 "WHERE expires>? ORDER BY expires DESC, rowid DESC", (now,))
+            notes = self.has_notes(db)
+            fields = ",n.note" if notes else ""
+            join = "LEFT JOIN invite_notes n ON n.hash=i.hash" if notes else ""
+            invites = db.execute(f"SELECT substr(i.hash,1,16) AS id, i.expires{fields} FROM invites i {join} "
+                                 "WHERE i.expires>? ORDER BY i.expires DESC, i.rowid DESC", (now,))
             return dict(total=total, archives=archives, versions=retained, bytes=size,
                         database=self.path.stat().st_size, match=match, page=page,
-                        users=list(map(dict, users)), invites=list(map(dict, invites)), now=now)
+                        users=list(map(dict, users)), now=now,
+                        invites=[{k: v for k, v in dict(item).items() if v is not None} for item in invites])
 
 
 def admin_for(store, public_origin, key_file, *, clock=time.time):
@@ -247,6 +264,12 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         require(unpack(await read_body(req, 1024)) == {})
         return with_endpoints(await run_in_threadpool(store.mail))
 
+    @api.post("/api/mail/activity")
+    async def activity(req: Request):
+        session(req)
+        data = unpack(await read_body(req, 1024))
+        return await run_in_threadpool(store.activity, data)
+
     @api.post("/api/mail/update")
     async def edit_mail(req: Request):
         session(req)
@@ -294,10 +317,12 @@ def admin_for(store, public_origin, key_file, *, clock=time.time):
         data = unpack(await read_body(req, 1024))
         session(req)
         count, lifetime = data.get("count", 1), data.get("lifetime", 3600)
-        require(set(data) <= {"count", "lifetime"} and type(count) is int and count in (1, 5, 10)
-                and type(lifetime) is int and lifetime in (900, 3600, 86400, 604800))
+        note = data.get("note", "")
+        require(set(data) <= {"count", "lifetime", "note"} and type(count) is int and 1 <= count <= 100
+                and type(lifetime) is int and 60 <= lifetime <= 30 * 86400 and lifetime % 60 == 0
+                and isinstance(note, str) and len(note) <= 64 and note.isprintable())
         require(creation.admit("create"), 429, "slow_down")
-        return await run_in_threadpool(store.create, count, lifetime)
+        return await run_in_threadpool(store.create, count, lifetime, note.strip())
 
     @api.post("/api/invites/revoke")
     async def revoke(req: Request):

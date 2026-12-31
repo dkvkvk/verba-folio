@@ -147,9 +147,10 @@ fun FolioApp(model: FolioModel) {
     val size = currentWindowAdaptiveInfo().windowSizeClass
     val compact = !size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val expanded = size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    val snackbar = remember { SnackbarHostState() }
+    // A notice from the previous tab must not cover controls on the new one.
+    val snackbar = remember(page) { SnackbarHostState() }
     val preview by model.preview.collectAsStateWithLifecycle()
-    LaunchedEffect(model) { model.messages.collectLatest { snackbar.showSnackbar(it) } }
+    LaunchedEffect(model, snackbar) { model.messages.collectLatest { snackbar.showSnackbar(it) } }
     LaunchedEffect(preview != null) { if (preview != null) snackbar.currentSnackbarData?.dismiss() }
     val paper by model.paper.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
@@ -272,6 +273,11 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     val date by model.countdown.collectAsStateWithLifecycle()
     val goal by model.goal.collectAsStateWithLifecycle()
     val lastPaper by model.lastPaper.collectAsStateWithLifecycle()
+    val position by model.studyPoint.collectAsStateWithLifecycle()
+    val continuation = remember(exam, position, state, lastPaper) {
+        studyContinuation(exam, position, lastPaper, state.obj("web_records").rows("compositions"),
+            model.repository::header) { model.prefs.getLong("listen-$it", 0L) }
+    }
     val book by model.bookTitle.collectAsStateWithLifecycle()
     val allPlugins by model.plugins.plugins.collectAsStateWithLifecycle()
     val enabledPlugins = remember(allPlugins) { allPlugins.filter { it.installed && it.enabled } }
@@ -301,7 +307,6 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
     }
 
     val continueCard: @Composable (Modifier) -> Unit = { modifier ->
-        val recent = model.repository.header(lastPaper)
         StudyCard(modifier) {
             Text("继续学习", style = MaterialTheme.typography.titleMedium)
             Row(
@@ -311,17 +316,17 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        recent?.title ?: "开始一套真题练习",
+                        continuation?.title ?: "开始一套真题练习",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(
-                        if (recent != null) "上次研习篇目 · 点击立刻接续" else "从真题文库挑选一套开始精读",
+                        continuation?.detail ?: "从真题文库挑选一套开始精读",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FilledTonalButton(onClick = model::resumePaper) {
-                    Text(if (lastPaper.isEmpty()) "打开试卷" else "继续")
+                FilledTonalButton(onClick = { model.resumeStudy(continuation) }, modifier = Modifier.testTag("resume-study")) {
+                    Text(continuation?.button ?: "打开试卷")
                 }
             }
             TextButton(onClick = { model.startWords() }) { Text("继续背词 · $book") }
@@ -394,7 +399,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
                 label = { Text("使用指引") },
             )
         }
-        val resumeFirst = !expanded && model.repository.header(lastPaper) != null
+        val resumeFirst = !expanded && continuation != null
         if (resumeFirst) continueCard(Modifier)
         RoundLauncher(model, Modifier.tourTarget(tourAnchors, "round"))
         if (expanded) {

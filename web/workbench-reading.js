@@ -24,7 +24,7 @@
 
   // Keep both documents mounted while switching sides. This preserves selection,
   // scroll offsets and the browser's focus order without cloning question controls.
-  function bindReader(grid, saved) {
+  function bindReader(grid, saved, onQuestion) {
     const source = grid.querySelector(".workbench-passage-card");
     const questions = grid.querySelector(".workbench-questions");
     const cards = [...questions.querySelectorAll(".question-box")];
@@ -74,6 +74,7 @@
       if (!cards[index]) return;
       if (grid.dataset.pane === "passage") change("split");
       indicator(index);
+      onQuestion(cards[index].dataset.uid);
       questions.scrollTop += cards[index].getBoundingClientRect().top - questions.getBoundingClientRect().top;
       saved.questions = questions.scrollTop;
       cards[index].focus({ preventScroll: true });
@@ -89,7 +90,10 @@
       const top = questions.getBoundingClientRect().top + 28;
       const atEnd = questions.scrollTop > 0 && questions.scrollTop + questions.clientHeight >= questions.scrollHeight - 1;
       const index = atEnd ? cards.length - 1 : cards.findIndex(card => card.getBoundingClientRect().bottom > top);
-      if (index !== saved.index) indicator(index);
+      if (index >= 0 && index !== saved.index) {
+        indicator(index);
+        onQuestion(cards[index].dataset.uid);
+      }
     };
     grip.onpointerdown = e => {
       if (e.isPrimary && e.button === 0) grip.setPointerCapture(e.pointerId);
@@ -211,11 +215,21 @@
       }
     }
 
+    function rememberQuestion(paper, question) {
+      if (!mock && question) experience.rememberPosition?.(paper.exam, {
+        kind:"question", key:paper.paper_key, uid:question.uid, number:question.q_no,
+      });
+    }
+
     function navigateQuestion(uid) {
       const paper = paperByKey(state.activePaperKey);
       const q = paper.questions.find((row) => row.uid === uid);
       const task = paper.tasks?.find((row) => row.uid === uid);
       if (task) writing.select(task.uid);
+      if (q) {
+        rememberQuestion(paper, q);
+        focusedQuestions.set(paper.paper_key + ":" + q.section_id, q.uid);
+      }
       const part = q?.section_id || task?.section_id || (uid?.endsWith("::dictation") ? "listening" : "");
       if (part && paper.sections?.some((row) => row.id === part)) revealSection(paper, part, false);
       const question = [...document.querySelectorAll(".question-box")].find((card) => card.dataset.uid === uid);
@@ -223,6 +237,23 @@
       if (question && reader?.showQuestion(question)) return;
       source?.focus({ preventScroll: true });
       scrollTo(source, "center");
+    }
+
+    function resumeAt(entry) {
+      const paper = paperByKey(state.activePaperKey);
+      if (entry.key !== paper.paper_key || mock) return;
+      if (entry.kind === "question") {
+        if (paper.questions.some(q => q.uid === entry.uid)) navigateQuestion(entry.uid);
+        else showToast("原题已变更，已打开对应试卷。");
+        return;
+      }
+      const part = paper.sections?.find(section => section.type === "listening");
+      if (part) revealSection(paper, part.id, false);
+      const shelf = document.getElementById("workbench-listening");
+      if (!listeningPanel || !shelf) { showToast("此卷暂时没有可用的听力录音。"); return; }
+      if (shelf.matches("details")) shelf.open = true;
+      listeningPanel.resumeAt(entry.seconds);
+      scrollTo(shelf, "start");
     }
 
     function locateHighlight(row) {
@@ -905,6 +936,8 @@
             }] }]);
             saveState();
             showToast("已收入生词本");
+          }, seconds => {
+            if (!mock) experience.rememberPosition?.(paper.exam, {kind:"listening", key:paper.paper_key, seconds});
           }) : null;
       }
       const shelf = document.getElementById("workbench-listening");
@@ -929,7 +962,12 @@
         pane.scrollTop = scrollPositions.get(scrollKey(pane)) || 0;
       }
       const grid = root.querySelector(".workbench-paired");
-      if (grid) reader = bindReader(grid, saved);
+      const trackQuestion = uid => rememberQuestion(paper, paper.questions.find(row => row.uid === uid));
+      if (grid) reader = bindReader(grid, saved, trackQuestion);
+      for (const box of root.querySelectorAll(".question-box")) {
+        box.addEventListener("focusin", () => trackQuestion(box.dataset.uid));
+        box.addEventListener("pointerdown", () => trackQuestion(box.dataset.uid));
+      }
       saveDesk = () => {
         reader?.save();
         saved.scroll = new Map([...root.querySelectorAll(panes)].map(node => [scrollKey(node), node.scrollTop]));
@@ -1000,6 +1038,7 @@
           const answered = new Set(state.webRecords.attempts.filter((item) => item.paper_key === paper.paper_key &&
             item.chosen && skills.localDay(new Date(item.submitted_at * 1000)) === day).map((item) => item.uid));
           answered.add(q.uid);
+          rememberQuestion(paper, q);
           recordAnswer({ ...q, paper_key: paper.paper_key }, chosen, paper.questions.every((item) => answered.has(item.uid)));
           saveState();
         }
@@ -1019,6 +1058,7 @@
       }
       for (const input of root.querySelectorAll("[data-bank-target]")) {
         input.onchange = () => {
+          trackQuestion(input.value);
           focusedQuestions.set(banks.get(input.dataset.bankTarget).key, input.value);
           const id = input.dataset.bankTarget;
           renderPage();
@@ -1118,6 +1158,7 @@
       openLibrary() { libraryOpen = true; },
       showObjectives() { sectionId = positions.get(state.activePaperKey) || ""; workshopOpen = false; expandedPaper = ""; libraryOpen = false; },
       navigateQuestion,
+      resumeAt,
       locateHighlight,
       preparePrint() {
         const paper = paperByKey(state.activePaperKey);

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理台 · 素笺研习</title>
-  <link rel="stylesheet" href="/admin.css?v=ba27dbbdc8038844">
-  <script defer src="/admin.js?v=f2151030ddcc672e"></script>
+  <link rel="stylesheet" href="/admin.css?v=120e87a6c9f98808">
+  <script defer src="/admin.js?v=a8c12d629e19b7a0"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -91,6 +91,10 @@
         </section>
         <section>
           <h2 class="section-title">待使用邀请码</h2>
+          <div id="inviteFilter" hidden>
+            <input id="inviteSearch" type="search" autocomplete="off" maxlength="64" aria-label="搜索用途或编号" placeholder="搜索用途或编号">
+            <p id="inviteMatch" role="status"></p>
+          </div>
           <div class="empty" id="noInvites"><svg aria-hidden="true"><use href="#ticket"/></svg>暂无待使用的邀请码</div>
           <ul id="invites"></ul>
           <p class="footer">每个邀请码仅限注册一次。已使用或过期的邀请码会从列表移除。</p>
@@ -107,9 +111,15 @@
           <dl>
             <div><dt>首选渠道</dt><dd id="mailFirst"></dd></div>
             <div><dt>可用发信渠道</dt><dd id="mailReady"></dd></div>
-            <div><dt>近 24 小时受理</dt><dd id="mailAccepted"></dd><p class="stat-split" id="mailAcceptedSplit"></p></div>
-            <div><dt>近 24 小时异常</dt><dd id="mailFailed"></dd></div>
+            <div><dt>近 24 小时受理</dt><dd><button class="stat-link" id="mailAccepted" aria-label="查看近 24 小时受理记录"></button></dd><p class="stat-split" id="mailAcceptedSplit"></p></div>
+            <div><dt>近 24 小时异常</dt><dd><button class="stat-link" id="mailFailed" aria-label="查看近 24 小时失败和限流记录"></button></dd></div>
           </dl>
+          <div class="activity-tools">
+            <button id="viewActivity">发信记录</button>
+            <label for="warningThreshold">用量达到 <input id="warningThreshold" type="number" inputmode="numeric" min="1" max="100" step="1" value="80" required> % 提醒</label>
+            <small id="warningHint" role="status">仅此浏览器</small>
+          </div>
+          <div id="quotaWarnings" role="status" hidden></div>
           <section aria-labelledby="channelHeading">
             <div class="mail-heading">
               <h2 id="channelHeading">发信顺序</h2>
@@ -168,9 +178,16 @@
     <h2 id="modalTitle"></h2><p id="detail"></p>
     <div id="options" hidden>
       <label for="lifetime">有效期</label>
-      <select id="lifetime"><option value="900">15 分钟</option><option value="3600" selected>1 小时</option><option value="86400">1 天</option><option value="604800">7 天</option></select>
+      <select id="lifetime"><option value="900">15 分钟</option><option value="3600" selected>1 小时</option><option value="86400">1 天</option><option value="604800">7 天</option><option value="custom">自定义</option></select>
+      <div class="row invite-custom" id="inviteTime" hidden>
+        <input id="duration" type="number" min="1" max="43200" step="1" value="2" inputmode="numeric" aria-label="自定义有效期" required>
+        <select id="durationUnit" aria-label="有效期单位"><option value="60">分钟</option><option value="3600" selected>小时</option><option value="86400">天</option></select>
+      </div>
       <label for="count">生成数量</label>
-      <select id="count"><option value="1">1 个</option><option value="5">5 个</option><option value="10">10 个</option></select>
+      <select id="count"><option value="1">1 个</option><option value="5">5 个</option><option value="10">10 个</option><option value="custom">自定义</option></select>
+      <input class="invite-custom" id="customCount" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="1–100 个" aria-label="自定义生成数量" required hidden>
+      <label for="inviteNote">用途备注（选填）</label>
+      <input id="inviteNote" autocomplete="off" maxlength="64" placeholder="仅管理员可见，整批共用">
     </div>
     <div id="issued" hidden>
       <label for="code">一次性邀请码</label>
@@ -178,6 +195,22 @@
     </div>
     <p role="alert" id="feedback"></p>
     <div class="actions"><button id="dismiss"></button><button id="confirm"></button></div>
+  </dialog>
+  <dialog id="activityDialog" aria-labelledby="activityTitle">
+    <div class="row"><h2 id="activityTitle">发信记录</h2><button id="activityClose">关闭</button></div>
+    <p>按发信尝试统计，每次切换渠道单独记录。受理不代表已送达。</p>
+    <div class="activity-filters">
+      <label>时间<select id="activityDays"><option value="1">近 24 小时</option><option value="7">近 7 天</option><option value="31">近 31 天</option></select></label>
+      <label>渠道<select id="activityProvider"></select></label>
+      <label>来源<select id="activitySource"></select></label>
+      <label>结果<select id="activityOutcome">
+        <option value="">全部结果</option><option value="accepted">已受理</option><option value="problems">所有异常</option>
+        <option value="failed">失败</option><option value="limited">限流</option><option value="pending">待确定</option><option value="unknown">结果未知</option>
+      </select></label>
+    </div>
+    <div class="row activity-summary"><p id="activityStatus" role="status"></p><button id="activityRefresh">刷新</button></div>
+    <ul id="activityRows" aria-label="发信尝试"></ul>
+    <div class="actions" id="activityPager" hidden><button id="activityPrev">上一页</button><span id="activityPage"></span><button id="activityNext">下一页</button></div>
   </dialog>
   <dialog id="connectionDialog" aria-labelledby="connectionTitle" aria-describedby="connectionHint">
     <form id="connectionForm" method="post" autocomplete="off">

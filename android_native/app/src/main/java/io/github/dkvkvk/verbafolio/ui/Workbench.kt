@@ -155,7 +155,10 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                     model.targetQuestion.value = ""
                 }
                 LaunchedEffect(pager.settledPage) {
-                    if (redoUid.isEmpty()) model.prefs.edit { putInt(prefKey, pager.settledPage) }
+                    if (redoUid.isEmpty() && model.paper.value === paper && model.part.value == section.id) {
+                        model.prefs.edit { putInt(prefKey, pager.settledPage) }
+                        model.rememberStudy(paper.header, section, section.items[pager.settledPage])
+                    }
                 }
                 val active = section.items[pager.currentPage]
                 SideEffect { model.focusedUid = active.uid }

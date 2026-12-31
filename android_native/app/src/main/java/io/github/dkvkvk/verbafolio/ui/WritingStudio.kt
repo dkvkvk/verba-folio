@@ -50,9 +50,10 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
     val records = state.obj("web_records")
     val rows = remember(records) { records.rows("compositions").associateBy { it.id() } }
     val guide = remember { Json.parseToJsonElement(model.assets.asset("writing-guide.json")).jsonObject }
-    val tasks by produceState<List<JsonObject>>(emptyList()) {
+    val catalogue by produceState<List<JsonObject>?>(null) {
         value = withContext(Dispatchers.Default) { Json.parseToJsonElement(model.assets.asset("writing-tasks.json")).jsonArray.map { it.jsonObject } }
     }
+    val tasks = catalogue.orEmpty()
     var active by rememberSaveable(initialTaskJson) { mutableStateOf(initialTaskJson) }
     var custom by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -60,11 +61,28 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
     var type by rememberSaveable { mutableStateOf("全部题型") }
     var year by rememberSaveable { mutableStateOf("年份") }
     var status by rememberSaveable { mutableStateOf("状态") }
-    fun back() { if (active.isEmpty()) exit() else active = "" }
+    val requested = remember(active) { active.takeIf { it.isNotEmpty() }?.let { Json.parseToJsonElement(it).jsonObject } }
+    val resume = requested?.str("resume") == "true"
+    fun back() { if (active.isEmpty() || resume) exit() else active = "" }
     BackHandler { back() }
-    if (active.isNotEmpty()) {
-        val task = remember(active) { Json.parseToJsonElement(active).jsonObject }
-        key(task.id()) { StudioEditor(task, rows[task.id()], guide, model, ::back) }
+    if (requested != null) {
+        val previous = rows[requested.id()]
+        if (resume && (previous == null || previous.str("deleted") == "true")) {
+            TextButton(onClick = ::back) { Text("草稿已不存在，返回今日") }
+            return
+        }
+        if (resume && catalogue == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return
+        }
+        val task = remember(requested, catalogue) {
+            if (!resume) requested else tasks.find { it.id() == requested.id() } ?: buildJsonObject {
+                put("uid", requested.str("uid")); put("paper_key", requested.str("paper_key"))
+                put("exam", requested.str("exam")); put("type", previous?.str("type").orEmpty().ifBlank { "writing" })
+                put("prompt", previous?.str("customPrompt").orEmpty().ifBlank { "本机暂无原题，可继续编辑已保存的草稿。" })
+            }
+        }
+        key(task.id()) { StudioEditor(task, previous, guide, model, resume, ::back) }
         return
     }
     fun stage(t: JsonObject): String {
@@ -155,7 +173,7 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
 }
 
 @Composable
-private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObject, model: FolioModel, back: () -> Unit) {
+private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObject, model: FolioModel, fromToday: Boolean, back: () -> Unit) {
     val prompt = task.str("prompt").ifBlank { task.str("customPrompt") }
     val reference = task.str("reference")
     var record by remember { mutableStateOf(previous ?: buildJsonObject {
@@ -171,7 +189,10 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
         model.saveStudio(record)
     }
     LaunchedEffect(Unit) { if (previous == null && task.containsKey("customPrompt")) save {} }
-    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(record.str("draft"))) }
+    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val text = record.str("draft")
+        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    }
     var running by remember { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
     var bank by rememberSaveable { mutableStateOf(false) }
@@ -228,7 +249,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
             }
             Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(back) { Text("← 写译专项") }
+                    TextButton(back) { Text(if (fromToday) "← 今日" else "← 写译专项") }
                     Spacer(Modifier.weight(1f))
                     FilledTonalButton({ running = !running }, enabled = left > 0,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {

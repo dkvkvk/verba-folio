@@ -1000,7 +1000,7 @@ def study_stats(exam: ExamType, days: int = Query(7, ge=1, le=90)):
 
 
 @app.get("/api/stats/unfinished-listening")
-def unfinished_listening(exam: ExamType):
+def unfinished_listening(exam: ExamType, include_practice: bool = False):
     conn = db.connect()
     try:
         row = conn.execute(
@@ -1009,7 +1009,18 @@ def unfinished_listening(exam: ExamType):
             "AND (s.audio_pos>0 OR s.current_uid IN (SELECT uid FROM questions WHERE paper_id=p.id AND section='listening')) "
             "ORDER BY COALESCE(s.updated_at,s.started_at) DESC,s.id DESC LIMIT 1", (exam,),
         ).fetchone()
-        return {"session": dict(row) if row is not None else None}
+        result = {"session": dict(row) if row is not None else None}
+        if include_practice:
+            # Resume the original local session. Never create or restart one just to display Today.
+            latest = conn.execute(
+                "SELECT s.id,s.current_uid,s.audio_pos,s.audio_paper_key,s.updated_at,s.started_at,"
+                "q.paper_key,q.section,q.q_no,p.custom_title FROM sessions s "
+                "JOIN questions q ON q.uid=s.current_uid JOIN papers p ON p.id=q.paper_id "
+                "WHERE p.exam_type=? AND s.submitted_at IS NULL AND s.mode IN ('redo','full','passage','wrong_redo') "
+                "ORDER BY COALESCE(s.updated_at,s.started_at) DESC,s.id DESC LIMIT 1", (exam,),
+            ).fetchone()
+            result["practice"] = dict(latest) if latest else None
+        return result
     finally:
         conn.close()
 

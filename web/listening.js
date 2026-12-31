@@ -396,7 +396,7 @@
     return close;
   }
 
-  function createListeningPanel(paper, escapeHtml, collectWord) {
+  function createListeningPanel(paper, escapeHtml, collectWord, onPosition) {
     const panel = document.createElement("section");
     panel.className = "card listening-panel";
     panel.innerHTML = `
@@ -564,6 +564,7 @@
     let stored = false;
     let lastTime = 0;
     let resume = false;
+    let lastRecorded = -1, restoringTime = null, playingHere = false;
     const active = () => ready() && a !== null && b !== null && b <= audio.duration;
     const position = (point) => Math.max(0, Math.min(point, audio.duration));
     const stamp = (time) => {
@@ -602,6 +603,29 @@
     const stopSpeech = attachDictation(panel, paper, { audio, rate, ready, active, status, collectWord });
     const lifecycle = new AbortController();
     const options = { signal: lifecycle.signal };
+
+    function rememberTime(force = false) {
+      if (!onPosition || !ready() || audio.error || !sourceKind || restoringTime !== null) return;
+      const time = audio.ended ? 0 : audio.currentTime;
+      if (!force && Math.abs(lastRecorded - time) < 2) return;
+      lastRecorded = time;
+      onPosition(time);
+    }
+    function resumeAt(seconds) {
+      audio.pause();
+      resume = playingHere = false;
+      restoringTime = lastTime = seconds;
+      if (ready()) {
+        lastTime = seconds < audio.duration ? seconds : 0;
+        if (audio.currentTime !== lastTime) audio.currentTime = lastTime;
+        else restoringTime = null;
+      }
+    }
+    root.addEventListener("pagehide", () => { if (playingHere) rememberTime(true); }, options);
+    audio.addEventListener("seeked", () => {
+      if (restoringTime !== null) { restoringTime = null; return; }
+      rememberTime(true);
+    }, options);
 
     root.addEventListener("pagehide", cleanShadow, options);
     function resetSource(src, kind) {
@@ -704,7 +728,7 @@
       file.value = "";
       sourceRevision++;
       failover?.stop();
-      lastTime = 0;
+      lastTime = restoringTime ?? 0;
       resume = false;
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(selected);
@@ -792,22 +816,28 @@
       save.textContent = stored ? "已离线缓存" : "离线缓存本套";
       save.disabled = stored;
       save.hidden = !stored && (sourceKind !== "online" || !root.caches || !Number.isSafeInteger(track?.bytes) || track.bytes <= 0);
-      if (lastTime) audio.currentTime = position(lastTime);
+      if (restoringTime !== null) resumeAt(restoringTime);
+      else if (lastTime) audio.currentTime = position(lastTime);
       if (resume) audio.play().catch(() => {});
       refresh();
     }, options);
     audio.addEventListener("durationchange", refresh, options);
     audio.addEventListener("timeupdate", () => {
-      if (ready()) lastTime = audio.currentTime;
+      if (ready() && restoringTime === null) lastTime = audio.currentTime;
+      if (playingHere && !audio.paused) rememberTime();
       if (!audio.paused) repeat();
     }, options);
     audio.addEventListener("play", () => {
       stopSpeech();
+      playingHere = true;
+      rememberTime(true);
       resume = true;
       if (active() && (audio.currentTime < a || audio.currentTime >= b)) audio.currentTime = a;
       syncLoop();
     }, options);
     audio.addEventListener("pause", () => {
+      if (playingHere) rememberTime(true);
+      playingHere = false;
       if (ready() && !audio.error) { resume = false; failover?.ready(); }
       syncLoop();
     }, options);
@@ -840,8 +870,10 @@
     return {
       panel,
       key: paper.paper_key,
+      resumeAt,
       pause: () => { cleanShadow(); resume = false; audio.pause(); stopSpeech(); },
       dispose: () => {
+        if (playingHere) rememberTime(true);
         cleanShadow();
         lifecycle.abort();
         failover?.stop();

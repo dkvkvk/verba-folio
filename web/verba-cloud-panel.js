@@ -135,6 +135,13 @@
       clearPanel();
       return old;
     }
+    function accountRevoked(active, error) {
+      if (!error.revoked || !active || api !== active || !checkLogin()) return false;
+      disconnect().close();
+      publishLogin(null);
+      report("", "此设备的登录已失效，本机学习记录已保留。请重新登录。");
+      return true;
+    }
     function dropOtherTab(changed, remembered = Boolean(service(preferred(addressKey)))) {
       const hint = changed ? (remembered ? "另一标签页已更换登录，请刷新页面。" : "另一标签页已更换登录，本机学习记录已保留。") :
         "另一标签页已退出，本机学习记录已保留。";
@@ -265,7 +272,7 @@
           report("已同步", outcome.sent ? "已保存新的加密版本。" : "云端内容一致，无需重复上传。");
         } else { autoPending = true; report("待同步"); }
       } catch (error) {
-        if (!current()) return;
+        if (!current() || accountRevoked(active, error)) return;
         if (error.code === "editing" || error.code === 0 || error.code >= 500 || error.code === 412 || error.code === 429) {
           retryAt = Date.now() + Math.max(10, error.retry || 0) * 1000;
           autoPending = true;
@@ -358,6 +365,7 @@
         '<details data-options><summary>同步与账号设置</summary>' +
         '<label class="cloud-auto-sync"><input id="vf-auto" type="checkbox"> 自动同步</label>' +
         '<div class="row"><button id="vf-history" class="btn-secondary">历史版本</button>' +
+        '<button id="vf-devices" class="btn-secondary">登录设备</button>' +
         '<button id="vf-delete" class="btn-quiet">删除账号</button></div>' +
         '<div class="vf-list" data-list></div>' +
         '<form data-delete hidden method="post"><p>将永久删除此账号、云端学习档案和历史版本，所有设备将退出。本机学习记录会保留。</p>' +
@@ -530,7 +538,9 @@
           busy = true;
           renderStatus();
           try { await fn(); }
-          catch (error) { if (!active || api === active) report("需要处理", error.message); }
+          catch (error) {
+            if (!accountRevoked(active, error) && (!active || api === active)) report("需要处理", error.message);
+          }
           finally { busy = false; renderStatus(); }
         };
       }
@@ -650,6 +660,55 @@
         renderStatus();
         schedule();
       };
+      function showDevices(active, devices, note = "") {
+        if (active !== api || !checkLogin() || !get("[data-options]").open) return;
+        const hint = document.createElement("p");
+        hint.className = "muted";
+        hint.role = "status";
+        hint.textContent = note || "每次登录单独列出。退出后保留该设备的本机学习记录。";
+        list.replaceChildren(hint);
+        const ordered = [...devices].sort((a, b) => Number(b.id === active.device) - Number(a.id === active.device) || b.seen - a.seen);
+        for (const device of ordered) {
+          const row = document.createElement("div"), identity = document.createElement("div");
+          const label = document.createElement("strong"), seen = document.createElement("small");
+          const current = device.id === active.device;
+          const title = device.name + " · " + device.id.slice(-6);
+          row.className = "vf-login-device";
+          label.textContent = current ? device.name + " · 当前设备" : title;
+          seen.textContent = "最近活动 " + new Date(device.seen * 1000).toLocaleString();
+          seen.className = "muted";
+          identity.append(label, seen);
+          row.append(identity);
+          if (!current) {
+            const revoke = document.createElement("button");
+            revoke.className = "btn-secondary";
+            revoke.textContent = "退出";
+            revoke.setAttribute("aria-label", "退出 " + title);
+            revoke.onclick = handle(async () => {
+              if (active !== api || !await ask({ title:"让这台设备退出登录？",
+                message:title + " 需要重新登录才能继续同步。本机和云端的学习记录都会保留。",
+                confirmLabel:"退出该设备" })) return;
+              if (api !== active || !checkLogin() || !row.isConnected) return;
+              let message = "已退出 " + title + "。";
+              try { await active.revoke(device.id); }
+              catch (error) {
+                if (!error.unknownDevice) throw error;
+                message = "该设备已退出。";
+              }
+              showDevices(active, devices.filter(d => d.id !== device.id), message);
+            });
+            row.append(revoke);
+          }
+          list.append(row);
+        }
+      }
+      get("#vf-devices").onclick = handle(async () => {
+        const active = api;
+        list.textContent = navigator.onLine ? "正在读取登录设备…" : "联网后可查看登录设备。";
+        if (!navigator.onLine) return;
+        try { showDevices(active, (await active.devices()).devices); }
+        catch (error) { if (api === active) list.replaceChildren(); throw error; }
+      });
       get("#vf-history").onclick = handle(async () => {
         const history = await api.history();
         list.replaceChildren();

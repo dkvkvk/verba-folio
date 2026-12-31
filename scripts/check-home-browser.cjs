@@ -84,11 +84,34 @@ async function main() {
       await page.locator(".workbench-library, .workbench-header, #paper-picker").first().waitFor({state:"attached"});
       assert.equal(await page.locator(".nav-item.active").getAttribute("data-page"), "workbench");
       // Answering a question counts as real study progress -> homepage switches to 继续学习.
-      await page.locator(".option-btn").first().click();
+      const lastQuestion = page.locator(".question-box").last();
+      const uid = await lastQuestion.getAttribute("data-uid");
+      await lastQuestion.locator(".option-btn").first().click();
       if (phone) await page.click("#menu-toggle");
       await page.click(".brand-home");
       await page.locator("#folio-home").waitFor();
       assert.equal(await page.locator(".folio-start span").textContent(), "继续学习");
+      await page.click(".folio-start");
+      await page.waitForFunction(id => document.activeElement?.dataset.uid === id, uid, {timeout:6500});
+      await page.goto(base + "?page=today");
+      await page.getByRole("button", {name:"继续答题", exact:true}).click();
+      await page.waitForFunction(id => document.activeElement?.dataset.uid === id, uid, {timeout:6500});
+      // A previous version or an imported archive may have answers but no local cursor.
+      await page.evaluate(() => {
+        const state = JSON.parse(localStorage.getItem("verba_folio_web_state_v1"));
+        localStorage.setItem("verba-folio-position-v1:" + state.exam, "{bad");
+      });
+      await page.goto(base + "?page=resume");
+      await page.waitForFunction(id => document.activeElement?.dataset.uid === id, uid, {timeout:6500});
+      await page.goto(base + "?page=today");
+      await page.evaluate(() => {
+        const key = "verba_folio_web_state_v1", state = JSON.parse(localStorage.getItem(key));
+        state.exam = state.exam === "cet4" ? "cet6" : "cet4";
+        localStorage.setItem(key, JSON.stringify(state));
+      });
+      await page.reload();
+      assert.equal(await page.getByRole("button", {name:"继续答题", exact:true}).count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.deepEqual(errors, []);
       console.log(width,"OK",download.url());
       await page.close();

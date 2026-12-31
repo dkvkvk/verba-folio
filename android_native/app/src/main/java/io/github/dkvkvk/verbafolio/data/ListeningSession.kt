@@ -227,6 +227,7 @@ class ListeningSession(private val context: Context, private val scope: Coroutin
         if (current.b >= 0 && pos !in current.a until current.b) repeat(-1, -1)
         current = current.copy(position = pos)
         controller?.seekTo(pos)
+        persist()
     }
 
     fun speed(value: Float) {

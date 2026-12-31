@@ -8,7 +8,7 @@ import uuid
 from collections import Counter
 
 from PySide6.QtCore import Qt, QSize, QSignalBlocker, QThreadPool, QTimer
-from PySide6.QtGui import QPixmap, QIcon
+from PySide6.QtGui import QPixmap, QIcon, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
     QProgressBar, QPushButton, QScrollArea, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
@@ -240,6 +240,21 @@ class Studio(QWidget):
                 self.editor.setPlainText(current["draft"])
         self.update_counts()
 
+    def resume_draft(self, paper_key, uid):
+        self.refresh()
+        row = self.saved.get((paper_key, uid))
+        if not row or row.get("completed_at") or row.get("deleted") or row.get("selfScore") is not None or not row["draft"].strip():
+            self.summary.setText("上次草稿已变更，请从列表选择。")
+            return
+        task = next((t for t in self.tasks if (t["paper_key"], t["uid"]) == (paper_key, uid)), None)
+        if not task or row.get("customPrompt"):
+            task = dict(row, title="自拟题目" if row.get("customPrompt") else "写译草稿",
+                        exam=row.get("exam") or self.app.exam, type=row.get("type") or "writing",
+                        prompt=row.get("customPrompt") or "本机暂无原题，可继续编辑已保存的草稿。")
+        self.start(task)
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.setFocus()
+
     def start(self, task):
         if self.stack.count() > 1:
             old = self.stack.widget(1)
@@ -251,7 +266,7 @@ class Studio(QWidget):
         self.record.update(self.saved.get((task["paper_key"], task["uid"]), {}))
         if not self.record["draft"] and task.get("initialDraft"):
             self.record["draft"] = str(task["initialDraft"])
-        if "customPrompt" in task:
+        if "customPrompt" in task and (task["paper_key"], task["uid"]) not in self.saved:
             self.save()
         page = QWidget()
         layout = QVBoxLayout(page)

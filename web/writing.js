@@ -118,6 +118,8 @@
         const r=read(), index=rows().indexOf(r);
         const value={...r,...patch,updated_at:Math.max(Date.now()/1000,r.updated_at+.001||0)};
         if(index<0)rows().push(value);else rows()[index]=value;
+        if (patch.draft?.trim() && !value.completed_at && value.selfScore == null)
+          root.VerbaExperience?.rememberPosition?.(state.exam || exam, {kind:"writing", key:paper_key, uid});
         if(deferred)scheduleSave();else saveState();
       }
       if(customPrompt&&!get(t))save({});

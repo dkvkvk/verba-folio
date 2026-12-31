@@ -89,21 +89,29 @@ def _settings(db):
     return sorted(rows, key=lambda row: row["position"])
 
 
-def _usage(db, now):
+def _attempts_sql(db):
     # Legacy versions wrote one request per code. Keep those rows and count
     # them once, even if the earlier Mailjet branch already added provider.
     has_provider = any(c[1] == "provider" for c in db.execute("PRAGMA table_info(mail_sends)"))
     legacy = "m.provider" if has_provider else "'resend'"
-    sql = f"""
+    return f"""
         WITH attempts AS (
             SELECT ts,provider,outcome,ts>? AS today,
                    invite LIKE 'test:%' AS probe,
-                   (invite LIKE 'cloudmail:%' OR invite LIKE 'app:%') AS relay
+                   (invite LIKE 'cloudmail:%' OR invite LIKE 'app:%') AS relay,
+                   CASE WHEN invite LIKE 'app:%' THEN substr(invite, 5, instr(substr(invite, 5), ':') - 1)
+                        WHEN invite LIKE 'cloudmail:%' THEN 'legacy' END AS cid,
+                   rowid AS seq
             FROM mail_delivery WHERE ts>?
             UNION ALL
-            SELECT m.ts,{legacy},'unknown',m.ts>?,0,0 FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
+            SELECT m.ts,{legacy},'unknown',m.ts>?,0,0,NULL,-m.rowid FROM mail_sends m WHERE m.ts>? AND NOT EXISTS (
                 SELECT 1 FROM mail_delivery d WHERE d.ts=m.ts AND d.invite=m.invite)
         )
+    """
+
+
+def _usage(db, now):
+    sql = _attempts_sql(db) + """
         SELECT provider, count(CASE WHEN today THEN 1 END) AS usedDay, count(*) AS usedMonth,
                count(CASE WHEN today AND NOT probe AND NOT relay THEN 1 END) AS codeDay,
                count(CASE WHEN NOT probe AND NOT relay THEN 1 END) AS codeMonth,
@@ -126,6 +134,49 @@ def _usage(db, now):
 
 def _has_clients_table(db):
     return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mail_clients'").fetchone())
+
+
+def activity(db, now, filters):
+    """Aggregate and page the same attempts as the quota meters, without exposing request data."""
+    require(set(filters) <= {"provider", "source", "days", "outcome", "page"})
+    provider, source = filters.get("provider", ""), filters.get("source", "")
+    outcome, days, page = filters.get("outcome", ""), filters.get("days", 1), filters.get("page", 1)
+    require(isinstance(provider, str) and (not provider or provider in NAMES)
+            and isinstance(source, str) and (source in ("", "code", "test", "apps", "legacy")
+                                             or re.fullmatch(r"app:[a-f0-9]{16}", source))
+            and outcome in ("", "accepted", "failed", "limited", "problems", "pending", "unknown")
+            and type(days) is int and days in (1, 7, 31) and type(page) is int and page >= 1)
+    cutoff = now - days * DAY
+    params = [now - DAY, cutoff, now - DAY, cutoff]
+    terms = []
+    if provider:
+        terms.append("provider=?")
+        params.append(provider)
+    if source in ("code", "test", "apps"):
+        terms.append({"code": "NOT probe AND NOT relay", "test": "probe", "apps": "relay"}[source])
+    elif source:
+        terms.append("cid=?")
+        params.append(source.removeprefix("app:"))
+    if outcome == "problems":
+        terms.append("outcome IN ('failed','limited')")
+    elif outcome:
+        terms.append("outcome=?")
+        params.append(outcome)
+    where = " FROM attempts" + (" WHERE " + " AND ".join(terms) if terms else "")
+    sql = _attempts_sql(db)
+    total = db.execute(sql + "SELECT count(*)" + where, params).fetchone()[0]
+    size = 15
+    page = min(page, max(1, (total + size - 1) // size))
+    clients = dict(db.execute("SELECT id,name FROM mail_clients")) if _has_clients_table(db) else {}
+    rows = db.execute(sql + "SELECT ts,provider,outcome,probe,cid" + where
+                      + " ORDER BY ts DESC,seq DESC LIMIT ? OFFSET ?", [*params, size, (page - 1) * size])
+    items = []
+    for ts, channel, result, probe, cid in rows:
+        kind = "test" if probe else "code" if cid is None else "legacy" if cid == "legacy" else "app"
+        items.append(dict(ts=ts, provider=channel if channel in NAMES else "unknown", source=kind,
+                          application=clients.get(cid, ""),
+                          outcome=result if result in ("accepted", "limited", "failed", "pending") else "unknown"))
+    return dict(items=items, total=total, page=page, pageSize=size, now=now)
 
 
 def _client_usage(db, now):

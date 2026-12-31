@@ -84,6 +84,32 @@
     if (color) meta.content = color;
   }
 
+  // Per-device navigation only. Keep answers, drafts and audio out of this index.
+  const STUDY_POSITION = "verba-folio-position-v1:";
+  function positionValue(value) {
+    const validId = id => typeof id === "string" && id.length > 0 && id.length <= 512;
+    if (!value || !validId(value.key)) return null;
+    const {kind, key, uid, seconds} = value;
+    if (kind === "listening" && Number.isFinite(seconds) && seconds >= 0 && seconds < 86400)
+      return {kind, key, seconds:Math.floor(seconds * 10) / 10};
+    if (!validId(uid)) return null;
+    if (kind === "writing") return {kind, key, uid};
+    if (kind === "question") return {kind, key, uid, number:/^\d{1,4}$/.test(value.number) ? String(value.number) : ""};
+    return null;
+  }
+  function studyPosition(exam) {
+    try { return positionValue(JSON.parse(localStorage.getItem(STUDY_POSITION + exam))); }
+    catch { return null; }
+  }
+  function rememberPosition(exam, entry) {
+    if (!["cet4", "cet6", "kaoyan"].includes(exam)) return;
+    const value = positionValue(entry);
+    if (!value) return;
+    try {
+      const key = STUDY_POSITION + exam, text = JSON.stringify(value);
+      if (localStorage.getItem(key) !== text) localStorage.setItem(key, text);
+    } catch { /* Navigation must work with storage disabled. */ }
+  }
   function hasRealStudyProgress() {
     try {
       if (localStorage.getItem("verba-folio-exam-v1")) return true;
@@ -93,6 +119,8 @@
       const saved = JSON.parse(raw);
       if (!saved || typeof saved !== "object") return false;
       const rec = saved.webRecords || {};
+      const position = studyPosition(saved.exam);
+      if (position && position.kind !== "writing") return true;
       if (Array.isArray(rec.attempts) && rec.attempts.length > 0) return true;
       if (Array.isArray(rec.examSims) && rec.examSims.length > 0) return true;
       if (Array.isArray(rec.mastery) && rec.mastery.length > 0) return true;
@@ -274,7 +302,7 @@
   }
 
   root.VerbaExperience = {
-    APPEARANCE_KEY, STATE_KEY,
+    APPEARANCE_KEY, STATE_KEY, STUDY_POSITION, rememberPosition, studyPosition,
     readAppearance, writeAppearance, resolveTheme, syncThemeColor,
     hasRealStudyProgress, setNavOrigin, peekNavOrigin, consumeNavOrigin,
     readViewState, writeViewState,

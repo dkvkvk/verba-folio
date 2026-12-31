@@ -67,6 +67,8 @@
       })[code] || "同步服务未完成请求，本机记录已保留。");
       this.code = code;
       this.retry = retry;
+      this.revoked = code === 401 && detail === "sign_in_again";
+      this.unknownDevice = code === 404 && detail === "unknown_device";
     }
   }
 
@@ -265,9 +267,21 @@
         accept((await request("/pairings/complete", "POST", { ticket }, false)).data);
       },
       async pair() { return (await request("/pairings", "POST", {})).data.code; },
-      async devices() { return (await request("/devices")).data; },
+      async devices() {
+        const data = (await request("/devices")).data;
+        requireThat(Array.isArray(data?.devices) && data.devices.every(item => id(item?.id) &&
+          typeof item.name === "string" && item.name.trim() && [...item.name].length <= 48 &&
+          Number.isSafeInteger(item.seen) && item.seen > 0 && item.seen < 253402300800));
+        const ids = new Set(data.devices.map(item => item.id));
+        requireThat(ids.has(grant?.device) && ids.size === data.devices.length);
+        return data;
+      },
       async approve(key) { requireThat(id(key)); await request("/pairings/approve", "POST", { id: key }); },
-      async revoke(key) { requireThat(id(key)); await request("/devices/" + key, "DELETE"); },
+      async revoke(key) {
+        requireThat(id(key) && key !== grant?.device, "请用退出登录来退出当前设备。");
+        const { data } = await request("/devices/" + key, "DELETE");
+        requireThat(data.ok === true, "未确认退出成功，请重新查看登录设备。");
+      },
       async deleteAccount(password) {
         const { data } = await request("/accounts/delete", "POST", { password });
         requireThat(data.ok === true, "未确认删除成功，请重新登录核对。");

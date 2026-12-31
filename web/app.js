@@ -188,6 +188,61 @@
 
 
   let pendingStudioTask = null;
+  let pendingStudyPosition = null;
+
+  function unfinishedDraft(row) {
+    return !row.deleted && !row.completed_at && row.selfScore == null && row.paper_key && row.uid &&
+      typeof row.draft === "string" && row.draft.trim();
+  }
+  function continueTarget() {
+    const entry = experience.studyPosition(state.exam);
+    const { compositions, attempts } = state.webRecords;
+    if (entry?.kind === "writing" && compositions.some(row => unfinishedDraft(row) &&
+        row.paper_key === entry.key && row.uid === entry.uid)) return entry;
+    const papers = new Map(allPapers().map(item => [item.paper_key, item]));
+    function available(key, uid) {
+      const paper = papers.get(key);
+      if (!paper) return loadingCatalog && /^(cet4|cet6|kaoyan)-/.test(key) && window.ExamKit.examOf(key) === state.exam;
+      return paper.exam === state.exam && (!uid || paper.online || paper.questions.some(q => q.uid === uid));
+    }
+    if (entry && entry.kind !== "writing" && available(entry.key, entry.uid)) return entry;
+
+    // Older archives and other devices have no local cursor. Reuse their latest unfinished work.
+    let latest = -1, target = null;
+    for (const row of compositions) {
+      const course = row.exam || papers.get(row.paper_key)?.exam || window.ExamKit.examOf(row.paper_key);
+      const at = Number(row.updated_at || 0);
+      if (unfinishedDraft(row) && course === state.exam && at > latest) {
+        target = {kind:"writing", key:row.paper_key, uid:row.uid};
+        latest = at;
+      }
+    }
+    const lastByPaper = new Map();
+    for (const row of attempts) {
+      if (row.sim_id || !row.uid || !row.paper_key) continue;
+      const previous = lastByPaper.get(row.paper_key);
+      if (!previous || Number(row.submitted_at) >= Number(previous.submitted_at)) lastByPaper.set(row.paper_key, row);
+    }
+    for (const row of lastByPaper.values()) {
+      const at = Number(row.submitted_at || 0);
+      if (row.chosen && !row.round_finished && at > latest && available(row.paper_key, row.uid)) {
+        target = {kind:"question", key:row.paper_key, uid:row.uid, number:row.q_no};
+        latest = at;
+      }
+    }
+    return target;
+  }
+  function prepareContinuation(entry) {
+    if (entry.kind === "writing") {
+      pendingStudioTask = { resume: { paper_key: entry.key, uid: entry.uid } };
+      return "studio";
+    }
+    paperChosen = true;
+    state.activePaperKey = entry.key;
+    pendingStudyPosition = entry;
+    workbenchPage.showObjectives();
+    return "workbench";
+  }
   let studyAssetsBooted = false;
   function ensureStudyAssets() {
     if (studyAssetsBooted) return;
@@ -208,7 +263,7 @@
       onNavigate: () => updateSyncBadge(),
       allPapersForExam, applyZen, workbench: workbenchPage,
       clearPageClock: () => workbenchPage.clearClock(),
-      leaveVocab: () => vocabularyPage.leave(), leaveWorkbench: () => workbenchPage.leave(),
+      leaveVocab: () => vocabularyPage.leave(), leaveWorkbench: () => { pendingStudyPosition = null; workbenchPage.leave(); },
       viewHooks: {
         snapshotWorkbench: () => workbenchPage.snapshotView(),
         restoreWorkbench: (saved) => workbenchPage.restoreView(saved),
@@ -239,7 +294,8 @@
           root.querySelector(".account-back").onclick = () => goBack("today");
           root.querySelector(".account-start").onclick = () => {
             ensureStudyAssets();
-            navigate(lastStudyPage || "today");
+            const entry = continueTarget();
+            navigate(entry ? prepareContinuation(entry) : lastStudyPage || "today");
           };
           syncController.verba.mount(root.querySelector("#vf-cloud"), root.querySelector(".vf-header"), true);
         },
@@ -414,7 +470,20 @@
       root.innerHTML = '<h1 class="page-title">研习案台</h1><section class="card"><p role="status">正在读取真题目录…</p></section>';
       return;
     }
-    if (!paper?.online) { workbenchPage.render(root); return; }
+    if (!paper?.online) {
+      const entry = pendingStudyPosition;
+      pendingStudyPosition = null;
+      if (entry && !allPapers().some(item => item.paper_key === entry.key && item.exam === state.exam)) {
+        workbenchPage.openLibrary();
+        showToast("此设备暂无上次的试卷，请从题库重新选择。");
+      }
+      workbenchPage.render(root);
+      if (entry && !workbenchPage.isLibraryOpen()) requestAnimationFrame(() => {
+        if (state.page === "workbench" && state.activePaperKey === entry.key && !workbenchPage.isLibraryOpen())
+          workbenchPage.resumeAt(entry);
+      });
+      return;
+    }
     workbenchPage.leave();
     const key = paper.paper_key;
     const active = () => state.page === "workbench" && state.activePaperKey === key && status.isConnected;
@@ -601,13 +670,21 @@
       ["错题与错词", `${questions} 道待攻克错题 · ${errors} 个待攻克错词`, questions ? "重练错题" : errors ? "打开错词本" : "查看错题"],
       ["真题与写译", practice ? "今天已完成练习" : "完成一套真题或一篇写译", "进入案台"],
     ];
-    const activeDraft = [...(state.webRecords.compositions || [])]
-      .filter((row) => !row.completed_at && String(row.draft || "").trim())
-      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
+    const position = continueTarget();
+    const drafts = [...(state.webRecords.compositions || [])]
+      .filter(unfinishedDraft)
+      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
+    const activeDraft = (position?.kind === "writing" && drafts.find(row =>
+      row.paper_key === position.key && row.uid === position.uid)) || drafts.find(row => row.exam === state.exam) || drafts[0];
+    const lastPaper = position && position.kind !== "writing" && papers.find(p => p.paper_key === position.key);
+    const listening = position?.kind === "listening";
+    const progress = !lastPaper ? "" : listening
+      ? "听力 · " + [Math.floor(position.seconds / 60), Math.floor(position.seconds % 60)].map(v => String(v).padStart(2, "0")).join(":")
+      : (position.number ? "上次做到第 " + position.number + " 题" : "上次答题位置");
     const isDefaultSample = String(state.activePaperKey || "").endsWith("-sample") && papers[0] && !String(papers[0].paper_key || "").endsWith("-sample");
-    const featuredPaper = isDefaultSample
+    const featuredPaper = lastPaper || (isDefaultSample
       ? papers[0]
-      : (papers.find((p) => p.paper_key === state.activePaperKey) || papers[0]);
+      : (papers.find((p) => p.paper_key === state.activePaperKey) || papers[0]));
     const enabledPlugins = pluginManager.enabledPlugins();
     const monthDay = `${today.getMonth() + 1} 月 ${today.getDate()} 日`;
     root.innerHTML = `
@@ -651,16 +728,16 @@
                   <strong class="today-continue-title">${escapeHtml(allPapers().find(p => p.paper_key === activeDraft.paper_key)?.title || (activeDraft.customPrompt ? "自拟题目" : "写译练习"))}</strong>
                   <div class="muted today-continue-excerpt">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
                 </div>
-                <button class="btn-primary" type="button" id="resume-draft-btn">继续写译</button>
+                <button class="${lastPaper ? "btn-secondary" : "btn-primary"}" type="button" id="resume-draft-btn">继续写译</button>
               </div>` : ""}
             ${featuredPaper ? `
               <div class="today-continue-item">
                 <div class="today-continue-body">
-                  <span class="today-item-kicker">${featuredPaper.paper_key === state.activePaperKey ? "上次研习" : "重点推荐"}</span>
+                  <span class="today-item-kicker">${lastPaper ? escapeHtml(progress) : featuredPaper.paper_key === state.activePaperKey ? "上次研习" : "重点推荐"}</span>
                   <strong class="today-continue-title">${escapeHtml(featuredPaper.title)}</strong>
                   <div class="muted">${featuredPaper.count ?? featuredPaper.questions.length + (featuredPaper.tasks?.length || 0)} 道题 · 分大题精读与全真模考</div>
                 </div>
-                <button class="${activeDraft ? "btn-secondary" : "btn-primary"} open-paper-btn" id="go-practice-top" data-paper="${escapeHtml(featuredPaper.paper_key)}">打开案台</button>
+                <button class="${activeDraft && !lastPaper ? "btn-secondary" : "btn-primary"} open-paper-btn" id="go-practice-top" data-paper="${escapeHtml(featuredPaper.paper_key)}">${lastPaper ? (listening ? "继续听力" : "继续答题") : "打开案台"}</button>
               </div>` : `<button class="btn-primary" id="go-practice-top" type="button">进入研习案台</button>`}
           </div>
           ${enabledPlugins.length ? `
@@ -754,8 +831,9 @@
     };
     const draftBtn = root.querySelector("#resume-draft-btn");
     if (draftBtn) draftBtn.onclick = () => {
-      pendingStudioTask = { resume: { paper_key: activeDraft.paper_key, uid: activeDraft.uid } };
-      navigate("studio");
+      const entry = {kind:"writing", key:activeDraft.paper_key, uid:activeDraft.uid};
+      experience.rememberPosition(state.exam, entry);
+      navigate(prepareContinuation(entry));
     };
     root.querySelectorAll("[data-today-plugin]").forEach((btn) => {
       btn.onclick = () => navigate(`plugin:${btn.dataset.todayPlugin}`);
@@ -763,6 +841,11 @@
     root.querySelectorAll(".open-paper-btn").forEach((btn) => {
       btn.onclick = () => openPaperCommand(paperByKey(btn.dataset.paper));
     });
+    if (lastPaper) {
+      const btn = root.querySelector("#go-practice-top");
+      btn.closest(".today-continue-list").prepend(btn.closest(".today-continue-item"));
+      btn.onclick = () => navigate(prepareContinuation(position));
+    }
     const topPractice = root.querySelector("#go-practice-top:not(.open-paper-btn)");
     if (topPractice) topPractice.onclick = () => navigate("workbench");
   }
@@ -853,6 +936,7 @@
   }
 
   async function openPaperCommand(paper) {
+    pendingStudyPosition = null;
     paperChosen = true;
     state.exam = paper.exam;
     document.getElementById("exam-select").value = paper.exam;
@@ -1227,8 +1311,10 @@
 
     const requestedPage = requestedRoute(window.location);
     const resuming = window.ExamRoom.read();
+    const entry = !resuming && requestedPage === "resume" && continueTarget();
+    if (entry) state.page = prepareContinuation(entry);
     if (resuming) document.body.setAttribute("data-in-exam","");
-    const restoredReload = restoreReloadState(state.page);
+    const restoredReload = !entry && restoreReloadState(state.page);
     if (hadStoredState || state.page !== "login" || resuming) {
       studyAssetsBooted = true;
       loadStarterVocab().then((added) => {

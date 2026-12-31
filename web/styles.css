@@ -2037,6 +2037,11 @@ html[data-theme="dark"] .qwerty-key[data-level="3"] { border-color: var(--bad); 
 }
 .vf-list { display: grid; gap: 8px; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; margin-top: 12px; }
 .vf-list button { text-align: start; min-width: 0; }
+.vf-login-device { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.vf-login-device > div { min-width: 0; overflow-wrap: anywhere; }
+.vf-login-device strong { font-size: .95rem; font-weight: 600; }
+.vf-login-device small { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.vf-login-device button { flex: none; }
 .vf-history .highlight-editor-form { grid-template-rows: auto auto minmax(0,1fr) auto; }
 .vf-history .vf-list { margin-top: 0; }
 .vf-cloud .cloud-auto-sync { align-items: flex-start; }

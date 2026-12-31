@@ -1233,6 +1233,11 @@ process.stdout.write(JSON.stringify(VerbaSync.buildPayload(next.snapshot,next.we
             QTest.qWait(50)
         self.assertTrue(audio.forward.isEnabled())
         audio.speed.setCurrentIndex(audio.speed.findData(1.25))
+        # The Windows multimedia backend can publish the new rate after LoadingMedia.
+        for _ in range(80):
+            if audio.player.playbackRate() == 1.25 and audio.player.isSeekable():
+                break
+            QTest.qWait(25)
         self.assertEqual(audio.player.playbackRate(), 1.25)
         audio.player.setPosition(0)
         audio.forward.click()

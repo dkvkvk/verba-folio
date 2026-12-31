@@ -13,6 +13,26 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+internal data class LoginDevice(val id: String, val name: String, val seen: Long, val current: Boolean) {
+    val caption get() = name + if (current) " · 当前设备" else " · " + id.takeLast(6)
+}
+
+internal fun loginDevices(data: JsonObject, current: String): List<LoginDevice> {
+    val ids = mutableSetOf<String>()
+    val rows = data["devices"] as? JsonArray ?: error("无法读取设备列表。")
+    return rows.map { item ->
+        val row = item as? JsonObject ?: error("设备信息无效。")
+        val id = row.str("id")
+        val name = row.str("name")
+        val seen = (row["seen"] as? JsonPrimitive)?.longOrNull ?: 0L
+        require(id.matches(Regex("[a-f0-9]{32}")) && ids.add(id) && name.isNotBlank() &&
+            name.codePointCount(0, name.length) <= 48 && name.none(Char::isISOControl) &&
+            seen in 1L..253402214399L) { "设备信息无效。" }
+        LoginDevice(id, name, seen, id == current)
+    }.also { require(current in ids) { "设备列表已变更，请刷新。" } }
+        .sortedWith(compareByDescending<LoginDevice> { it.current }.thenByDescending { it.seen })
+}
+
 internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String = "") : Exception(
     when (detail) {
         "wrong_password" -> "当前密码不正确，账号未删除。"
@@ -42,6 +62,7 @@ internal class CloudFailure(val status: Int, val retry: Int = 0, detail: String 
     }
 ) {
     val temporary get() = status == 0 || status == 429 || status >= 500
+    val unknownDevice = status == 404 && detail == "unknown_device"
     val revoked get() = status == 401 || status == 403
 }
 
@@ -225,7 +246,7 @@ internal class VerbaApi(address: String, restored: JsonObject? = null) : CloudPr
     }
     fun revoke(key: String) {
         require(id.matches(key) && key != device)
-        request("/devices/$key", "DELETE")
+        check(request("/devices/$key", "DELETE").payload?.get("ok") == JsonPrimitive(true)) { "未确认设备退出，请刷新。" }
     }
     fun deleteAccount(password: String) {
         val result = post("/accounts/delete", buildJsonObject { put("password", password) })

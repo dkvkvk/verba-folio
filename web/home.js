@@ -93,7 +93,8 @@
   resume();
   window.addEventListener("pageshow", resume);
   window.addEventListener("storage", (e) => {
-    if (!e.key || ["verba_folio_web_state_v1", "verba-folio-exam-v1", "verba-folio-last-smart-round"].includes(e.key)) {
+    if (!e.key || e.key.startsWith(exp.STUDY_POSITION) ||
+        ["verba_folio_web_state_v1", "verba-folio-exam-v1", "verba-folio-last-smart-round"].includes(e.key)) {
       resume();
     }
   });

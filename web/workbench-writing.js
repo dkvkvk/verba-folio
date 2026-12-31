@@ -23,6 +23,8 @@
       const index = rows.findIndex((row) => row.paper_key === paper.paper_key && row.uid === task.uid);
       if (index >= 0) rows[index] = record;
       else rows.push(record);
+      if (patch.draft?.trim() && !record.completed_at && record.selfScore == null) window.VerbaExperience?.rememberPosition?.(paper.exam,
+        {kind:"writing", key:paper.paper_key, uid:task.uid});
       if (deferred) scheduleSave();
       else try { saveState(); } catch (error) { showToast("习作自动保存失败：" + error.message); }
       return record;

@@ -20,6 +20,7 @@ from reading_widgets import CauseEditor
 from round_dialog import RoundDialog
 from runtime import write_json
 from smart_round import RoundPlan, choose_cards, latest_draft, select_retries
+from study_plans import study_continuation
 from ui import THEME_PRESETS, theme_colors
 
 KEY = "cet4-2025-12-1"
@@ -67,6 +68,67 @@ class RoundTests(unittest.TestCase):
         self.assertTrue(buttons[0].isEnabled(), text)
         buttons[0].click()
         self.app.processEvents()
+
+    def test_continue_draft_opens_original_without_rewriting_or_duplicating(self):
+        w = self.window
+        w.exam = "cet4"
+        original = example_record()
+        records = merge_web_records({}, dict(compositions=[original]))
+        write_json(web_records_path(w), records)
+        w.go("today")
+        self.assertEqual(w.today.resume_button.text(), "继续写译")
+        self.assertIsNone(study_continuation(records, "cet6"))
+        w.today.resume_button.click()
+        self.assertEqual(w.studio.editor.toPlainText(), original["draft"])
+        self.assertEqual(loaded_web_records(w)["compositions"], records["compositions"])
+        w.studio.editor.setPlainText("Second draft.")
+        w.go("today")
+        w.today.resume_button.click()
+        self.assertEqual(w.studio.editor.toPlainText(), "Second draft.")
+        w.studio.save(completed_at=123)
+        w.go("today")
+        self.assertTrue(w.today.resume_strip.isHidden())
+        self.assertEqual(len(loaded_web_records(w)["compositions"]), 1)
+
+    def test_continue_original_session_filters_exam_submission_and_mock(self):
+        w = self.window
+        w.exam = "cet4"
+        w.api.start(allow_empty=True)
+        from app import db
+        conn = db.connect()
+        try:
+            with conn:
+                pid = conn.execute("INSERT INTO papers(paper_key,exam_type,year,month,set_no,audio_path) "
+                                   "VALUES(?,'cet4',2025,12,1,'fixture.mp3')", (KEY,)).lastrowid
+                for section, number in (("reading1", 47), ("listening", 5)):
+                    conn.execute("INSERT INTO questions(uid,paper_id,paper_key,section,q_no,q_index,qtype) "
+                                 "VALUES(?,?,?,?,?,0,'mcq')", (f"{KEY}:{section}:{number}", pid, KEY, section, number))
+                sid = conn.execute("INSERT INTO sessions(paper_id,mode,current_uid) VALUES(?,'full',?)",
+                                   (pid, UID)).lastrowid
+                conn.execute("INSERT INTO sessions(paper_id,mode,current_uid) VALUES(?,'mock',?)", (pid, UID))
+            params = dict(exam="cet4", include_practice=True)
+            def read():
+                return w.api.request("stats/unfinished-listening", params=params)["practice"]
+            self.assertEqual(read()["id"], sid)
+            w.go("today")
+            self.assertIn("第 47 题", w.today.resume_text.text())
+            with patch.object(w, "practice") as launch:
+                w.today.resume_button.click()
+                launch.assert_called_once_with(sid)
+            with conn:
+                conn.execute("UPDATE sessions SET current_uid=?,audio_pos=94.8,audio_paper_key=? WHERE id=?",
+                             (KEY + ":listening:5", KEY, sid))
+            target = study_continuation(dict(compositions=[]), w.exam, read())
+            self.assertEqual(target[0], "继续听力")
+            self.assertIn("01:34", target[1])
+            params["exam"] = "cet6"
+            self.assertIsNone(read())
+            params["exam"] = "cet4"
+            with conn:
+                conn.execute("UPDATE sessions SET submitted_at='2026-01-01' WHERE id=?", (sid,))
+            self.assertIsNone(read())
+        finally:
+            conn.close()
 
     def test_order_duration_and_polysemy(self):
         rows = {str(n): dict(term=str(n), due=n) for n in range(22, 0, -1)}

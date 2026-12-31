@@ -121,7 +121,10 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     val goal = MutableStateFlow(prefs.getInt("daily-goal", 20))
     val gist = MutableStateFlow(prefs.getString("gist", "") ?: "")
     val audioBase = MutableStateFlow(prefs.getString("audio-base", "") ?: "")
-    val lastPaper = MutableStateFlow(prefs.getString("paper", "") ?: "")
+    private fun previousPaper(exam: String) = prefs.getString("paper-$exam", null)
+        ?: prefs.getString("paper", "").orEmpty().takeIf { prefs.getString("paper-exam", exam) == exam }.orEmpty()
+    val lastPaper = MutableStateFlow(previousPaper(exam.value))
+    internal val studyPoint = MutableStateFlow(StudyPoint.read(prefs.getString("position-" + exam.value, null)))
     val player = ListeningSession(app, viewModelScope)
     val track = MutableStateFlow<Track?>(null)
     val resolvingTrack = MutableStateFlow(false)
@@ -247,6 +250,8 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         player.close()
         paper.value = null; track.value = null; nodes.value = emptyList(); cached.value = null
         exam.value = value
+        lastPaper.value = previousPaper(value)
+        studyPoint.value = StudyPoint.read(prefs.getString("position-$value", null))
         countdown.value = prefs.getString("exam-date-$value", "") ?: ""
         prefs.edit { putString("exam", value) }
         refreshList()
@@ -299,14 +304,15 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
                     .associate { it.str("uid") to it.str("chosen") }
                 graded.value = exercise?.graded().orEmpty()
                 focusedUid = ""
-                targetQuestion.value = target
+                targetQuestion.value = target.takeIf { requested != null }.orEmpty()
                 redoUid.value = if (redo) target else ""
                 markTarget.value = offset
                 part.value = active.id
                 paper.value = loaded
                 lastPaper.value = header.key
-                prefs.edit { putString("paper", header.key).putString("paper-exam", header.exam)
+                prefs.edit { putString("paper", header.key).putString("paper-exam", header.exam).putString("paper-" + header.exam, header.key)
                     .putString("part-" + header.key, active.id) }
+                if (!redo && loaded.reading == null) rememberStudy(header, active, active.items.find { it.uid == target })
                 resolveAudio()
                 opening.value = null
                 try {
@@ -337,6 +343,33 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
         val key = lastPaper.value
         if (key.isEmpty()) page.value = Destination.Workbench
         else run { withContext(Dispatchers.IO) { repository.header(key) }?.let { open(it) } }
+    }
+
+    internal fun rememberStudy(header: PaperHeader, section: Part, question: Question?) {
+        val point = StudyPoint(header.key, question?.uid.orEmpty(), question?.number ?: 0,
+            section.type == "listening", System.currentTimeMillis())
+        if (exam.value == header.exam) studyPoint.value = point
+        prefs.edit {
+            putString("paper-" + header.exam, header.key)
+            putString("position-" + header.exam, point.encode())
+        }
+    }
+
+    internal fun resumeStudy(target: StudyContinuation?) {
+        if (target == null) { page.value = Destination.Workbench; return }
+        if (!target.writing) {
+            val header = repository.header(target.key)
+            if (header != null && header.exam == exam.value) open(header, target.uid)
+            else page.value = Destination.Workbench
+            return
+        }
+        val row = archive.value.obj("web_records").rows("compositions").find {
+            it.str("uid") == target.uid && it.str("paper_key") == target.key && it.unfinishedDraft()
+        }
+        if (row == null) { messages.tryEmit("上次草稿已变更，请重新选择。"); return }
+        pendingStudioTask.value = buildJsonObject {
+            put("resume", true); put("uid", target.uid); put("paper_key", target.key); put("exam", exam.value)
+        }.toString()
     }
 
     internal fun openReading(article: Reading, offset: Int? = null) {
@@ -401,7 +434,11 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     fun choosePart(id: String) {
         if (part.value == "listening" && id != "listening") player.pause()
         part.value = id
-        paper.value?.let { prefs.edit { putString("part-" + it.header.key, id) } }
+        paper.value?.let { current ->
+            prefs.edit { putString("part-" + current.header.key, id) }
+            val part = current.parts.find { it.id == id }
+            if (part != null && current.reading == null && redoUid.value.isEmpty()) rememberStudy(current.header, part, null)
+        }
     }
     private fun resolveAudio() {
         trackLoad?.cancel()

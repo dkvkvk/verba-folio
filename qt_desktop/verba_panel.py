@@ -132,7 +132,8 @@ class CloudPanel(QDialog):
         options.addWidget(self.auto)
         self.sync_button = button("解锁", lambda: c.sync(self), "Primary")
         inside.addWidget(self.sync_button)
-        options.addLayout(toolbar(button("历史版本", self.history), None))
+        self.device_button = button("登录设备", self.devices)
+        options.addLayout(toolbar(button("历史版本", self.history), self.device_button, None))
         self.listing = QListWidget()
         self.listing.setMinimumHeight(102)
         self.listing.setWordWrap(True)
@@ -141,6 +142,7 @@ class CloudPanel(QDialog):
         options.addWidget(self.listing)
         self.action = button("处理所选项", self.selection)
         self.action.hide()
+        self.listing.currentItemChanged.connect(self.selection_changed)
         options.addWidget(self.action)
         body.addStretch(1)
         self.status = label("", "Muted")
@@ -247,6 +249,10 @@ class CloudPanel(QDialog):
         self.account.setVisible(linked)
         self.logout.setVisible(linked)
         self.remove.setVisible(linked and self.sync_toggle.isChecked())
+        if not linked and self.listing.count():
+            self.listing.clear()
+            self.listing.hide()
+            self.action.hide()
         self.status.setText(c.message)
         for widget in (self.login, self.connected, self.options, self.sync_toggle, self.logout, self.remove):
             widget.setEnabled(not c.job)
@@ -394,6 +400,19 @@ class CloudPanel(QDialog):
             self.show_items(items, "选中版本可找回单条记录，恢复前会导出当前加密档案。" if items else "暂无历史版本。")
         c.perform(c.client, lambda _, client=c.client: client.request("/versions"), show, owner=self)
 
+    def devices(self):
+        c = self.control
+        client = c.client
+        def show(rows):
+            items = []
+            for row in rows:
+                uid = row["id"]
+                current = uid == client.grant["device"]
+                name = row["name"] + (" · 当前设备" if current else " · " + uid[-6:])
+                items.append((name + "\n最近活动 " + when(row["seen"]), "current" if current else "device", uid))
+            self.show_items(items, "选中其他设备可让它退出登录。各设备的本机学习记录都会保留。")
+        c.perform(client, lambda _: client.devices(), show, owner=self)
+
     def show_items(self, items, text):
         self.control.message = text
         self.listing.clear()
@@ -405,7 +424,11 @@ class CloudPanel(QDialog):
         self.action.setVisible(bool(items))
         if items:
             self.listing.setCurrentRow(0)
-            self.action.setText("查看并找回记录" if items[0][1] == "history" else "处理所选设备")
+            self.action.setVisible(items[0][1] == "history" or len(items) > 1)
+            self.action.setText("查看并找回记录" if items[0][1] == "history" else "退出所选设备")
+
+    def selection_changed(self, item, _previous):
+        self.action.setEnabled(bool(item) and item.data(Qt.ItemDataRole.UserRole)[0] != "current")
 
     def selection(self):
         c = self.control
@@ -415,6 +438,17 @@ class CloudPanel(QDialog):
         kind, key = item.data(Qt.ItemDataRole.UserRole)
         if kind == "history":
             c.sync(self, key)
+        elif kind == "device" and c.linked and key != c.client.grant["device"]:
+            client = c.client
+            if not choose(self, f"设备编号尾号 {key[-6:]} 将退出登录，需要重新登录才能同步。\n"
+                          "本机和云端学习记录都会保留。", "退出所选设备？") or client is not c.client:
+                return
+            def removed(changed):
+                self.listing.takeItem(self.listing.row(item))
+                self.listing.setCurrentRow(0)
+                self.action.setVisible(self.listing.count() > 1)
+                c.message = f"已退出尾号 {key[-6:]} 的设备。" if changed else "该设备已退出。"
+            c.perform(client, lambda _: client.revoke(key), removed, owner=self)
 
     def confirm(self, counts):
         prompt = ("本机 {local} 条  ·  云端 {remote} 条  ·  合并后 {result} 条\n\n"

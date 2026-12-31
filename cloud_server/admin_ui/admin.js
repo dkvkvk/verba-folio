@@ -31,6 +31,8 @@ function lock(message = "", leaving = false) {
   byId("code").value = byId("query").value = byId("setup").value = "";
   byId("users").replaceChildren();
   byId("invites").replaceChildren();
+  byId("inviteSearch").value = byId("inviteNote").value = "";
+  byId("inviteMatch").textContent = "";
   for (const id of ["total", "pending", "bytes", "database", "summary", "message"]) byId(id).replaceChildren();
   dashboard.hidden = byId("tools").hidden = byId("loading").hidden = true;
   login.hidden = false;
@@ -69,6 +71,7 @@ async function api(path, data = {}) {
     already_bound: "管理台已绑定设备，请用已有通行密钥登录。",
     slow_down: "操作过于频繁，请在一分钟后重试。",
     invite_unavailable: "这条邀请已使用、过期或被撤销。",
+    notes_unavailable: "请先更新同步服务，再生成带备注的邀请码。",
     mail_changed: "其他窗口已调整发信设置，请取消并刷新后重试。",
     mail_limits: "请填写有效的正整数，31 天上限不能低于 24 小时上限。",
     mail_last: "请先启用其他可用渠道，避免注册验证码停发。",
@@ -137,7 +140,7 @@ function render(data) {
   clearTimeout(inviteTimer);
   if (data.invites.length) {
     const seconds = data.invites.at(-1).expires - data.now;
-    if (seconds < 86400) inviteTimer = setTimeout(() => refresh(), seconds * 1000);
+    inviteTimer = setTimeout(() => refresh(), Math.min(seconds, 86400) * 1000);
   }
   for (const field of ["bytes","database"]) {
     const [value, unit] = size(data[field]);
@@ -162,11 +165,15 @@ function render(data) {
     const revoke = element("button", "撤销");
     revoke.setAttribute("aria-label", "撤销邀请 " + invite.id);
     revoke.onclick = () => showInvite(invite);
+    if (invite.note) desc.append(element("strong", invite.note));
     desc.append(element("code", invite.id), element("small", date(invite.expires) + " 到期"));
     li.append(desc, revoke);
     return li;
   }));
   byId("noInvites").hidden = data.invites.length > 0;
+  byId("inviteFilter").hidden = !data.invites.length;
+  if (!data.invites.length) byId("inviteSearch").value = "";
+  filterInvites();
   login.hidden = byId("loading").hidden = true;
   dashboard.hidden = byId("tools").hidden = false;
 }
@@ -294,12 +301,36 @@ byId("searchForm").onsubmit = e => {
   e.preventDefault(); clearTimeout(debounce); page = 1; refresh();
 };
 
+function filterInvites() {
+  const query = byId("inviteSearch").value.trim().toLowerCase();
+  let count = 0;
+  for (const item of byId("invites").children) {
+    item.hidden = !item.firstChild.textContent.toLowerCase().includes(query);
+    if (!item.hidden) count++;
+  }
+  byId("inviteMatch").textContent = query ? "匹配 " + count + " 个待使用邀请码" : "";
+}
+byId("inviteSearch").oninput = filterInvites;
+function updateInviteOptions() {
+  byId("inviteTime").hidden = byId("lifetime").value !== "custom";
+  byId("duration").max = String(30 * 86400 / Number(byId("durationUnit").value));
+  byId("customCount").hidden = byId("count").value !== "custom";
+  byId("feedback").textContent = "";
+}
+for (const id of ["lifetime", "durationUnit", "count"]) byId(id).onchange = updateInviteOptions;
 function showInvite(invite) {
   const issuing = !invite;
   revokeId = invite?.id;
   byId("modalTitle").textContent = issuing ? "生成邀请码" : "撤销这条邀请？";
   byId("detail").textContent = issuing ? "每个码只能注册一个账号。"
-    : "编号 " + invite.id + " 的邀请码将立即失效，无法恢复。";
+    : (invite.note ? "「" + invite.note + "」" : "") + "编号 " + invite.id + " 的邀请码将立即失效，无法恢复。";
+  if (issuing) {
+    byId("count").value = "1";
+    byId("lifetime").value = byId("durationUnit").value = "3600";
+    byId("duration").value = "2";
+    byId("customCount").value = "";
+    updateInviteOptions();
+  }
   byId("options").hidden = !issuing;
   byId("issued").hidden = true;
   byId("code").value = "";
@@ -311,15 +342,31 @@ function showInvite(invite) {
 }
 byId("create").onclick = () => showInvite();
 byId("dismiss").onclick = () => modal.close();
-modal.onclose = () => { byId("code").value = ""; revokeId = null; };
+modal.onclose = () => {
+  byId("code").value = byId("inviteNote").value = byId("detail").textContent = "";
+  revokeId = null;
+};
 modal.oncancel = e => { if (byId("confirm").disabled) e.preventDefault(); };
 byId("confirm").onclick = async () => {
   if (!byId("options").hidden) {
+    const count = Number(byId(byId("customCount").hidden ? "count" : "customCount").value);
+    const lifetime = byId("inviteTime").hidden ? Number(byId("lifetime").value)
+      : Number(byId("duration").value) * Number(byId("durationUnit").value);
+    if (!byId("inviteTime").hidden && !byId("duration").validity.valid) {
+      byId("feedback").textContent = "有效期请填整数，最短 1 分钟，最长 30 天。";
+      return byId("duration").focus();
+    }
+    if (!Number.isInteger(count) || count < 1 || count > 100) {
+      byId("feedback").textContent = "生成数量请填 1–100 之间的整数。";
+      return byId("customCount").focus();
+    }
+    const note = byId("inviteNote").value.trim();
     byId("confirm").disabled = byId("dismiss").disabled = true;
     try {
-      const {items} = await api("invites", {count:Number(byId("count").value), lifetime:Number(byId("lifetime").value)});
+      const {items} = await api("invites", {count, lifetime, note});
+      byId("inviteSearch").value = "";
       byId("modalTitle").textContent = "已生成 " + items.length + " 个邀请码";
-      byId("detail").textContent = date(items[0].expires) + " 到期。完整码仅显示本次，请复制保存。";
+      byId("detail").textContent = (note ? note + " · " : "") + date(items[0].expires) + " 到期。完整码仅显示本次，请复制保存。";
       byId("options").hidden = true;
       byId("issued").hidden = false;
       byId("code").rows = Math.min(12, items.length * 3);
@@ -374,6 +421,108 @@ const mailPanel = (() => {
   let pairingBundle = null, snippetMode = "json", editingClient = null, pendingConfirm = null;
   const values = ["mailFirst", "mailReady", "mailAccepted", "mailFailed"];
   let model, editing, revision, fetchId = 0;
+  const threshold = byId("warningThreshold"), warningKey = "verba.admin.mail.warning";
+  const history = byId("activityDialog"), filters = history.querySelectorAll("select");
+  let activityRequest = 0, activityPage = 1, warning = 80;
+  try {
+    const saved = Number(localStorage.getItem(warningKey));
+    if (Number.isInteger(saved) && saved >= 1 && saved <= 100) warning = saved;
+  } catch {}
+  threshold.value = String(warning);
+  threshold.oninput = () => {
+    if (!threshold.validity.valid) {
+      byId("warningHint").textContent = "请填 1–100 的整数，当前仍为 " + warning + "%";
+      return;
+    }
+    warning = threshold.valueAsNumber;
+    try {
+      localStorage.setItem(warningKey, String(warning));
+      byId("warningHint").textContent = "已保存到此浏览器";
+    } catch { byId("warningHint").textContent = "仅本次生效"; }
+    renderWarnings();
+  };
+
+  function renderWarnings() {
+    const box = byId("quotaWarnings");
+    box.replaceChildren();
+    function check(item, isApp) {
+      const warnings = [];
+      for (const [period, used, max] of [["24 小时", item.usedDay, item.daily], ["31 天", item.usedMonth, item.monthly]]) {
+        if (max && used * 100 >= max * warning)
+          warnings.push(period + (used >= max ? " 已达上限" : " 剩余 " + (max - used)) + "（" + used + "/" + max + "）");
+      }
+      if (!warnings.length) return;
+      const line = element("div", ""), manage = element("button", "调整额度");
+      line.className = "row";
+      manage.setAttribute("aria-label", "调整 " + item.name + " 的额度");
+      manage.onclick = () => isApp ? openEditClient(item) : edit(item);
+      line.append(element("span", (isApp ? "应用 " : "") + item.name + " · " + warnings.join("，")), manage);
+      box.append(line);
+    }
+    for (const item of model?.channels || []) if (item.active) check(item, false);
+    for (const item of model?.clients || []) if (item.enabled) check(item, true);
+    box.hidden = !box.childElementCount;
+  }
+
+  function activityRow(item) {
+    const result = {accepted:"已受理", failed:"失败", limited:"限流", pending:"待确定", unknown:"结果未知"};
+    const source = {code:"注册验证码", test:"测试邮件", legacy:"旧版应用", app:item.application || "已撤销应用"};
+    const channel = model.channels.find(p => p.id === item.provider);
+    const li = element("li", ""), state = element("strong", result[item.outcome] || "结果未知");
+    if (["failed", "limited"].includes(item.outcome)) state.className = "problem";
+    const when = new Date(item.ts * 1000).toLocaleString("sv-SE", {hour12:false});
+    li.append(element("time", when), element("span", channel?.name || "未知渠道"),
+              element("span", source[item.source]), state);
+    return li;
+  }
+  async function readActivity(page = 1) {
+    const id = ++activityRequest, status = byId("activityStatus"), rows = byId("activityRows");
+    status.textContent = "正在读取…";
+    rows.replaceChildren();
+    byId("activityPager").hidden = true;
+    try {
+      const data = await api("mail/activity", {days:Number(byId("activityDays").value),
+        provider:byId("activityProvider").value, source:byId("activitySource").value,
+        outcome:byId("activityOutcome").value, page});
+      if (id !== activityRequest || !history.open) return;
+      const pages = Math.ceil(data.total / data.pageSize);
+      activityPage = data.page;
+      rows.replaceChildren(...data.items.map(activityRow));
+      rows.scrollTop = 0;
+      status.textContent = data.total ? "共 " + data.total + " 次尝试" : "没有匹配的记录";
+      byId("activityPage").textContent = data.page + " / " + pages;
+      byId("activityPager").hidden = pages < 2;
+      byId("activityPrev").disabled = data.page <= 1;
+      byId("activityNext").disabled = data.page >= pages;
+    } catch (e) {
+      if (id === activityRequest && history.open) status.textContent = explain(e);
+    }
+  }
+  function openActivity(outcome = "") {
+    if (!model) return;
+    byId("activityProvider").replaceChildren(new Option("全部渠道", ""),
+      ...model.channels.map(p => new Option(p.name, p.id)));
+    byId("activitySource").replaceChildren(new Option("全部来源", ""), new Option("注册验证码", "code"),
+      new Option("测试邮件", "test"), new Option("所有外部应用", "apps"),
+      ...model.clients.map(c => new Option(c.name, "app:" + c.id)), new Option("旧版应用", "legacy"));
+    byId("activityDays").value = "1";
+    byId("activityOutcome").value = outcome;
+    history.showModal();
+    readActivity();
+  }
+  function clearActivity() {
+    ++activityRequest;
+    for (const id of ["activityRows", "activitySource", "activityProvider", "activityStatus"]) byId(id).replaceChildren();
+  }
+  byId("viewActivity").onclick = () => openActivity();
+  byId("mailAccepted").onclick = () => openActivity("accepted");
+  byId("mailFailed").onclick = () => openActivity("problems");
+  for (const filter of filters) filter.onchange = () => readActivity();
+  byId("activityPrev").onclick = () => readActivity(activityPage - 1);
+  byId("activityNext").onclick = () => readActivity(activityPage + 1);
+  byId("activityRefresh").onclick = () => readActivity();
+  byId("activityClose").onclick = () => history.close();
+  history.onclose = () => { if (!history.open) clearActivity(); };
 
   function show(active) {
     area.hidden = !active;
@@ -385,6 +534,9 @@ const mailPanel = (() => {
     ++fetchId;
     model = editing = revision = null;
     dialog.close();
+    history.close();
+    clearActivity();
+    byId("quotaWarnings").replaceChildren();
     resetTest();
     resetConnection();
     closePairDialog();
@@ -530,6 +682,7 @@ const mailPanel = (() => {
     byId("mailAccepted").textContent = sum("accepted");
     byId("mailAcceptedSplit").textContent = "验证码 " + sum("codeAccepted") + " · 外部应用 " + sum("cloudMailAccepted");
     byId("mailFailed").textContent = sum("failed");
+    renderWarnings();
     byId("mailRows").replaceChildren(...channels.map(p => row(p, live[0])));
     renderClients(data);
     if (testing) showTestUsage(channels.find(p => p.id === testing.channel.id));

@@ -14,6 +14,7 @@ from vocab_practice import srs_forecast
 from vocab_study import all_missed_letters, daily_summary, error_words, goal_calendar, period_report, spelling_days, study_streak, top_missed_letters, valid_exam_date
 from cloud_sync import loaded_web_records, merge_web_records, native_mastery, review_mastery
 from sprint_widgets import ActivityCalendar
+from sprint import timestamp
 from study_tools import REPORT_LABELS, period_report_markdown, report_change
 
 
@@ -140,12 +141,33 @@ def coach_snapshot(window):
     return facts
 
 
+def study_continuation(records, exam, practice=None):
+    drafts = (r for r in records["compositions"] if (r.get("exam") or exam_of(r)) == exam
+              and not r.get("deleted") and not r.get("completed_at") and r.get("selfScore") is None
+              and r.get("draft", "").strip() and r.get("paper_key") and r.get("uid"))
+    draft = max(drafts, key=lambda row: timestamp(row.get("updated_at")), default=None)
+    if draft and (not practice or timestamp(draft.get("updated_at")) >= timestamp(
+            practice.get("updated_at") or practice.get("started_at"))):
+        title = "自拟题目" if draft.get("customPrompt") else paper_title(draft)
+        kind = "翻译" if draft.get("type") == "translation" else "写作"
+        return ("继续写译", f"{title} · {kind}草稿", (draft["paper_key"], draft["uid"]))
+    if practice:
+        title = paper_title(practice)
+        if practice["section"] == "listening" and practice.get("audio_paper_key") == practice["paper_key"]:
+            seconds = max(0, int(practice.get("audio_pos") or 0))
+            return ("继续听力", f"{title} · {seconds // 60:02}:{seconds % 60:02}", practice["id"])
+        number = practice.get("q_no")
+        return ("继续答题", f"{title} · 第 {number} 题" if number else title, practice["id"])
+    return None
+
+
 class TodayPage(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window = window
         self.wrong = []
         self.pending_audio = None
+        self.continuation = None
         self.priority = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -184,6 +206,11 @@ class TodayPage(QWidget):
         tasks, task_body = box("Card", 20, 12)
         self.audio_button = button("继续听力", self.resume_audio, "AccentSoft")
         task_body.addLayout(toolbar(label("今日任务与继续学习", "Heading"), None, self.audio_button))
+        self.resume_strip, resume_body = box("Flat", 0, 0)
+        self.resume_text = label("", "RowTitle")
+        self.resume_button = button("继续学习", self.resume_study, "AccentSoft")
+        resume_body.addLayout(toolbar(self.resume_text, None, self.resume_button))
+        task_body.addWidget(self.resume_strip)
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(10)
@@ -344,7 +371,16 @@ class TodayPage(QWidget):
         wrong_rows, wrong = wrong_status(self.window, records)
         self.wrong = sorted((row for row in wrong_rows if not wrong[row["uid"]]),
                             key=lambda row: (exam_of(row) != self.window.exam, -row["wrong_count"], row["uid"]))
-        self.pending_audio = self.window.api.request("stats/unfinished-listening", params={"exam": self.window.exam})["session"] if self.window.api.client else None
+        pending = self.window.api.request("stats/unfinished-listening", params={
+            "exam": self.window.exam, "include_practice": True}) if self.window.api.client else {}
+        self.pending_audio = pending.get("session")
+        self.continuation = study_continuation(records, self.window.exam, pending.get("practice"))
+        self.resume_strip.setVisible(bool(self.continuation))
+        if self.continuation:
+            caption, detail, _ = self.continuation
+            self.resume_text.setText(detail)
+            self.resume_button.setText(caption)
+            self.resume_button.setAccessibleName(caption + " · " + detail)
         self.caption.setText(f"{today.month} 月 {today.day} 日 · 今天已复习 {reviewed} 张词卡")
         study = self.window.book.study
         self.target.blockSignals(True)
@@ -373,7 +409,9 @@ class TodayPage(QWidget):
         self.descriptions[0].setText(f"{due} 张到期 · {goal_caption} {words} / {goal} 词")
         self.descriptions[1].setText(f"{pending_count} 道待攻克错题 · {self.word_errors} 个待攻克错词")
         self.descriptions[2].setText("今天已完成练习" if practice else "完成一套真题或一篇写译")
-        self.audio_button.setVisible(bool(self.pending_audio and self.window.content.audio_available(self.pending_audio["audio_path"])))
+        self.audio_button.setVisible(bool(self.pending_audio and
+            (not self.continuation or self.continuation[2] != self.pending_audio["id"])
+            and self.window.content.audio_available(self.pending_audio["audio_path"])))
         ready = tuple(not checked for checked in done)
         self.priority = next((index for index, available in enumerate(ready) if available), None)
         if self.priority is None:
@@ -420,6 +458,18 @@ class TodayPage(QWidget):
     def resume_audio(self):
         if self.pending_audio:
             self.window.study_action(lambda: self.window.practice(self.pending_audio["id"]))
+
+    def resume_study(self):
+        if not self.continuation:
+            return
+        target = self.continuation[2]
+        def launch():
+            if isinstance(target, tuple):
+                self.window.go("studio")
+                self.window.studio.resume_draft(*target)
+            else:
+                self.window.practice(target)
+        self.window.study_action(launch)
 
 
 class StudyReport(QWidget):

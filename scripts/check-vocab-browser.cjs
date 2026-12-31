@@ -2429,7 +2429,11 @@ async function checkPublicListeningSources(browser, base, site) {
       if (request.resourceType() !== "media") return route.continue();
       const host = new URL(request.url()).hostname;
       nodes.push(host);
-      return route.fulfill({ contentType: "audio/wav", body: host === "github.com" ? wav : "Unavailable recording" });
+      if (host !== "github.com") return route.fulfill({ contentType:"audio/wav", body:"Unavailable recording" });
+      const range = /^bytes=(\d+)-/.exec(request.headers().range || "");
+      const offset = range ? Number(range[1]) : 0;
+      return route.fulfill({ status:range ? 206 : 200, contentType:"audio/wav", body:wav.subarray(offset),
+        headers:{ "Accept-Ranges":"bytes", ...(range ? {"Content-Range":"bytes " + offset + "-" + (wav.length - 1) + "/" + wav.length} : {}) } });
     });
     await page.goto(base + "?page=workbench");
     const audio = page.locator(".listening-panel audio");
@@ -2438,6 +2442,17 @@ async function checkPublicListeningSources(browser, base, site) {
     assert.equal(await page.locator("[data-media-status]").innerText(), "");
     assert.equal(await page.locator("[data-audio-open]").isVisible(), false);
     assert.equal(await page.evaluate(() => localStorage.getItem("verba-listening-source")), null);
+    await audio.evaluate(a => new Promise(resolve => {
+      a.addEventListener("seeked", () => resolve(), {once:true});
+      a.currentTime = 3.6;
+    }));
+    assert.ok(await audio.evaluate(a => Math.abs(a.currentTime - 3.6) < 0.15));
+    await page.goto(base + "?page=today");
+    await page.getByRole("button", {name:"继续听力", exact:true}).click();
+    await page.waitForFunction(() => {
+      const audio = document.querySelector(".listening-panel audio");
+      return audio?.paused && Math.abs(audio.currentTime - 3.6) < 0.15;
+    }, null, {timeout:7000});
     console.log("Listening sources: public release plays after default mirrors with zero configuration");
   } finally {
     await context.close();
@@ -2450,7 +2465,7 @@ async function checkDraftResume(browser, base) {
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
-    await page.addInitScript(() => localStorage.setItem("verba_folio_web_state_v1",
+    await page.addInitScript(() => localStorage.getItem("verba_folio_web_state_v1") || localStorage.setItem("verba_folio_web_state_v1",
       JSON.stringify({ onboardingVersion: 99, starterVocabLoaded: true })));
     await page.goto(base + "?page=studio");
     await page.locator(".ws-list button").nth(6).click();
@@ -2470,6 +2485,10 @@ async function checkDraftResume(browser, base) {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("verba_folio_web_state_v1")).webRecords.compositions);
     assert.equal(saved.length, 1, "resume must edit the original draft");
     assert.equal(saved[0].draft, "Continue my original draft.");
+    await page.goto(base + "?page=resume");
+    assert.equal(await editor.inputValue(), saved[0].draft);
+    assert.equal(await page.evaluate(() => Object.entries(localStorage).filter(([k]) =>
+      k.startsWith("verba-folio-position-v1:")).some(([,v]) => v.includes("original draft"))), false);
   } finally {
     await context.close();
   }

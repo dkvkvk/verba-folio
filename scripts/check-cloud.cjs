@@ -161,7 +161,8 @@ test("independent clients, stale preview, failed persistence, 304, simultaneous 
     assert.equal(right.doc.snapshot.vocabulary.length, 6);
     assert.equal((await a.history()).length, 5);
     await a.revoke(b.device);
-    await assert.rejects(settle(b, right), e => e.code === 401);
+    await assert.rejects(a.revoke(b.device), e => e.unknownDevice);
+    await assert.rejects(settle(b, right), e => e.revoked);
   }));
 
 test("selective history recovery supersedes tombstones without rolling back another record", () =>

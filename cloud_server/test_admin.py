@@ -91,7 +91,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(res.headers["cache-control"], "no-store")
         with TestClient(app_for(self.sync)) as public:
             self.assertEqual(public.post("/api/invites", json={}).status_code, 404)
-        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/update", "mail/test", "mail/connect",
+        for endpoint in ["overview", "invites", "invites/revoke", "mail", "mail/activity", "mail/update", "mail/test", "mail/connect",
                          "mail/clients/create", "mail/clients/update", "mail/clients/rotate", "mail/clients/delete"]:
             self.call(endpoint, 401)
         self.call("login", 400, password="wrong")
@@ -112,6 +112,48 @@ class AdminTests(unittest.TestCase):
         self.login()
         self.now += TTL
         self.call("overview", 401)
+
+    def test_activity_matches_meters_and_never_discloses_addresses_or_internal_keys(self):
+        self.login()
+        app = self.call("mail/clients/create", name="习题库")
+        cid = app["client"]["id"]
+        with self.sync.transaction() as (db, now):
+            db.executemany("INSERT INTO mail_delivery VALUES(?,?,?,?)", [
+                (now, "test:private", "sender", "failed"),
+                (now, "app:" + cid + ":private", "resend", "limited"),
+                (now, "cloudmail:private", "resend", "accepted"),
+                (now, "private-code", "resend", "accepted"),
+                (now - 86400, "private-old", "sender", "pending"),
+                (now - 31 * 86400, "private-expired", "resend", "limited")])
+            db.executemany("INSERT INTO mail_sends VALUES(?,?,?)",
+                           [(now, key, "hidden@example.org") for key in ("private-code", "private-legacy")])
+        result = self.call("mail/activity")
+        self.assertEqual(result["total"], 5)
+        for protected in ("private", "hidden", "@", app["secret"], cid, app["client"]["keyPrefix"]):
+            self.assertNotIn(protected, str(result))
+        self.assertEqual(self.call("mail/activity", days=31)["total"], 6)
+        self.assertEqual(self.call("mail/activity", outcome="unknown")["total"], 1)
+        self.assertEqual(self.call("mail/activity", source="test", provider="sender")["total"], 1)
+        self.assertEqual(self.call("mail/activity", source="apps")["total"], 2)
+        self.assertEqual(self.call("mail/activity", source="legacy")["total"], 1)
+        self.assertEqual(self.call("mail/activity", source="code", outcome="accepted")["total"], 1)
+        item = self.call("mail/activity", source="app:" + cid, provider="resend")["items"][0]
+        self.assertEqual(item, dict(ts=self.now, provider="resend", source="app", outcome="limited", application="习题库"))
+        channels = self.call("mail")["channels"]
+        for field, outcome in (("failed", "problems"), ("accepted", "accepted"), ("usedDay", "")):
+            self.assertEqual(sum(c[field] for c in channels), self.call("mail/activity", outcome=outcome)["total"])
+        self.call("mail/clients/delete", id=cid)
+        self.assertEqual(self.call("mail/activity", source="app:" + cid)["items"][0]["application"], "")
+        with self.sync.transaction() as (db, now):
+            db.executemany("INSERT INTO mail_delivery VALUES(?,?,'sender','accepted')",
+                           ((now - i, f"test:{i}") for i in range(1, 22)))
+        first = self.call("mail/activity", source="test", outcome="accepted")
+        last = self.call("mail/activity", source="test", outcome="accepted", page=999)
+        self.assertEqual(last["page"], 2)
+        self.assertEqual([r["ts"] for r in first["items"] + last["items"]], [self.now - i for i in range(1, 22)])
+        for bad in (dict(page=0), dict(days=True), dict(days=60), dict(provider=[]), dict(source="app:bad"),
+                    dict(outcome="error"), dict(address="private")):
+            self.call("mail/activity", 400, **bad)
 
     def test_edit_channel_budgets_before_connection_and_after_restart(self):
         self.login()
@@ -321,9 +363,26 @@ class AdminTests(unittest.TestCase):
             items = self.call("invites", count=count, lifetime=lifetime)["items"]
             self.assertEqual(len(set(i["code"] for i in items)), count)
             self.assertTrue(all(i["expires"] == self.now + lifetime for i in items))
-        for count, lifetime in ((True, 900), (50, 900), (10, 0), (0, 3600)):
+        for count, lifetime in ((True, 900), (101, 900), (10, 0), (0, 3600), (1, 61), (1, 31 * 86400)):
             self.call("invites", 400, count=count, lifetime=lifetime)
         self.assertEqual(len(self.call("overview")["invites"]), 16)
+
+    def test_custom_invite_notes_follow_single_use_codes(self):
+        self.login()
+        for note in ("x" * 65, "a\nb", 1, None):
+            self.call("invites", 400, note=note)
+        batch = self.call("invites", count=3, lifetime=17 * 60, note="  四级 · 春季  ")["items"]
+        items = self.call("overview")["invites"]
+        self.assertEqual(len(items), 3)
+        self.assertTrue(all(i["note"] == "四级 · 春季" and i["expires"] == self.now + 1020 for i in items))
+        self.sync.account("learner_03", secrets.token_hex(16), "Qt", batch[0]["code"])
+        self.call("invites/revoke", id=batch[1]["id"])
+        self.assertEqual(len(self.call("overview")["invites"]), 1)
+        self.now += 1021
+        self.sync.invite()
+        with self.sync.transaction(False) as (db, _):
+            self.assertEqual(db.execute("SELECT count(*) FROM invite_notes").fetchone()[0], 0)
+        self.assertNotIn("note", self.call("overview")["invites"][0])
 
     def test_setup_and_expiry(self):
         self.call("begin", 409)

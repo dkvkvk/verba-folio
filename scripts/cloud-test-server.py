@@ -40,6 +40,10 @@ def main():
             store.write(account["access"], wire(2048), secrets.token_hex(16), None, "*")
             store.account("演示账号_02", secrets.token_hex(16), "Qt", store.invite())
             store.invite()
+            with store.transaction() as (db, now):
+                db.execute("INSERT INTO mail_sources VALUES ('resend','demo@example.invalid',10,200)")
+                db.executemany("INSERT INTO mail_delivery VALUES (?,?,'resend','limited')",
+                               [(now - n * 100, f"test:fixture{n}") for n in range(2)])
             app = admin_for(AdminStore(store.path), url, key_file)
             config = dict(url=url, setup=setup)
         else:

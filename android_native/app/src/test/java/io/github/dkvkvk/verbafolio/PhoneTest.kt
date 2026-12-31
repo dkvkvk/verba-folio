@@ -615,6 +615,25 @@ class PhoneTest {
         compose.onNodeWithText("去 B 站搜索").assertExists()
     }
 
+    @Test fun todayResumesExistingDraftAndReturnsWithoutDuplicatingIt() {
+        val row = buildJsonObject {
+            put("paper_key", "custom"); put("uid", "essay-1"); put("exam", model.exam.value)
+            put("type", "writing"); put("customPrompt", "A day at school")
+            put("draft", "Monday morning"); put("updated_at", 100)
+        }
+        compose.runOnIdle { model.saveStudio(row) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("继续写译").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("resume-study").performScrollTo().performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("studio-draft").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("studio-draft").performScrollTo().assertTextContains("Monday morning")
+        compose.onNodeWithTag("studio-draft").performTextReplacement("Monday morning in class.")
+        compose.onNodeWithText("← 今日").performScrollTo().performClick()
+        compose.onNodeWithTag("resume-study").assertExists()
+        compose.waitUntil(15000) {
+            model.archive.value.obj("web_records").rows("compositions").singleOrNull()?.str("draft") == "Monday morning in class."
+        }
+    }
+
     @Test fun phoneStudio() = studio(false)
     @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-mdpi")
     fun tabletStudio() = studio(true)
@@ -781,6 +800,19 @@ class PhoneTest {
         capture("question-image", sheet = true)
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithTag("draft").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun todayReturnsToSwipedQuestionWithSavedAnswers() {
+        openPart()
+        compose.onNodeWithTag("option-26-A").performClick()
+        compose.onNodeWithTag("questions").performTouchInput { swipeLeft() }
+        compose.waitUntil(10000) { model.studyPoint.value?.number == 27 }
+        compose.runOnIdle { model.closePaper(); model.page.value = Destination.Today }
+        compose.onNodeWithText("上次做到第 27 题").assertExists()
+        compose.onNodeWithTag("resume-study").performScrollTo().performClick()
+        compose.waitUntil(15000) { model.paper.value != null }
+        compose.onNodeWithText("第 27 题").assertIsDisplayed()
+        compose.onNodeWithTag("option-27-A").assertIsNotEnabled().assertTextContains("· 26", substring = true)
     }
 
     @Test fun phoneReadingDragSwipeAndRedo() {
