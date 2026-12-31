@@ -3,7 +3,7 @@
   "use strict";
   const repo = "dkvkvk/verba-folio";
   const releases = "https://github.com/" + repo + "/releases";
-  const knownVersion = "5.0.2"; // Last published pair if GitHub rate-limits anonymous requests.
+  const knownVersion = "5.0.3"; // Last published pair if GitHub rate-limits anonymous requests.
   const phone = matchMedia("(max-width: 640px)");
 
   function detectPlatform() {

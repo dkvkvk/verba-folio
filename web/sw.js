@@ -1,5 +1,5 @@
 /* Pages stamps SHELL_REVISION with a digest of the deployed assets. */
-const SHELL_REVISION = "web-assets-v502-account-auto-dev";
+const SHELL_REVISION = "web-assets-v503-continuity-dev";
 // The first visit and the offline shell must use the same release behind a CDN.
 const shellAsset = href => /^[a-f0-9]{64}$/.test(SHELL_REVISION) && /\.(?:js|css)$/.test(href)
   ? href + "?vf=" + SHELL_REVISION : href;
