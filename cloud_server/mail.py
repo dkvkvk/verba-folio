@@ -192,6 +192,63 @@ def _message(pin):
     return f"你的注册验证码是 {pin}，5 分钟内有效。\n请勿将验证码转告他人。若你没有申请注册，请忽略此邮件。"
 
 
+def _extract_error_text(body):
+    if not isinstance(body, dict):
+        return ""
+    parts = []
+    for key in ("ErrorCode", "ErrorMessage", "Message", "message", "error", "Error", "errors"):
+        val = body.get(key)
+        if val is not None:
+            parts.append(json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else str(val))
+    msgs = body.get("Messages")
+    if isinstance(msgs, list):
+        for item in msgs[:2]:
+            if isinstance(item, dict):
+                for key in ("Status", "Errors"):
+                    val = item.get(key)
+                    if val is not None:
+                        parts.append(json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else str(val))
+    blockers = body.get("blockers")
+    if isinstance(blockers, list) and blockers:
+        parts.append(json.dumps(blockers, ensure_ascii=False))
+    return " ".join(parts).lower()
+
+
+def _classify_test_failure(provider, status_code, body):
+    text = _extract_error_text(body)
+    err_code = body.get("ErrorCode") if isinstance(body, dict) else None
+    if provider == "postmark":
+        if err_code in (405, 412) or "pending approval" in text or "not approved" in text:
+            return "mail_test_blocked"
+        if err_code in (400, 401) or "sender signature" in text:
+            return "mail_test_sender"
+    if provider == "mailjet":
+        if err_code == "mj-0001" or "temporarily blocked" in text:
+            return "mail_test_blocked"
+        if "send-0008" in text:
+            return "mail_test_sender"
+    if provider == "elastic" and isinstance(body, dict) and body.get("blockers"):
+        if "sender" in text or "domain" in text:
+            return "mail_test_sender"
+        return "mail_test_blocked"
+    blocked_markers = (
+        "temporarily blocked", "account is blocked", "account blocked", "suspended",
+        "pending approval", "under review", "compliance", "demo domain",
+        "only send testing emails to your own", "account is not active", "account disabled",
+    )
+    if any(m in text for m in blocked_markers):
+        return "mail_test_blocked"
+    sender_markers = (
+        "domain is not verified", "domain not verified", "sender address", "sender signature",
+        "not validated", "not verified", "unverified", "verify your domain", "from address",
+    )
+    if any(m in text for m in sender_markers):
+        return "mail_test_sender"
+    if status_code in (401, 403):
+        return "mail_test_auth"
+    return "mail_test_rejected"
+
+
 def _http_source(provider, sender, token, daily, monthly, *, secret=None, generation=""):
     url = {
         "resend": "https://api.resend.com/emails",
@@ -229,33 +286,45 @@ def _http_source(provider, sender, token, daily, monthly, *, secret=None, genera
         try:
             result = httpx.post(url, timeout=8, trust_env=False, follow_redirects=False,
                                 headers=headers, json=payload, **options)
-            if result.status_code == 429:
-                raise Limited
-            if testing and result.status_code in (401, 403):
-                raise Problem(503, "mail_test_auth")
-            if testing and result.status_code in (400, 422):
-                raise Problem(503, "mail_test_rejected")
-            require(result.is_success, 503, "mail_unavailable")
-            if provider == "resend" and not testing:
-                return
-            body = result.json()
-            require(isinstance(body, dict), 503, "mail_unavailable")
-            if provider == "resend":
-                accepted = body.get("id")
-            elif provider == "postmark":
-                accepted = body.get("ErrorCode") == 0 and body.get("MessageID")
-            elif provider == "mailjet":
-                results = body.get("Messages")
-                accepted = (isinstance(results, list) and len(results) == 1
-                            and isinstance(results[0], dict) and results[0].get("Status") == "success")
-            elif provider == "elastic":
-                accepted = (not body.get("blockers") and isinstance(body.get("data"), dict)
-                            and body["data"].get("TransactionId"))
-            else:
-                accepted = body.get("success") is True
-            require(accepted, 503, "mail_unavailable")
-        except (httpx.HTTPError, ValueError):
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            if testing:
+                raise Problem(503, "mail_test_unknown") from None
+            raise Rejected from None
+        except httpx.HTTPError:
             raise Problem(503, "mail_unavailable") from None
+        if result.status_code == 429:
+            raise Limited
+        body = None
+        if not (provider == "resend" and not testing and result.is_success):
+            try:
+                body = result.json()
+            except ValueError:
+                body = None
+        if not result.is_success:
+            if testing:
+                raise Problem(503, _classify_test_failure(provider, result.status_code, body))
+            raise Rejected
+        if provider == "resend" and not testing:
+            return
+        if not isinstance(body, dict):
+            raise Problem(503, "mail_test_unknown" if testing else "mail_unavailable")
+        if provider == "resend":
+            accepted = body.get("id")
+        elif provider == "postmark":
+            accepted = body.get("ErrorCode") == 0 and body.get("MessageID")
+        elif provider == "mailjet":
+            results = body.get("Messages")
+            accepted = (isinstance(results, list) and len(results) == 1
+                        and isinstance(results[0], dict) and results[0].get("Status") == "success")
+        elif provider == "elastic":
+            accepted = (not body.get("blockers") and isinstance(body.get("data"), dict)
+                        and body["data"].get("TransactionId"))
+        else:
+            accepted = body.get("success") is True
+        if not accepted:
+            if testing:
+                raise Problem(503, _classify_test_failure(provider, result.status_code, body))
+            raise Rejected
 
     def deliver(to, pin):
         send(to, SUBJECT, _message(pin))
@@ -674,7 +743,8 @@ class Verification:
             outcome, error = "limited", Problem(429, "mail_test_limited")
         except Exception as exc:
             outcome = "failed"
-            error = exc if isinstance(exc, Problem) and exc.code in {"mail_test_auth", "mail_test_rejected"} \
+            known = {"mail_test_auth", "mail_test_blocked", "mail_test_sender", "mail_test_rejected"}
+            error = exc if isinstance(exc, Problem) and exc.code in known \
                 else Problem(503, "mail_test_unknown")
         with self.store.transaction() as (db, _):
             db.execute("UPDATE mail_delivery SET outcome=? WHERE ts=? AND invite=? AND provider=?",
@@ -703,22 +773,27 @@ class Verification:
             db.execute("DELETE FROM mail_codes WHERE expires<=? OR invite=?", (now, key))
             db.execute("INSERT INTO mail_codes VALUES(?,?,?,?,5)", (key, address, proof, now + 300))
         attempted = set()
+        last_outcome = "failed"
         while True:
             attempted.add(provider)
+            ambiguous = False
             try:
                 self.sources[provider].deliver(email, pin)
                 outcome = "accepted"
             except Limited:
                 outcome = "limited"
+            except Rejected:
+                outcome = "failed"
             except Exception:
                 # A timeout may occur after acceptance. Do not send the code twice.
-                outcome = "failed"
+                outcome, ambiguous = "failed", True
             with self.store.transaction() as (db, current):
                 db.execute("UPDATE mail_delivery SET outcome=? WHERE ts=? AND invite=? AND provider=?",
                            (outcome, now, key, provider))
                 if outcome == "accepted":
                     return
-                if outcome == "limited" and db.execute(
+                last_outcome = outcome
+                if not ambiguous and db.execute(
                         "SELECT 1 FROM mail_codes WHERE invite=? AND proof=? AND expires>?",
                         (key, proof, current)).fetchone():
                     try:
@@ -727,7 +802,7 @@ class Verification:
                     except Problem:
                         pass
                 db.execute("DELETE FROM mail_codes WHERE invite=? AND proof=?", (key, proof))
-            if outcome == "limited":
+            if last_outcome == "limited":
                 raise Problem(429, "mail_limit")
             raise Problem(503, "mail_unavailable")
 

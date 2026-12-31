@@ -148,6 +148,82 @@ class MailTests(unittest.TestCase):
                 self.assertFalse(post.call_args.kwargs["follow_redirects"])
             self.assertEqual(post.call_count, 6)
 
+    def test_test_mail_failure_classifications_and_code_failover(self):
+        from .admin import AdminStore, admin_for, initialize
+        from .store import Problem, digest
+
+        config = {
+            "VERBA_MAIL_FROM": "verify@mail.red2blue.xyz",
+            "VERBA_RESEND_API_KEY": secrets.token_hex(20),
+            "VERBA_SENDER_API_KEY": secrets.token_hex(20),
+            "VERBA_MAILTRAP_API_TOKEN": secrets.token_hex(20),
+            "VERBA_POSTMARK_SERVER_TOKEN": secrets.token_hex(20),
+            "VERBA_POSTMARK_FROM": "verify@notify.red2blue.xyz",
+            "VERBA_MAILJET_API_KEY": secrets.token_hex(20),
+            "VERBA_MAILJET_SECRET_KEY": secrets.token_hex(20),
+            "VERBA_MAILJET_FROM": "verify@notify.red2blue.xyz",
+            "VERBA_ELASTIC_API_KEY": secrets.token_hex(20),
+            "VERBA_ELASTIC_FROM": "verify@notify.red2blue.xyz",
+        }
+        routes = sender_from_env(config)
+        cases = [
+            ("mailjet", httpx.Response(401, json={"ErrorCode": "mj-0001",
+                "ErrorMessage": "Your account has been temporarily blocked."}), "mail_test_blocked"),
+            ("mailjet", httpx.Response(200, json={"Messages": [{"Status": "error",
+                "Errors": [{"ErrorCode": "send-0008", "ErrorMessage": "Sender address is not validated"}]}]}),
+             "mail_test_sender"),
+            ("mailjet", httpx.Response(401, json={"ErrorMessage": "API key authentication failure"}),
+             "mail_test_auth"),
+            ("postmark", httpx.Response(422, json={"ErrorCode": 412, "Message": "Account pending approval"}),
+             "mail_test_blocked"),
+            ("postmark", httpx.Response(422, json={"ErrorCode": 400, "Message": "Sender Signature not found"}),
+             "mail_test_sender"),
+            ("elastic", httpx.Response(200, json={"blockers": ["Account under review"], "data": {}}),
+             "mail_test_blocked"),
+            ("sender", httpx.Response(200, json={"success": False, "message": "Invalid recipient"}),
+             "mail_test_rejected"),
+        ]
+        for prov, fake_resp, expected_code in cases:
+            with patch("httpx.post", return_value=fake_resp):
+                with self.assertRaises(Problem) as ctx:
+                    routes[prov].probe(self.email)
+                self.assertEqual(ctx.exception.code, expected_code, prov)
+
+        # Registration email-code failover on explicit pre-delivery rejection, but never on ReadTimeout
+        setup = secrets.token_urlsafe(24)
+        key_file = self.store.path.with_name("admin-passkey-diag.json")
+        initialize(key_file, digest(setup), self.now)
+        key_file.chmod(0o600)
+        admin_origin = "https://admin.example.invalid"
+        with TestClient(app_for(self.store, mail_sender=routes)) as api, \
+                TestClient(admin_for(AdminStore(self.store.path, lambda: self.now), admin_origin, key_file,
+                                     clock=lambda: self.now),
+                           base_url=admin_origin, headers={"Origin": admin_origin}) as admin:
+            with patch("cloud_server.admin.Passkeys.finish"):
+                admin.post("/api/login", json={"ticket": "fixture", "credential": {}})
+            st = admin.post("/api/mail", json={}).json()
+            for idx, prov in enumerate(("mailjet", "sender"), 1):
+                st = admin.post("/api/mail/update", json={
+                    "id": prov, "position": idx, "enabled": True,
+                    "daily": 50, "monthly": 500, "revision": st["revision"]
+                }).json()
+            # 1) Mailjet explicitly rejects (401 blocked) -> automatically fails over to Sender (200)!
+            with patch("httpx.post") as post:
+                post.side_effect = [
+                    httpx.Response(401, json={"ErrorCode": "mj-0001", "ErrorMessage": "temporarily blocked"}),
+                    httpx.Response(200, json={"success": True}),
+                ]
+                res = api.post("/v1/accounts/email-code", json={"code": self.invite, "email": self.email})
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(post.call_count, 2)
+            # 2) Ambiguous ReadTimeout must NOT retry a second provider (prevents double-sending PINs)
+            self.now += 65
+            inv2 = self.store.invite()
+            with patch("httpx.post", side_effect=httpx.ReadTimeout("timed out")) as post:
+                res2 = api.post("/v1/accounts/email-code", json={"code": inv2, "email": "two@example.org"})
+                self.assertEqual(res2.status_code, 503)
+                self.assertEqual(post.call_count, 1)
+
     def test_resend_transport_is_isolated(self):
         with patch.dict(os.environ, {"VERBA_MAIL_FROM":"verify@mail.example.org",
                                      "VERBA_RESEND_API_KEY":secrets.token_hex(16)}), patch("httpx.post") as send:
