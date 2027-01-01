@@ -594,12 +594,12 @@ class PhoneTest {
         compose.onNodeWithText("← 返回").performClick()
     }
     @Test fun sprintGradesWithoutRevealingHistory() {
-        openPart()
+        openPart("cloze")
         compose.onNodeWithText("B 站视频讲解").assertDoesNotExist()
         compose.onNodeWithTag("option-26-A").performClick()
         compose.onNodeWithText("判分").performClick()
         compose.onNodeWithText("确认提交").performClick()
-        compose.waitUntil(12000) { Review.mistakes(model.archive.value).isNotEmpty() }
+        compose.waitUntil(12000) { model.graded.value.contains("cloze") && Review.mistakes(model.archive.value).isNotEmpty() }
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("复习").performClick()
         compose.onNodeWithText("智能错题组卷").performClick()
@@ -610,7 +610,10 @@ class PhoneTest {
         compose.onNodeWithText("正确答案", substring = true).assertDoesNotExist()
         compose.onNodeWithText("C. ", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("交卷").performClick()
-        compose.waitUntil(12000) { Review.mistakes(model.archive.value).singleOrNull()?.mastered == true }
+        // The archive can publish before submitDrill resumes on the UI thread.
+        compose.waitUntil(12000) {
+            model.drill.value?.submitted == true && Review.mistakes(model.archive.value).singleOrNull()?.mastered == true
+        }
         compose.onNodeWithText("正确率 100% · 攻克 1 题").assertIsDisplayed()
         compose.onNodeWithText("B 站视频讲解").performScrollTo().performClick()
         compose.onNodeWithText("去 B 站搜索").assertExists()
