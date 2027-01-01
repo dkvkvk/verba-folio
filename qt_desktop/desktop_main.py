@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QEasingCurve, QEvent, QLockFile, QPropertyAnimation, QSize, QThreadPool, QTimer, Qt, QUrl, Slot
+from PySide6.QtCore import QEasingCurve, QEvent, QLockFile, QPropertyAnimation, QSignalBlocker, QSize, QThreadPool, QTimer, Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QRawFont, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
     QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QScrollArea, QSlider, QTextEdit,
@@ -379,7 +379,8 @@ class Review(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(30, 26, 30, 26)
         layout.setSpacing(13)
-        layout.addLayout(toolbar(label("错题拾遗", "Title"), None, button("智能错题组卷", self.drill, "Primary")))
+        self.drill_button = button("智能错题组卷", self.drill, "Primary")
+        layout.addLayout(toolbar(label("错题拾遗", "Title"), None, self.drill_button))
         layout.addWidget(label("查看练习记录，按题型筛选重做。", "Muted"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
@@ -410,11 +411,14 @@ class Review(QWidget):
         self.wrong_order.addItem("高频错题优先", True)
         self.summary = []
         self.board_actions = []
+        self.filters = []
+        self.blanks = []
         for index, (title, columns) in enumerate(definitions):
             page, body = box("Flat", 0, 11)
             body.setContentsMargins(0, 14, 0, 0)
             data = table(columns)
             data.setAccessibleName(title)
+            data.setMinimumHeight(96)
             data.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             data.horizontalHeader().setStretchLastSection(False)
             data.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -428,27 +432,48 @@ class Review(QWidget):
             actions = []
             if index == 0:
                 filter_card, filter_body = box("Card", 12, 8)
-                filters = toolbar(self.kind, self.paper_filter, self.section, search, self.pending, self.bound_only)
-                filters.setStretch(3, 1)
-                filter_body.addLayout(filters)
-                body.addWidget(filter_card)
+                self.filter_toggle = button("筛选 ▸", style="Quiet")
+                self.filter_toggle.setCheckable(True)
+                primary = toolbar(search, self.kind, self.filter_toggle)
+                primary.setStretch(0, 1)
+                filter_body.addLayout(primary)
+                self.advanced, extra = box("Flat", 0, 8)
+                extra.addLayout(toolbar(self.paper_filter, self.section, None))
+                self.reset_filters = button("清空筛选", self.clear_filters, "Quiet")
+                extra.addLayout(toolbar(self.pending, self.bound_only, None, self.reset_filters))
+                self.advanced.hide()
+                self.filter_toggle.toggled.connect(self.advanced.setVisible)
+                self.filter_toggle.toggled.connect(self.update_filter_caption)
+                filter_body.addWidget(self.advanced)
                 actions = [self.wrong_order, button("重做当前错题", lambda: self.redo(True), "Primary"),
                            button("重做选中", lambda: self.redo(False)),
                            menu_button("更多操作", (("设为已掌握", lambda: self.mark_selected(True)),
                                                 ("恢复", lambda: self.mark_selected(False)),
                                                 ("导出 Markdown", self.export_wrong)))]
             else:
-                search_card, search_body = box("Card", 12, 8)
+                filter_card, search_body = box("Card", 12, 8)
                 search_body.addWidget(search)
-                body.addWidget(search_card)
+            self.filters.append(filter_card)
+            body.addWidget(filter_card)
             if index == 1:
                 actions += [button("重做选中", lambda: self.redo(False), "Primary"), button("取消选中收藏", self.remove_favorite)]
             if index == 2:
                 actions += [button("加入单词本", self.mark_words), button("导出标记", self.export_marks), button("删除选中", self.delete_marks)]
             body.addWidget(data, 1)
+            empty, prompt = box("Card", 20, 12)
+            message = label("", "RowTitle")
+            message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            primary = button("去练习", self.empty_action, "Primary")
+            local = button("选择本地包", self.window.choose_archive)
+            prompt.addStretch()
+            prompt.addWidget(message)
+            prompt.addLayout(toolbar(None, primary, local, None))
+            prompt.addStretch()
+            body.addWidget(empty, 1)
+            self.blanks.append((empty, message, primary, local))
             self.board_actions.append(actions)
-            summary.setWordWrap(False)
-            body.addLayout(toolbar(summary, None, *actions))
+            body.addWidget(summary)
+            body.addLayout(toolbar(*actions, None))
             self.tabs.addTab(page, title)
             self.boards.append((data, search))
             search.textChanged.connect(lambda _: self.filter())
@@ -466,17 +491,71 @@ class Review(QWidget):
         self.kind.currentIndexChanged.connect(lambda _: self.filter())
         self.paper_filter.currentIndexChanged.connect(lambda _: self.filter())
 
+    def update_filter_caption(self):
+        count = sum((bool(self.section.currentData()), bool(self.paper_filter.currentData()),
+                     self.pending.isChecked(), self.bound_only.isChecked()))
+        caption = f"筛选 ({count})" if count else "筛选"
+        self.filter_toggle.setText(caption + (" ▾" if self.filter_toggle.isChecked() else " ▸"))
+
+    def clear_filters(self):
+        index = self.tabs.currentIndex()
+        if not index:
+            for widget in (self.section, self.kind, self.paper_filter):
+                with QSignalBlocker(widget):
+                    widget.setCurrentIndex(0)
+            for widget in (self.bound_only, self.pending):
+                with QSignalBlocker(widget):
+                    widget.setChecked(False)
+        search = self.boards[index][1]
+        with QSignalBlocker(search):
+            search.clear()
+        self.filter()
+        search.setFocus()
+
+    def empty_action(self):
+        if not self.window.require_bank(False):
+            self.window.open_bank_download()
+        elif self.source:
+            self.clear_filters()
+        else:
+            self.window.go("papers")
+
+    def refresh_board(self, index, ready):
+        has_rows = bool(self.rows)
+        self.drill_button.setVisible(ready and (index != 0 or has_rows))
+        self.boards[index][0].setVisible(has_rows)
+        self.filters[index].setVisible(bool(self.source))
+        for action in self.board_actions[index]:
+            action.setVisible(has_rows)
+        self.summary[index].setVisible(has_rows)
+        self.summary[index].setText(f"显示 {len(self.rows)} 条 · 共 {len(self.source)} 条" if has_rows else "")
+        if not index:
+            self.reset_filters.setVisible(has_rows)
+            self.update_filter_caption()
+        empty, message, primary, local = self.blanks[index]
+        empty.setVisible(not has_rows)
+        if has_rows:
+            return
+        local.setVisible(not ready)
+        if not ready:
+            message.setText("下载题库或选择本地素材包，即可开始练习。")
+            primary.setText("下载题库")
+        elif self.source:
+            message.setText("当前筛选下没有匹配的记录。")
+            primary.setText("清空筛选")
+        else:
+            message.setText(("暂无错题，练习后可在这里复盘。", "还没有收藏的题目。", "还没有标记的内容。", "还没有练习记录。")[index])
+            primary.setText("去练习")
+
     @safe
     def reload(self):
         if not self.window.require_bank(False):
             for board, _ in self.boards:
                 board.setRowCount(0)
             index = self.tabs.currentIndex()
-            self.summary[index].setText("下载题库后即可打开复习记录。")
-            for action in self.board_actions[index]:
-                action.hide()
             self.source = []
             self.rows = []
+            self.refresh_board(index, False)
             return
         exam = self.window.exam
         selected = self.section.currentData()
@@ -567,12 +646,7 @@ class Review(QWidget):
         set_rows(board, output)
         if index != 2:
             highlight_column(board, board.columnCount() - 1)
-        caption = f"显示 {len(found)} 条 · 共 {len(self.source)} 条"
-        if index == 0 and not found:
-            caption = "无绑定 · 清除筛选或在解析中绑定" if self.bound_only.isChecked() else "暂无错题 · 去试卷库练习"
-        for action in self.board_actions[index]:
-            action.setVisible(bool(found))
-        self.summary[index].setText(caption)
+        self.refresh_board(index, True)
 
     def selected(self):
         board = self.boards[self.tabs.currentIndex()][0]
@@ -1222,16 +1296,16 @@ class Window(QMainWindow):
         shell = QHBoxLayout(main)
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
-        sidebar, sidebar_body = box("Sidebar", 16, 4)
-        self.sidebar = QScrollArea()
-        self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
-        self.sidebar.setWidgetResizable(True)
+        self.sidebar, fixed_nav = box("Sidebar", 12, 8)
+        sidebar, sidebar_body = box("Flat", 0, 4)
+        self.nav_scroll = QScrollArea()
+        self.nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.nav_scroll.setWidgetResizable(True)
         self.sidebar.setFixedWidth(226)
-        self.sidebar.setWidget(sidebar)
+        self.nav_scroll.setWidget(sidebar)
         self.sidebar_collapsed = bool(self.prefs.get("sidebar_collapsed", False))
         self.zen = bool(self.prefs.get("zen"))
         self.practice_dialog = None
-        sidebar.setMinimumWidth(180)
         brand_box, brand_layout = box("Flat", 4, 2)
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(0, 0, 0, 0)
@@ -1260,10 +1334,10 @@ class Window(QMainWindow):
         self.sidebar_collapse_btn.setStyleSheet("padding: 0px;")
         brand_row.addWidget(self.sidebar_collapse_btn, 0, Qt.AlignmentFlag.AlignTop)
         brand_layout.addLayout(brand_row)
-        sidebar_body.addWidget(brand_box)
+        fixed_nav.addWidget(brand_box)
         self.account_entry = button("登录 / 注册", self.show_verba_cloud, "Primary")
-        sidebar_body.addWidget(self.account_entry)
-        sidebar_body.addSpacing(10)
+        fixed_nav.addWidget(self.account_entry)
+        fixed_nav.addWidget(self.nav_scroll, 1)
         sidebar_body.addWidget(label("考试范围", "NavGroup"))
         self.selector = ChoiceBox()
         self.selector.setAccessibleName("考试类别")
@@ -1310,13 +1384,17 @@ class Window(QMainWindow):
         sidebar_body.addWidget(divider())
         sidebar_body.addSpacing(4)
         sidebar_body.addWidget(label("器用", "NavGroup"))
-        for key, title in (("assistant", "AI 研习助教"), ("plugins", "插件中心"), ("settings", "书斋设置")):
+        for key, title in (("assistant", "AI 研习助教"), ("plugins", "插件中心")):
             nav = button(title, lambda name=key: self.go(name), "Nav")
             nav.setIconSize(QSize(18, 18))
             self.navigation[key] = nav
             sidebar_body.addWidget(nav)
         sidebar_body.addStretch(1)
-        sidebar_body.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
+        fixed_nav.addWidget(divider())
+        self.navigation["settings"] = button("书斋设置", lambda: self.go("settings"), "Nav")
+        self.navigation["settings"].setIconSize(QSize(18, 18))
+        fixed_nav.addWidget(self.navigation["settings"])
+        fixed_nav.addWidget(label(f"本地学习 · v{VERSION}", "Muted"))
 
         # Workbench native bottom status bar keeps sidebar calm and uncluttered
         self.ambient = AmbientAudio(self)
@@ -2227,6 +2305,11 @@ class Window(QMainWindow):
             pass
         elif section != "assistant":
             page.refresh()
+
+    def open_bank_download(self):
+        self.go("papers")
+        if not self.job and not self.api.public_ready:
+            self.prepare()
 
     @safe
     def choose_archive(self):

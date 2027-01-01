@@ -1,6 +1,7 @@
 """v4.1 native reading, quiz and cross-platform tag regression tests."""
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 import threading
@@ -47,6 +48,12 @@ class ReaderTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         win = Window(self.root / "profile")
+        # The in-process backend resolves DB_PATH once on import. Keep every test
+        # on its own temporary profile even when another test already loaded it.
+        if "app.db" in sys.modules:
+            database = patch.object(sys.modules["app.db"], "DB_PATH", win.content.database)
+            database.start()
+            self.addCleanup(database.stop)
         self.addCleanup(win.close)
         return win
 
@@ -202,6 +209,62 @@ class ReaderTests(unittest.TestCase):
         with patch("reading_widgets.QFileDialog.getSaveFileName", return_value=(str(out), "")):
             view.export()
         self.assertEqual(JsonPaperPackage.read(out).papers, package.papers)
+
+    def test_short_sheet_and_review_filters(self):
+        win = self.window()
+        win.resize(850, 590)
+        win.show()
+        path = self.root / "short.json"
+        write_json(path, dict(id="short", title="Review", level="cet6", passages=["One passage."],
+                              questions=[dict(stem=f"Question {i}?", options=["Yes", "No"], answer="A")
+                                         for i in range(1, 6)]))
+        win.api.import_esq(JsonPaperPackage.read(path), threading.Event())
+        win.finish_esq((1, 0))
+        win.go("studio")
+        self.assertEqual(win.studio.exam.currentText(), "全部考试")
+        win.go("review")
+        empty, _, action, local = win.review.blanks[0]
+        self.assertFalse(empty.isHidden())
+        self.assertTrue(local.isHidden())
+        self.assertEqual(action.text(), "去练习")
+        action.click()
+        self.assertEqual(win.current, "papers")
+        sid = win.api.request("sessions", "POST", params={"paper_key": "custom-short"})["session_id"]
+        desk = Practice(win, sid)
+        self.addCleanup(desk.close)
+        desk.resize(1024, 700)
+        desk.show()
+        self.app.processEvents()
+        self.assertTrue(desk.short_strip.isVisible())
+        self.assertTrue(desk.right_dock.isHidden())
+        desk.short_items[4].click()
+        desk.set_answer(desk.current["uid"], "B")
+        self.assertEqual(desk.selected, 4)
+        self.assertIn("已答", desk.short_items[4].accessibleName())
+        desk.sheet_toggle.click()
+        self.assertFalse(desk.right_dock.isHidden())
+        self.assertEqual(desk.navigation.currentRow(), 4)
+        desk.sheet_toggle.click()
+        desk.set_desk_mode("mock")
+        self.assertFalse(desk.right_dock.isHidden())
+        self.assertTrue(desk.short_strip.isHidden())
+        desk.set_desk_mode("standard")
+        desk.submit_now()
+        desk.close()
+        win.go("review")
+        self.assertTrue(win.review.rows)
+        win.review.filter_toggle.click()
+        self.app.processEvents()
+        self.assertTrue(win.review.advanced.isVisible())
+        self.assertEqual(win.viewport.horizontalScrollBar().maximum(), 0)
+        search = win.review.boards[0][1]
+        search.setText("no such question")
+        self.assertFalse(empty.isHidden())
+        self.assertEqual(action.text(), "清空筛选")
+        action.click()
+        self.assertTrue(win.review.rows)
+        self.assertEqual(search.text(), "")
+        self.assertTrue(empty.isHidden())
 
     def test_post_submission_gate_and_quiz_modes(self):
         win = self.window()

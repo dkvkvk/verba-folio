@@ -30,8 +30,11 @@ def exam_countdown(exam_date, today):
     return (date.fromisoformat(exam_date) - today).days if valid_exam_date(exam_date) else None
 
 
-def daily_checklist(*, words, goal, due, cards, questions, errors, practice):
-    return (words >= goal or (cards > 0 and due == 0), questions + errors == 0, bool(practice))
+def daily_checklist(*, words, goal, due, cards, questions, errors, practice, cleared_today=False):
+    reviewed = words > 0 and (words >= goal or (cards > 0 and due == 0))
+    # A day without errors is neither completed work nor a pending assignment.
+    errors_done = False if questions + errors else True if cleared_today else None
+    return reviewed, errors_done, bool(practice)
 
 
 def record_day(stamp):
@@ -365,7 +368,7 @@ class TodayPage(QWidget):
         self.rendered_day = today
         last = self.window.prefs.get("today_round", {})
         finished_round = last.get("day") == today.isoformat()
-        self.round_summary.setText("今日已完成 · " + last["summary"] if finished_round else "")
+        self.round_summary.setText("本轮已完成 · " + last["summary"] if finished_round else "")
         self.round_summary.setVisible(finished_round)
         records = loaded_web_records(self.window)
         wrong_rows, wrong = wrong_status(self.window, records)
@@ -397,22 +400,33 @@ class TodayPage(QWidget):
         pending_count = sum(not resolved for resolved in wrong.values())
         sessions = self.window.api.request("history")["history"] if self.window.api.client else []
         practice = finished_round or completed_practice(records["attempts"], sessions, records["compositions"], today)
+        cleared_today = any(row.get("resolved") and record_day(row.get("updated_at")) == today
+                            for row in (*records["mastery"], *wrong_rows)) or any(
+            row.get("value") and record_day(row["at"] / 1000) == today
+            for row in study.data.get("cleared", {}).values())
         done = daily_checklist(words=words, goal=goal, due=due, cards=len(self.window.book.items),
-                               questions=pending_count, errors=self.word_errors, practice=practice)
+                               questions=pending_count, errors=self.word_errors, practice=practice,
+                               cleared_today=cleared_today)
         for (step, title), checked in zip(self.steps, done):
-            step.setText(("✓ " if checked else "○ ") + title)
-            step.setAccessibleName(title + (" · 已完成" if checked else " · 待完成"))
+            step.setText(("— " if checked is None else "✓ " if checked else "○ ") + title)
+            step.setAccessibleName(title + (" · 无需复习" if checked is None else " · 已完成" if checked else " · 待完成"))
         self.daily_goal_text.setText(f"{goal_caption} {words} / {goal} 词 · 连续 {study_streak(study.data, today)} 天")
         self.daily_goal_progress.setAccessibleName(self.daily_goal_text.text())
         self.daily_goal_progress.setMaximum(goal)
         self.daily_goal_progress.setValue(min(words, goal))
         self.descriptions[0].setText(f"{due} 张到期 · {goal_caption} {words} / {goal} 词")
-        self.descriptions[1].setText(f"{pending_count} 道待攻克错题 · {self.word_errors} 个待攻克错词")
+        self.descriptions[1].setText("暂无待攻克的错题与错词" if done[1] is None else
+                                     "已完成今天的错题复习" if done[1] else
+                                     f"{pending_count} 道待攻克错题 · {self.word_errors} 个待攻克错词")
+        self.has_review_records = pending_count > 0 or bool(done[1])
+        self.actions[1].setText("重练错题" if self.wrong else "复习错词" if self.word_errors else
+                                "下载题库" if not self.window.api.client else
+                                "查看记录" if self.has_review_records else "去练习")
         self.descriptions[2].setText("今天已完成练习" if practice else "完成一套真题或一篇写译")
         self.audio_button.setVisible(bool(self.pending_audio and
             (not self.continuation or self.continuation[2] != self.pending_audio["id"])
             and self.window.content.audio_available(self.pending_audio["audio_path"])))
-        ready = tuple(not checked for checked in done)
+        ready = tuple(checked is False for checked in done)
         self.priority = next((index for index, available in enumerate(ready) if available), None)
         if self.priority is None:
             self.plan_note.setText("当前没有待复习项目")
@@ -447,6 +461,10 @@ class TodayPage(QWidget):
             elif self.word_errors:
                 self.window.go("words")
                 self.window.words.open_error_book()
+            elif not self.window.api.client:
+                self.window.open_bank_download()
+            elif not self.has_review_records:
+                self.window.go("papers")
             else:
                 self.window.go("review")
         self.window.study_action(work)

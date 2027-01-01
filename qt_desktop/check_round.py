@@ -154,6 +154,8 @@ class RoundTests(unittest.TestCase):
         records = merge_web_records({}, dict(compositions=[example_record()]))
         write_json(web_records_path(window), records)
         window.go("studio")
+        self.assertFalse(window.studio.other_drafts.isHidden())
+        window.studio.exam.setCurrentText("四级")
         window.studio.start(next(task for task in window.studio.filtered if task["uid"] == example_record()["uid"]))
         self.assertEqual(window.studio.editor.toPlainText(), "First draft.")
         window.go("today")
@@ -188,6 +190,26 @@ class RoundTests(unittest.TestCase):
         window.go("studio")
         self.assertEqual(window.studio.editor.toPlainText(), "Updated.")
         self.assertEqual(loaded_web_records(window), records)
+
+    def test_narrow_first_use_has_actions_and_pinned_settings(self):
+        w = self.window
+        self.assertEqual(w.today.actions[1].text(), "下载题库")
+        self.assertIn("无需复习", w.today.steps[1][0].accessibleName())
+        w.go("review")
+        for width, height in ((850, 590), (1024, 700)):
+            w.resize(width, height)
+            self.app.processEvents()
+            self.assertEqual(w.viewport.horizontalScrollBar().maximum(), 0)
+            self.assertEqual(w.nav_scroll.horizontalScrollBar().maximum(), 0)
+            for control in (w.account_entry, w.navigation["settings"]):
+                self.assertTrue(control.isVisibleTo(w))
+                self.assertTrue(w.rect().contains(control.mapTo(w, control.rect().bottomRight())))
+            self.assertTrue(w.review.filters[0].isHidden())
+            self.assertFalse(w.review.blanks[0][3].isHidden())
+        with patch.object(w, "prepare") as prepare:
+            self.click(w.review, "下载题库")
+            self.assertEqual(w.current, "papers")
+            prepare.assert_called_once()
 
     def test_no_bank_skips_unavailable_items_and_does_not_invent_accuracy(self):
         self.window.book.items = {}

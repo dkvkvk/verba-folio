@@ -669,6 +669,7 @@ class Practice(QDialog):
             if parent.prefs.get("practice_mode") in ("standard", "intensive", "mock") else "standard"
         )
         self.sheet_open = bool(parent.prefs.get("practice_sheet_open", True)) if self.desk_mode == "standard" else True
+        self.short_sheet_open = bool(parent.prefs.get("practice_short_sheet_open", False))
         mode_track = QFrame()
         mode_track.setObjectName("SegmentTrack")
         mode_row = QHBoxLayout(mode_track)
@@ -888,7 +889,21 @@ class Practice(QDialog):
         self.clear_button = button("清除答案", self.clear_answer, "Quiet")
         shell.addLayout(toolbar(self.prev, self.next, self.clear_button, None, self.custom_audio,
                                 self.redo_mastery, self.save_button, self.submit_button))
-        shell.addWidget(self.status)
+        self.short_strip = QFrame()
+        self.short_strip.setObjectName("SegmentTrack")
+        self.short_strip.setAccessibleName("短篇题号")
+        numbers = QHBoxLayout(self.short_strip)
+        numbers.setContentsMargins(3, 3, 3, 3)
+        numbers.setSpacing(2)
+        self.short_items = []
+        if len(self.questions) <= 5 and not self.mock_clock:
+            for index in range(len(self.questions)):
+                number = button("", lambda i=index: self.navigation.setCurrentRow(i), "Segment")
+                number.setCheckable(True)
+                number.setMinimumWidth(48)
+                numbers.addWidget(number)
+                self.short_items.append(number)
+        shell.addLayout(toolbar(self.status, None, self.short_strip))
         for key, handler in (("Ctrl+S", self.manual_save), ("Alt+Left", lambda: self.step(-1)), ("Alt+Right", lambda: self.step(1))):
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(handler)
@@ -909,14 +924,14 @@ class Practice(QDialog):
 
     def _default_splitter_sizes(self):
         total = max(900, self.width() - 48)
-        if not self.right_dock.isVisible():
+        if self.right_dock.isHidden():
             return [int(total * 0.60), int(total * 0.40), 0]
         dock_w = 270 if self.desk_mode == "intensive" else 210
         rest = max(540, total - dock_w)
         return [int(rest * 0.56), int(rest * 0.44), dock_w]
 
     def _splitter_key(self):
-        return f"{self.desk_mode}:{'open' if self.right_dock.isVisible() else 'closed'}"
+        return f"{self.desk_mode}:{'closed' if self.right_dock.isHidden() else 'open'}"
 
     def _restore_splitter(self):
         saved = (self.app.prefs.get("practice_splitters") or {}).get(self._splitter_key())
@@ -933,10 +948,14 @@ class Practice(QDialog):
             self.app.prefs.setdefault("practice_splitters", {})[self._splitter_key()] = sizes
             self.app.save_prefs()
 
+    def short_layout(self):
+        return bool(self.short_items) and self.desk_mode == "standard" and self.width() <= 1080
+
     def set_desk_mode(self, mode, save=True):
         if mode not in ("standard", "intensive", "mock"):
             mode = "standard"
         self.desk_mode = mode
+        self.short_strip.setVisible(self.short_layout() and not self.short_sheet_open and not self.zen)
         for k, btn in self.mode_buttons.items():
             btn.setChecked(k == mode)
         if mode == "intensive":
@@ -954,7 +973,7 @@ class Practice(QDialog):
             self.sheet_toggle.setText("隐藏答题卡")
         else:
             self.right_dock.setCurrentIndex(0)
-            show_sheet = self.sheet_open and not self.zen
+            show_sheet = (self.short_sheet_open if self.short_layout() else self.sheet_open) and not self.zen
             self.nav_panel.setVisible(show_sheet)
             self.right_dock.setVisible(show_sheet)
             self.sheet_toggle.setVisible(True)
@@ -973,8 +992,12 @@ class Practice(QDialog):
             self.sheet_toggle.setText("隐藏答题卡" if vis else "答题卡")
             self._restore_splitter()
             return
-        self.sheet_open = not self.sheet_open
-        self.app.prefs["practice_sheet_open"] = self.sheet_open
+        if self.short_layout():
+            self.short_sheet_open = not self.short_sheet_open
+            self.app.prefs["practice_short_sheet_open"] = self.short_sheet_open
+        else:
+            self.sheet_open = not self.sheet_open
+            self.app.prefs["practice_sheet_open"] = self.sheet_open
         self.app.save_prefs()
         self.set_desk_mode("standard", save=False)
 
@@ -1061,10 +1084,10 @@ class Practice(QDialog):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if hasattr(self, "right_dock") and not self.zen and self.desk_mode == "standard" and self.width() < 860 and self.right_dock.isVisible():
-            self.nav_panel.setVisible(False)
-            self.right_dock.setVisible(False)
-            self.sheet_toggle.setText("答题卡")
+        if (getattr(self, "short_items", None) and self.desk_mode == "standard"
+                and (not event.oldSize().isValid() or
+                     (event.oldSize().width() <= 1080) != (event.size().width() <= 1080))):
+            self.set_desk_mode("standard", save=False)
 
     def toggle_zen(self):
         self.apply_zen(not self.zen)
@@ -1073,6 +1096,7 @@ class Practice(QDialog):
     def apply_zen(self, enabled):
         self.zen = enabled
         if self.zen:
+            self.short_strip.hide()
             self.nav_panel.setVisible(False)
             self.study_panel.setVisible(False)
             self.right_dock.setVisible(False)
@@ -1170,6 +1194,15 @@ class Practice(QDialog):
         answered = sum(bool(self.answers.get(q["uid"])) for q in self.questions)
         self.progress.setValue(answered)
         self.nav_progress.setText(f"已答 {answered} / {len(self.questions)}")
+        for row, control in enumerate(self.short_items):
+            control.setVisible(row < len(self.visible))
+            if row < len(self.visible):
+                index = self.visible[row]
+                control.setText(self.nav_text(index))
+                control.setChecked(index == self.selected)
+                q = self.questions[index]
+                state = "已答" if self.answers.get(q["uid"]) else "未答"
+                control.setAccessibleName(f"第 {q.get('q_no') or index + 1} 题 · {state}")
 
     def navigate(self, item):
         if item < 0:

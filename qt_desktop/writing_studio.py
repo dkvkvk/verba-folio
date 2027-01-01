@@ -165,6 +165,9 @@ class Studio(QWidget):
         self.tasks = read_json(ASSETS / "writing-tasks.json", [])
         years = sorted({t["year"] for t in self.tasks}, reverse=True)
         self.exam = combo(["全部考试", *EXAMS.values()])
+        self.exam_override = False
+        self.exam.currentIndexChanged.connect(self.remember_exam)
+        self.last_cursor = None
         self.kind = combo(["全部题型", *TYPES.values()])
         self.year = combo(["全部年份", *years])
         self.status = combo(["全部状态", "未写", "草稿", "已自评"])
@@ -176,6 +179,8 @@ class Studio(QWidget):
         self.empty = label("没有匹配的草稿或题目。清除筛选或自拟题目，输入后会自动保存。", "Muted")
         self.empty.setWordWrap(True)
         layout.addWidget(self.empty)
+        self.other_drafts = label("", "Muted")
+        layout.addWidget(self.other_drafts)
         self.list = QListWidget()
         self.list.setSpacing(4)
         wrap_list(self.list)
@@ -185,19 +190,42 @@ class Studio(QWidget):
             control.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
+    def remember_exam(self):
+        self.exam_override = True
+
     def refresh(self):
         self.clock.stop()
+        if self.stack.currentWidget() is not self.listing and hasattr(self, "editor"):
+            self.last_cursor = (self.task["paper_key"], self.task["uid"], self.record.get("updated_at"),
+                                self.editor.textCursor().position())
         self.stack.setCurrentIndex(0)
+        if not self.exam_override:
+            with QSignalBlocker(self.exam):
+                self.exam.setCurrentIndex(self.exam.findText(EXAMS[self.app.exam]) if self.app.exam in EXAMS else 0)
         records = loaded_web_records(self.app)
         self.summary.setText(stats(records))
         self.saved = {(r["paper_key"], r["uid"]): r for r in records["compositions"]}
-        custom = [dict(r, title="自拟题目", prompt=r["customPrompt"],
-                       exam=r.get("exam") or next((exam for exam in EXAMS if r["paper_key"].startswith(exam)), "cet4"),
-                       taskType=r.get("taskType") or r["type"]) for r in self.saved.values() if r.get("customPrompt")]
+        tasks = {(t["paper_key"], t["uid"]): t for t in self.tasks}
+        recent = {}
+        for key, record in self.saved.items():
+            if record.get("deleted"):
+                continue
+            if record.get("draft", "").strip() and record.get("selfScore") is None and not record.get("completed_at"):
+                recent[key] = record.get("updated_at") or 1
+            if record.get("customPrompt") or (key in recent and key not in tasks):
+                exam = record.get("exam") or next((k for k in EXAMS if key[0].startswith(k)), "cet6")
+                title = "自拟题目" if record.get("customPrompt") else "写译草稿"
+                tasks[key] = dict(record, title=f"{EXAMS.get(exam, '')} · {title}", exam=exam,
+                                  type=record.get("type") or "writing",
+                                  prompt=record.get("customPrompt") or "本机暂无原题，可继续编辑已保存的草稿。")
+        others = sum(EXAMS.get(tasks[key].get("exam")) != self.exam.currentText() for key in recent)
+        self.other_drafts.setVisible(bool(others and self.exam.currentIndex()))
+        self.other_drafts.setText(f"其他考试有 {others} 篇草稿，选「全部考试」可查看。")
         self.filtered = []
         self.list.clear()
-        for t in custom + self.tasks:
-            record = self.saved.get((t["paper_key"], t["uid"]), {})
+        for key in sorted(tasks, key=lambda k: -recent.get(k, 0)):
+            t = tasks[key]
+            record = self.saved.get(key, {})
             status = "已自评" if "selfScore" in record else "草稿" if record.get("draft") else "未写"
             kind = TYPES[t["type"]]
             if any(c.currentIndex() and c.currentText() != v for c, v in (
@@ -205,18 +233,21 @@ class Studio(QWidget):
                     (self.year, t.get("year")), (self.status, status))):
                 continue
             self.filtered.append(t)
-            item = QListWidgetItem(f"{t['title']}   ·   {kind}   ·   {status}\n{prompt_excerpt(t['prompt'])}")
+            excerpt = record["draft"][-100:] if key in recent else t["prompt"]
+            item = QListWidgetItem(f"{t['title']}   ·   {kind}   ·   {status}\n{prompt_excerpt(excerpt)}")
             item.setToolTip(t["prompt"])
             self.list.addItem(item)
         self.draw.setEnabled(bool(self.filtered))
         self.empty.setVisible(not self.filtered)
 
     def custom(self):
-        text, ok = QInputDialog.getMultiLineText(self, "自拟题目", "沿用当前筛选的考试和题型，默认四级写作。请输入题目或原文。")
+        fallback = self.app.exam if self.app.exam in EXAMS else "cet6"
+        exam = list(EXAMS)[self.exam.currentIndex() - 1] if self.exam.currentIndex() else fallback
+        text, ok = QInputDialog.getMultiLineText(self, "自拟题目", f"使用{EXAMS[exam]}及当前题型，未指定题型时默认写作。请输入题目或原文。")
         if ok and text.strip():
             kind = list(TYPES)[max(0, self.kind.currentIndex()-1)]
             self.start(dict(prompt=text, customPrompt=text, title="自拟题目", uid="custom-"+str(uuid.uuid4()),
-                            paper_key="custom", type=kind, taskType=kind, exam=list(EXAMS)[max(0,self.exam.currentIndex()-1)]))
+                            paper_key="custom", type=kind, taskType=kind, exam=exam))
 
     def save(self, **change):
         self.record.update(change, updated_at=max(time.time(), self.record.get("updated_at", 0)+.001))
@@ -252,7 +283,6 @@ class Studio(QWidget):
                         exam=row.get("exam") or self.app.exam, type=row.get("type") or "writing",
                         prompt=row.get("customPrompt") or "本机暂无原题，可继续编辑已保存的草稿。")
         self.start(task)
-        self.editor.moveCursor(QTextCursor.MoveOperation.End)
         self.editor.setFocus()
 
     def start(self, task):
@@ -443,6 +473,15 @@ class Studio(QWidget):
         self.update_counts()
         self.stack.addWidget(page)
         self.stack.setCurrentWidget(page)
+        if self.record["draft"]:
+            key = (task["paper_key"], task["uid"], self.record.get("updated_at"))
+            if self.last_cursor and self.last_cursor[:3] == key:
+                caret = self.editor.textCursor()
+                caret.setPosition(min(self.last_cursor[3], self.editor.document().characterCount() - 1))
+                self.editor.setTextCursor(caret)
+            else:
+                self.editor.moveCursor(QTextCursor.MoveOperation.End)
+            self.editor.ensureCursorVisible()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

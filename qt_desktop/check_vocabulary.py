@@ -822,7 +822,9 @@ process.stdout.write(JSON.stringify(VerbaSync.buildPayload(merged.snapshot, merg
         stamp = datetime(2028, 2, 29, 15).timestamp()
         waiting = {"words": 8, "goal": 20, "due": 4, "cards": 14, "questions": 2, "errors": 0, "practice": False}
         self.assertEqual(daily_checklist(**waiting), (False, False, False))
-        self.assertEqual(daily_checklist(**dict(waiting, due=0, questions=0, practice=True)), (True, True, True))
+        self.assertEqual(daily_checklist(**dict(waiting, due=0, questions=0, practice=True)), (True, None, True))
+        self.assertEqual(daily_checklist(**dict(waiting, due=0, questions=0, words=0)), (False, None, False))
+        self.assertEqual(daily_checklist(**dict(waiting, due=0, questions=0, cleared_today=True)), (True, True, False))
         self.assertEqual(daily_checklist(**dict(waiting, words=20, questions=0, errors=1)), (True, False, False))
         self.assertFalse(completed_practice([{"chosen": "B", "submitted_at": stamp}], [],
                                            [{"draft": "unfinished", "updated_at": stamp}], today))

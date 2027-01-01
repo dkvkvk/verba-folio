@@ -31,7 +31,8 @@ class RoundDialog(QDialog):
         body.setSpacing(12)
         self.exit = button("退出", self.reject, "Quiet")
         body.addLayout(toolbar(label(f"今日智能一轮 · {minutes} 分钟", "Heading"), None, self.exit))
-        self.progress = progress_bar(3)
+        self.steps = [step for step, present in ((1, self.plan.cards), (2, self.plan.retries), (3, True)) if present]
+        self.progress = progress_bar(len(self.steps))
         body.addWidget(self.progress)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -39,8 +40,11 @@ class RoundDialog(QDialog):
         body.addWidget(self.scroll, 1)
         self.word()
 
-    def page(self, step, title):
-        self.progress.setValue(step)
+    def page(self, step, title, *, numbered=False):
+        current = self.steps.index(step) + 1
+        self.progress.setValue(current)
+        if numbered:
+            title = f"{current} / {len(self.steps)}　{title}"
         previous = self.scroll.takeWidget()
         if previous:
             previous.hide()
@@ -61,7 +65,7 @@ class RoundDialog(QDialog):
             return
         card = cards[self.reviewed]
         kind = "熟词僻义" if "example" in card else "到期词卡"
-        rows = self.page(1, f"1 / 3　{kind} · {self.reviewed + 1} / {len(cards)}")
+        rows = self.page(1, f"{kind} · {self.reviewed + 1} / {len(cards)}", numbered=True)
         rows.addStretch()
         term = label(card["term"], "Title")
         term.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -117,7 +121,7 @@ class RoundDialog(QDialog):
             rows.addStretch()
             return
         q = self.plan.retries[index]
-        rows = self.page(2, f"2 / 3　错题小练 · {index + 1} / {len(self.plan.retries)}")
+        rows = self.page(2, f"错题小练 · {index + 1} / {len(self.plan.retries)}", numbered=True)
         rows.addWidget(label("高频错因 · " + self.plan.cause if self.plan.cause else "久未复习优先", "Muted"))
         if q.get("context"):
             context = label(q["context"])
@@ -145,7 +149,7 @@ class RoundDialog(QDialog):
 
     def focus_task(self):
         if self.plan.draft:
-            rows = self.page(3, "3 / 3　继续上次写译")
+            rows = self.page(3, "继续上次写译", numbered=True)
             rows.addWidget(label(self.plan.draft["prompt"] or "本机暂无原题，可继续编辑已同步的草稿。"))
             self.draft = QPlainTextEdit()
             self.draft.setAccessibleName("我的习作")
@@ -175,7 +179,7 @@ class RoundDialog(QDialog):
                 self.read(first)
                 return
         title, text = choice(SAMPLES)
-        rows = self.page(3, "3 / 3　推荐阅读")
+        rows = self.page(3, "推荐阅读", numbered=True)
         rows.addWidget(label(title, "RowTitle"))
         rows.addWidget(label(text))
         rows.addLayout(toolbar(self.action("完成阅读", self.finish_round), None))
@@ -185,7 +189,7 @@ class RoundDialog(QDialog):
         questions = self.passage["questions"]
         q = questions[index]
         header = "继续篇目" if self.resumed else "推荐阅读"
-        rows = self.page(3, f"3 / 3　{header} · {index + 1} / {len(questions)}")
+        rows = self.page(3, f"{header} · {index + 1} / {len(questions)}", numbered=True)
         context = label(q["context"])
         context.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         context.setVisible(index == 0)
@@ -251,7 +255,7 @@ class RoundDialog(QDialog):
         summary = ("用时 %02d:%02d" % divmod(elapsed, 60)) + f" · 温故 {self.reviewed} 词 · 客观题正确率 {accuracy}"
         self.app.prefs["today_round"] = {"day": date.today().isoformat(), "summary": summary}
         rows = self.page(3, "本轮小结")
-        rows.addWidget(label("今日已完成", "RowTitle"))
+        rows.addWidget(label("本轮已完成", "RowTitle"))
         rows.addWidget(label(summary))
         rows.addLayout(toolbar(self.action("返回今日日课", self.accept), None))
         rows.addStretch()
