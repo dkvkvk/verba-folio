@@ -432,7 +432,32 @@ async function checkHandsetFlow(browser, base) {
     await page.click('button[data-step="1"]');
     await page.click('#paper-question-52 [data-letter="A"]');
     assert.match(await page.locator(".reader-actions span").innerText(), /选 A · 正确 B/);
+    const source = page.locator(".workbench-passage-card");
+    const heading = page.locator(".reader-heading");
+    const start = (await source.boundingBox()).y;
+    await source.evaluate(node => { node.scrollTop = 188; });
+    await heading.waitFor();
+    assert.ok((await source.boundingBox()).y <= start - 40, "Collapse a full toolbar row while reading");
     assert.ok(await page.locator(".workbench-sheet-popover summary").isVisible());
+    assert.ok(await page.locator("#workbench-view-library").isVisible());
+    await page.reload();
+    await heading.waitFor();
+    assert.equal(await source.evaluate(node => node.scrollTop), 188);
+    assert.match(await page.locator(".reader-actions span").innerText(), /52.*选 A · 正确 B/s);
+    assert.equal(await page.locator('#paper-question-52 [data-letter="A"]').getAttribute("aria-pressed"), "true");
+    await page.setViewportSize({ width: 1024, height: 760 });
+    await page.locator("#paper-picker").waitFor();
+    await page.setViewportSize({ width: 375, height: 667 });
+    await heading.waitFor();
+    assert.equal(await source.evaluate(node => node.scrollTop), 188, "Keep the passage offset across rotation");
+    await heading.click();
+    assert.ok(await page.locator('[data-paper-section="reading2"]').evaluate(tab => {
+      const bounds = tab.parentElement.getBoundingClientRect(), rect = tab.getBoundingClientRect();
+      return rect.left >= bounds.left && rect.right <= bounds.right;
+    }), "The active tab should remain in view when unfolding the header");
+    await source.evaluate(node => { node.scrollTop = 230; });
+    await page.locator(".wb-tools summary").click();
+    assert.ok(await page.locator("#timed-study").isVisible());
   } finally { await small.close(); }
   console.log("Mobile reading, history, library and word actions passed at", widths.join(", "));
 }

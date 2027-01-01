@@ -84,6 +84,9 @@
     }
     change(saved.mode || "split");
     indicator(Math.min(saved.index || 0, cards.length - 1));
+    source.addEventListener("scroll", () => {
+      if (mobile.matches) rememberPane(source, "source");
+    }, { passive: true });
     for (const button of modes) button.onclick = () => change(button.dataset.pane);
     for (const button of [prev, next]) button.onclick = () => jump(saved.index + Number(button.dataset.step));
     questions.onscroll = () => {
@@ -121,6 +124,60 @@
         return true;
       },
       showText() { if (mobile.matches && saved.mode === "answers") change("passage"); },
+    };
+  }
+
+  function centerSection(tabs, active) {
+    if (!active || !tabs.clientWidth) return;
+    tabs.scrollLeft += active.getBoundingClientRect().left - tabs.getBoundingClientRect().left -
+      (tabs.clientWidth - active.offsetWidth) / 2;
+  }
+
+  // Fold only after scrolling the passage. Move the existing sheet with its
+  // answers and jump handlers, and leave manually expanded tools open until the top.
+  function bindReadingBar({ subbar, paired, meta, active, selected, query, saved }) {
+    const tabs = active.parentElement;
+    const source = paired.querySelector(".workbench-passage-card");
+    const toggle = document.createElement("button");
+    toggle.className = "reader-heading btn-quiet";
+    toggle.type = "button";
+    const paperName = document.createElement("span");
+    const sectionName = document.createElement("span");
+    sectionName.textContent = selected.title;
+    const mode = document.createElement("small");
+    mode.textContent = " · 自由研习";
+    sectionName.append(mode);
+    toggle.append(paperName, sectionName);
+    subbar.append(toggle);
+    function fold(value) {
+      if (subbar.classList.contains("reader-folded") === value) return;
+      subbar.classList.toggle("reader-folded", value);
+      if (value) subbar.append(meta);
+      else {
+        tabs.after(meta);
+        centerSection(tabs, active);
+      }
+    }
+    function update(offset = source.scrollTop) {
+      if (!query.matches || offset < 12) {
+        if (offset < 12) saved.toolsPinned = false;
+        fold(false);
+      } else if (offset >= 72 && !saved.toolsPinned && !subbar.querySelector("details[open], :focus-visible") &&
+        !meta.querySelector("details[open]") && !tabs.querySelector(":focus-visible")) {
+        fold(true);
+      }
+    }
+    toggle.onclick = () => {
+      saved.toolsPinned = true;
+      fold(false);
+      active.focus({ preventScroll: true });
+    };
+    source.addEventListener("scroll", () => update(), { passive: true });
+    return (label) => {
+      paperName.textContent = label;
+      toggle.setAttribute("aria-label", label + " · " + sectionName.textContent + "，展开试卷工具");
+      update(saved.source || 0);
+      if (query.matches && saved.source) source.scrollTop = saved.source;
     };
   }
 
@@ -824,6 +881,9 @@
           return anchor;
         });
         const query = matchMedia("(max-width: 920px)");
+        const updateBar = paired && active && !mock && selected.type !== "listening"
+          ? bindReadingBar({ subbar, paired, meta, active, selected, query, saved })
+          : null;
         function compact() {
           if (query.matches) {
             subbar.prepend(library);
@@ -837,8 +897,8 @@
             library.textContent = "真题文库";
             picker.selectedOptions[0].textContent = paper.title;
           }
-          if (active) tabs.scrollLeft += active.getBoundingClientRect().left - tabs.getBoundingClientRect().left -
-            (tabs.clientWidth - active.offsetWidth) / 2;
+          updateBar?.(picker.selectedOptions[0].textContent);
+          centerSection(tabs, active);
         }
         compact();
         query.addEventListener("change", compact);

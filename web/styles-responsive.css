@@ -423,7 +423,7 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
 }
 
 /* Compact learning desk. No floating controls over answer text. */
-.reader-switch { display: none; }
+.reader-switch, .workbench-subbar .reader-heading { display: none; }
 @media screen and (max-width: 959px) {
   .workbench-paired {
     height: max(410px, calc(100dvh - 214px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
@@ -580,10 +580,30 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
   .paper-section-tabs { scrollbar-width: none; }
   .wb-tools[open] .workbench-subbar-tools { flex-wrap: wrap; }
   .segmented-header + .workbench-subbar #workbench-view-library { padding-inline: 6px; }
+  .segmented-header + .reader-folded :is(.workbench-subbar-left, .wb-tools),
+  .segmented-header + .reader-folded ~ #objective-workbench:has(.workbench-paired) .paper-section-nav {
+    display: none;
+  }
+  .segmented-header + .reader-folded ~ #objective-workbench:not(:has(.workbench-mode)) .workbench-paired {
+    height: max(340px, calc(100dvh - 66px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  .segmented-header + .workbench-subbar.reader-folded { gap: 4px; }
+  .segmented-header + .reader-folded #workbench-view-library { padding-inline: 2px; min-width: 44px; }
+  .reader-folded .workbench-sheet-popover > summary { padding-inline: 4px; }
+  .reader-folded .reader-heading {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 2px;
+    flex: 1 1 0; min-width: 0; text-align: left; padding: 3px 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); line-height: 1.35; font-size: 13px;
+  }
+  .reader-heading span { grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .reader-heading span:first-child, .reader-heading small { color: var(--muted); font-size: 12px; }
+  .reader-heading::after { content: "⌄"; grid-area: 1 / 2 / 3; }
+  .reader-folded .paper-section-meta:not(:has([open])) { width: auto; margin: 0; }
 }
 
 @media (max-width: 355px) {
   .segmented-header + .workbench-subbar .tools-prefix { display: none; }
+  .reader-heading small { display: none; }
   .reader-actions { padding-inline: 0; }
 }
 
