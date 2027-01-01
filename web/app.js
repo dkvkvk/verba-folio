@@ -680,6 +680,10 @@
       .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
     const activeDraft = (position?.kind === "writing" && drafts.find(row =>
       row.paper_key === position.key && row.uid === position.uid)) || drafts.find(row => row.exam === state.exam) || drafts[0];
+    const draftTitle = activeDraft && (allPapers().find(p => p.paper_key === activeDraft.paper_key)?.title ||
+      [{ cet4: "四级", cet6: "六级", kaoyan: "考研" }[activeDraft.exam],
+        activeDraft.customPrompt ? "自拟题目" : activeDraft.type === "translation" ? "翻译" : "写作"].filter(Boolean).join(" · "));
+    const draftText = activeDraft?.draft.trim() || "";
     const lastPaper = position && position.kind !== "writing" && papers.find(p => p.paper_key === position.key);
     const listening = position?.kind === "listening";
     const progress = !lastPaper ? "" : listening
@@ -729,8 +733,8 @@
               <div class="today-continue-item">
                 <div class="today-continue-body">
                   <span class="today-item-kicker">未完成写译草稿</span>
-                  <strong class="today-continue-title">${escapeHtml(allPapers().find(p => p.paper_key === activeDraft.paper_key)?.title || (activeDraft.customPrompt ? "自拟题目" : "写译练习"))}</strong>
-                  <div class="muted today-continue-excerpt">${escapeHtml(String(activeDraft.draft).trim().slice(0, 64))}…</div>
+                  <strong class="today-continue-title">${escapeHtml(draftTitle)}</strong>
+                  <div class="muted today-continue-excerpt">${draftText.length > 64 ? "…" : ""}${escapeHtml(draftText.slice(-64))}</div>
                 </div>
                 <button class="${lastPaper ? "btn-secondary" : "btn-primary"}" type="button" id="resume-draft-btn">继续写译</button>
               </div>` : ""}

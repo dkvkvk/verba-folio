@@ -2494,6 +2494,8 @@ async function checkDraftResume(browser, base) {
     await editor.press("ArrowRight");
     const backToToday = () => navigate(page, "今日日课", true);
     await backToToday();
+    assert.match(await page.locator(".today-continue-title").first().innerText(), /六级/);
+    assert.equal(await page.locator(".today-continue-excerpt").innerText(), "Keep my original draft.");
     await page.locator("#resume-draft-btn").click();
     assert.equal(await editor.inputValue(), "Keep my original draft.");
     assert.equal(await editor.evaluate(el => el.selectionStart), 1);
@@ -2510,6 +2512,33 @@ async function checkDraftResume(browser, base) {
     assert.equal(await editor.inputValue(), saved[0].draft);
     assert.equal(await page.evaluate(() => Object.entries(localStorage).filter(([k]) =>
       k.startsWith("verba-folio-position-v1:")).some(([,v]) => v.includes("original draft"))), false);
+    // Same uid, different paper. A synced draft can outlive the paper on this device.
+    await page.evaluate(() => {
+      const key = "verba_folio_web_state_v1";
+      const state = JSON.parse(localStorage.getItem(key));
+      state.webRecords.compositions.push({ ...state.webRecords.compositions[0],
+        paper_key: "other-device", exam: "cet4", draft: "Imported draft <b>keep as text</b>",
+        updated_at: Date.now() / 1000 + 1 });
+      localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.goto(base + "?page=studio");
+    await page.locator('.ws select[aria-label="考试"], #ws-back').first().waitFor();
+    if (await page.locator("#ws-back").count()) await page.click("#ws-back");
+    await exam.selectOption("cet6");
+    assert.match(await page.locator("#ws-count").innerText(), /其他考试有 1 篇草稿/);
+    assert.equal(await page.locator(".ws-list small").first().innerText(), saved[0].draft);
+    await exam.selectOption("");
+    assert.equal(await page.locator(".ws-list small").first().innerText(), "Imported draft <b>keep as text</b>");
+    await page.locator(".ws-list button").first().click();
+    assert.match(await page.locator(".ws-tools strong").innerText(), /四级/);
+    assert.match(await page.locator(".ws-pre").textContent(), /暂无原题/);
+    assert.equal(await editor.inputValue(), "Imported draft <b>keep as text</b>");
+    await editor.fill("Continuing on this device.");
+    await page.click("#ws-back");
+    const records = await page.evaluate(() => JSON.parse(localStorage.getItem("verba_folio_web_state_v1")).webRecords.compositions);
+    assert.equal(records.length, 2);
+    assert.equal(records.find(row => row.paper_key === "other-device").draft, "Continuing on this device.");
+    assert.equal(records.find(row => row.paper_key === saved[0].paper_key).draft, saved[0].draft);
   } finally {
     await context.close();
   }

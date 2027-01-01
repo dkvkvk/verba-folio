@@ -79,12 +79,32 @@
     const filters=lastView.filters;
     const currentExam=exams.includes(state.exam)?state.exam:"cet6";
     if (!lastView.manualExam) filters[0]=currentExam;
-    const status=r=>r?.selfScore!=null?"已自评":r?.draft?"草稿":"未写";
+    const status=r=>r?.selfScore!=null?"已自评":r?.draft?.trim()?"草稿":"未写";
+    const key=t=>JSON.stringify([t.paper_key,t.uid]);
+    const byKey=new Map(tasks.map(t=>[key(t),t]));
+    const papers=new Map([...(root.VERBA_SAMPLE_PAPERS||[]),...(state.customPapers||[])].map(p=>[p.paper_key,p]));
+    // Keep imported drafts reachable even when their original paper isn't installed.
+    // Only take prompt assets from local papers, never from archive metadata.
+    function resolveTask(id,row) {
+      const paper=papers.get(id.paper_key);
+      const task=byKey.get(key(id))||paper?.tasks?.find(t=>t.uid===id.uid);
+      if (!task&&!row) return null;
+      const exam=task?.exam||paper?.exam||row?.exam;
+      const customPrompt=typeof row?.customPrompt==="string"?row.customPrompt:"";
+      const name=customPrompt?"自拟题目":"写译草稿";
+      return {
+        ...task,uid:id.uid,paper_key:id.paper_key,exam,type:task?.type||row?.type||"writing",
+        taskType:task?.taskType||row?.taskType,customPrompt,images:task?.images||[],
+        title:task?.title||paper?.title||(exams.includes(exam)?label[exam]+" · "+name:name),
+        prompt:task?.prompt||customPrompt||"本机暂无原题，可继续编辑已保存的草稿。",
+      };
+    }
     function catalog() {
       lastView.active=null;
       clearInterval(interval);
       saveState();
-      const custom=rows().filter(r=>r.customPrompt).map(r=>({...r,title:(label[r.exam]||"")+" · 自拟题目",prompt:r.customPrompt,images:[],reference:""}));
+      const custom=rows().filter(r=>!r.deleted&&!byKey.has(key(r))&&
+        (r.customPrompt||(status(r)==="草稿"&&!r.completed_at))).map(r=>resolveTask(r,r));
       const all=custom.concat(tasks);
       host.innerHTML=`<div class="page-header"><div><h1 class="page-title">写译工坊</h1><p class="page-sub">${stats(rows())}</p></div></div>
         <section class="card"><div class="ws-bar">${[exams,types,[...new Set(tasks.map(t=>t.year))].sort().reverse(),["未写","草稿","已自评"]].map((v,i)=>`<select aria-label="${["考试","题型","年份","状态"][i]}"><option value="">${["全部考试","全部题型","全部年份","全部状态"][i]}</option>${opts(v)}</select>`).join("")}
@@ -93,13 +113,15 @@
         <p id="ws-count" class="muted"></p><div class="ws-list"></div>`;
       let selected;
       function refresh() {
+        const records=new Map(rows().map(r=>[key(r),r]));
         const recent=new Map();
         for(const t of all) {
-          const row=get(t);
-          if(status(row)==="草稿"&&!row.completed_at) recent.set(t,row.updated_at||1);
+          const row=records.get(key(t));
+          if(status(row)==="草稿"&&!row.completed_at&&!row.deleted) recent.set(t,row);
         }
-        selected=all.filter(t=>[t.exam,t.type,t.year,status(get(t))].every((v,i)=>!filters[i]||v===filters[i]))
-          .sort((a,b)=>(recent.get(b)||0)-(recent.get(a)||0));
+        const latest=t=>recent.has(t)?recent.get(t).updated_at||1:0;
+        selected=all.filter(t=>[t.exam,t.type,t.year,status(records.get(key(t)))].every((v,i)=>!filters[i]||v===filters[i]))
+          .sort((a,b)=>latest(b)-latest(a));
         find("count").textContent=`共 ${selected.length} 题`;
         if (!selected.length) find("count").textContent = filters[3] === "草稿"
           ? "还没有匹配的草稿。清除状态筛选，选题写下第一句即可自动保存。"
@@ -108,7 +130,11 @@
         if(others) find("count").textContent+=` · 其他考试有 ${others} 篇草稿，选「全部考试」可查看。`;
         find("random").disabled=!selected.length;
         const list=host.querySelector(".ws-list");
-        list.innerHTML=selected.map(t=>`<button class="card"><div class="ws-card-head"><strong>${e(t.title)} · ${e(label[t.taskType]||label[t.type])}</strong><span class="ws-status" data-state="${status(get(t))}">${status(get(t))}</span></div><small>${e(t.prompt.slice(0,220))}</small></button>`).join("");
+        list.innerHTML=selected.map(t=>{
+          const stateLabel=status(records.get(key(t)));
+          const excerpt=recent.has(t)?recent.get(t).draft.trim().slice(-100):t.prompt.slice(0,220);
+          return `<button class="card"><div class="ws-card-head"><strong>${e(t.title)} · ${e(label[t.taskType]||label[t.type])}</strong><span class="ws-status" data-state="${stateLabel}">${stateLabel}</span></div><small>${e(excerpt)}</small></button>`;
+        }).join("");
         [...list.children].forEach((b,i)=>b.onclick=()=>edit(selected[i]));
       }
       host.querySelectorAll("select").forEach((s,i)=>{s.value=filters[i];s.onchange=()=>{
@@ -246,17 +272,7 @@
         showToast("这份草稿已变更，请重新选择。");
         return;
       }
-      const paper = [...(state.customPapers || []), ...(root.VERBA_SAMPLE_PAPERS || [])]
-        .find(p => p.paper_key === row.paper_key);
-      const task = tasks.find(t => t.paper_key === row.paper_key && t.uid === row.uid)
-        || paper?.tasks?.find(t => t.uid === row.uid);
-      edit({
-        ...task, uid: row.uid, paper_key: row.paper_key, type: row.type || task?.type,
-        exam: row.exam || task?.exam || paper?.exam || state.exam,
-        title: task?.title || paper?.title || (row.customPrompt ? "自拟题目" : "写译草稿"),
-        prompt: task?.prompt || row.customPrompt || "本机暂无原题，可继续编辑已保存的草稿。",
-        images: task?.images || [], customPrompt: row.customPrompt,
-      });
+      edit(resolveTask(initialTask.resume,row));
     } else if (initialTask && initialTask.prompt) {
       edit({
         title: initialTask.title || "插件导入练习",
@@ -272,22 +288,9 @@
       });
     } else if (lastView.active) {
       const active = lastView.active;
-      const row = get(active);
-      const paper = [...(state.customPapers || []), ...(root.VERBA_SAMPLE_PAPERS || [])]
-        .find(p => p.paper_key === active.paper_key);
-      const task = tasks.find(t => t.paper_key === active.paper_key && t.uid === active.uid)
-        || paper?.tasks?.find(t => t.uid === active.uid);
-      if (task || row) {
-        edit({
-          ...task, uid: active.uid, paper_key: active.paper_key, type: row?.type || task?.type || "writing",
-          exam: row?.exam || task?.exam || paper?.exam || state.exam,
-          title: task?.title || paper?.title || (row?.customPrompt ? "自拟题目" : "写译草稿"),
-          prompt: task?.prompt || row?.customPrompt || "本机暂无原题，可继续编辑已保存的草稿。",
-          images: task?.images || [], customPrompt: row?.customPrompt,
-        });
-      } else {
-        catalog();
-      }
+      const task=resolveTask(active,get(active));
+      if (task) edit(task);
+      else catalog();
     } else {
       catalog();
     }
