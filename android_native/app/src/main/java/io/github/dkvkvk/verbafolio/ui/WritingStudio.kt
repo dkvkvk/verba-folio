@@ -14,6 +14,7 @@ import android.content.ClipData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -27,6 +28,12 @@ import kotlinx.serialization.json.*
 private val exams = mapOf("cet4" to "四级", "cet6" to "六级", "kaoyan" to "考研")
 private val types = mapOf("writing" to "写作", "translation" to "翻译")
 private fun JsonObject.id() = str("paper_key") to str("uid")
+internal data class StudioCursor(val task: Pair<String, String>, val length: Int, val offset: Int)
+
+private fun JsonObject.studioTitle(): String = str("title").ifBlank {
+    val name = if (str("customPrompt").isNotBlank()) "自拟题目" else "写译草稿"
+    exams[str("exam")]?.let { "$it · $name" } ?: name
+}
 
 @Composable
 private fun Pick(label: String, values: List<String>, select: (String) -> Unit) {
@@ -57,7 +64,10 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
     var active by rememberSaveable(initialTaskJson) { mutableStateOf(initialTaskJson) }
     var custom by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
-    var exam by rememberSaveable { mutableStateOf("全部考试") }
+    val studyExam by model.exam.collectAsStateWithLifecycle()
+    val chosenExam by model.studioExam.collectAsStateWithLifecycle()
+    val exam = chosenExam ?: exams[studyExam] ?: "全部考试"
+    val customExam = exams.entries.find { it.value == exam }?.key ?: studyExam.takeIf { it in exams } ?: "cet6"
     var type by rememberSaveable { mutableStateOf("全部题型") }
     var year by rememberSaveable { mutableStateOf("年份") }
     var status by rememberSaveable { mutableStateOf("状态") }
@@ -93,7 +103,28 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
             else -> "草稿"
         }
     }
-    val all = remember(rows, tasks) { rows.values.filter { it.str("customPrompt").isNotEmpty() } + tasks }
+    val all = remember(rows, tasks) {
+        val byId = tasks.associateBy { it.id() }.toMutableMap()
+        for ((id, row) in rows) {
+            if (row.str("deleted") == "true") continue
+            if (row.str("customPrompt").isNotBlank() || (row.unfinishedDraft() && id !in byId)) {
+                // Imported drafts may not have an installed prompt. Never copy draft text
+                // into the saved navigation arguments.
+                byId[id] = buildJsonObject {
+                    listOf("uid", "paper_key", "exam", "type", "taskType", "customPrompt").forEach { key ->
+                        row[key]?.let { put(key, it) }
+                    }
+                    if (row.str("customPrompt").isBlank()) put("prompt", "本机暂无原题，可继续编辑已保存的草稿。")
+                }
+            }
+        }
+        byId.values.sortedByDescending { task ->
+            rows[task.id()]?.takeIf { it.unfinishedDraft() }?.num("updated_at") ?: -1.0
+        }
+    }
+    val otherDrafts = remember(all, rows, exam) {
+        if (exam == "全部考试") 0 else all.count { exams[it.str("exam")] != exam && rows[it.id()]?.unfinishedDraft() == true }
+    }
     val filtered = remember(all, rows, exam, type, year, status) {
         all.filter { t ->
             (exam == "全部考试" || exams[t.str("exam")] == exam) && (type == "全部题型" || types[t.str("type")] == type) &&
@@ -107,7 +138,7 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Tools {
-            Pick(exam, listOf("全部考试") + exams.values) { exam = it }
+            Pick(exam, listOf("全部考试") + exams.values) { model.studioExam.value = it }
             Pick(type, listOf("全部题型") + types.values) { type = it }
             Pick(year, listOf("年份") + tasks.map { it.str("year") }.distinct().sortedDescending()) { year = it }
             Pick(status, listOf("状态","未写","草稿","已自评")) { status = it }
@@ -119,7 +150,7 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
         }
         if (creating) AlertDialog(onDismissRequest = { creating = false }, title = { Text("自拟题目") }, text = {
             Column {
-                Text((exams.values.find { it == exam } ?: "四级") + (types.values.find { it == type } ?: "写作") + " · 可在列表筛选中更改")
+                Text(exams.getValue(customExam) + (types.values.find { it == type } ?: "写作") + " · 可在列表筛选中更改")
                 OutlinedTextField(custom, { custom = it }, label = { Text("题目或原文") })
             }
         }, confirmButton = {
@@ -127,16 +158,20 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
                 val kind = types.entries.find { it.value == type }?.key ?: "writing"
                 active = buildJsonObject {
                     put("paper_key","custom"); put("uid","custom-" + java.util.UUID.randomUUID())
-                    put("exam",exams.entries.find { it.value == exam }?.key ?: "cet4")
+                    put("exam", customExam)
                     put("type",kind); put("taskType",kind); put("customPrompt",custom)
                 }.toString()
                 creating = false; custom = ""
             }, enabled = custom.isNotBlank()) { Text("开始练习") }
         })
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (otherDrafts > 0) item {
+                Text("其他考试有 $otherDrafts 篇草稿，选「全部考试」可查看。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (filtered.isEmpty()) item {
                 Text(if (status == "草稿") "还没有匹配的草稿。选一道题开始写，内容会自动保存。" else "没有匹配的题目，可自拟题目或重置筛选。")
-                TextButton({ exam = "全部考试"; type = "全部题型"; year = "年份"; status = "状态" }) { Text("重置筛选") }
+                TextButton({ model.studioExam.value = "全部考试"; type = "全部题型"; year = "年份"; status = "状态" }) { Text("重置筛选") }
             }
             itemsIndexed(filtered, key = { _, task -> task.str("paper_key") + ":" + task.str("uid") }) { i, task ->
                 val stateLabel = stage(task)
@@ -155,7 +190,7 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
                     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(task.str("title").ifBlank { "自拟题目" } + " · " + types[task.str("type")],
+                            Text(task.studioTitle() + " · " + types[task.str("type")].orEmpty(),
                                 Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             Surface(shape = RoundedCornerShape(8.dp), color = badgeBg,
                                 border = if (stateLabel == "未写") BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null) {
@@ -163,7 +198,8 @@ internal fun WritingStudio(model: FolioModel, initialTaskJson: String = "", exit
                                     style = MaterialTheme.typography.labelSmall, color = badgeFg)
                             }
                         }
-                        Text(task.str("prompt").ifBlank { task.str("customPrompt") }, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        val draft = rows[task.id()]?.takeIf { it.unfinishedDraft() }?.str("draft")?.takeLast(100)
+                        Text(draft ?: task.str("prompt").ifBlank { task.str("customPrompt") }, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -191,7 +227,8 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     LaunchedEffect(Unit) { if (previous == null && task.containsKey("customPrompt")) save {} }
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         val text = record.str("draft")
-        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+        val pos = model.studioCursor?.takeIf { it.task == task.id() && it.length == text.length }
+        mutableStateOf(TextFieldValue(text, TextRange(pos?.offset ?: text.length)))
     }
     var running by remember { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
@@ -211,6 +248,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     }
     fun update(v: TextFieldValue) {
         if (draft.text != v.text) save { put("draft",v.text); put("ai_feedback","") }
+        model.studioCursor = StudioCursor(task.id(), v.text.length, v.selection.end)
         draft = v
     }
     val scroll = rememberScrollState()
@@ -218,7 +256,12 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
         val wide = maxWidth >= 800.dp
         val typing = keyboardVisible()
-        val draftLines = if (typing || maxHeight < 450.dp) 3 else 7
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val draftLines = when {
+            wide -> ((maxHeight - 272.dp) / (24.dp * scale)).toInt().coerceIn(3, 20)
+            typing || maxHeight < 450.dp -> 3
+            else -> 7
+        }
         var promptOpen by rememberSaveable(task.str("uid")) { mutableStateOf(draft.text.isBlank()) }
         LaunchedEffect(typing, wide) {
             if (typing && !wide) promptOpen = false
@@ -226,7 +269,7 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
         val source: @Composable () -> Unit = {
             StudyCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(task.str("title").ifBlank { "自拟题目" }, Modifier.weight(1f),
+                    Text(task.studioTitle(), Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                         Text(types[task.str("type")].orEmpty(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -276,7 +319,8 @@ private fun StudioEditor(task: JsonObject, previous: JsonObject?, guide: JsonObj
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 if (!review) {
-                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"), minLines=draftLines, maxLines=if (typing) 6 else 14,
+                    OutlinedTextField(draft, ::update, Modifier.fillMaxWidth().testTag("studio-draft"),
+                        minLines = draftLines, maxLines = if (wide) draftLines else if (typing) 6 else 14,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,

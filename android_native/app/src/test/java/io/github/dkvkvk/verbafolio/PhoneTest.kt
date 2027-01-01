@@ -319,7 +319,7 @@ class PhoneTest {
         Assert.assertTrue(updated.obj("snapshot").rows("vocabulary").single().num("due") > 0)
         Assert.assertTrue(app.status(updated).target.startsWith("今日一轮已完成"))
         compose.onNodeWithText("返回今日日课").performClick()
-        compose.onNodeWithText("今日已完成 · 用时", substring = true).assertExists()
+        compose.onNodeWithText("本轮已完成 · 用时", substring = true).assertExists()
     }
 
     @Test fun offlineFirstLaunchCanCompleteARecommendedReading() {
@@ -342,7 +342,8 @@ class PhoneTest {
         compose.onNodeWithText("真题").performClick()
         compose.onNodeWithText("写译专项").performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithTag("studio-task-0").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("studio-task-0").performClick()
+        compose.onNodeWithText("六级 ▾").assertIsDisplayed()
+        compose.onNodeWithTag("studio-task-0").assertTextContains("六级", substring = true).performClick()
         if (!wide) {
             compose.onNodeWithTag("studio-prompt-toggle").performClick()
             compose.onNodeWithText("查看题目").assertExists()
@@ -634,6 +635,21 @@ class PhoneTest {
         }
     }
 
+    @Test fun writingKeepsExplicitRangeWhenReturning() {
+        compose.onNodeWithText("真题").performClick()
+        compose.onNodeWithText("写译专项").performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("studio-task-0").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("六级 ▾").performClick()
+        compose.onNodeWithText("四级").performClick()
+        compose.onNodeWithTag("studio-task-0").assertTextContains("四级", substring = true).performClick()
+        compose.onNodeWithText("← 写译专项").performClick()
+        compose.onNodeWithText("四级 ▾").assertIsDisplayed().performClick()
+        compose.onNodeWithText("全部考试").performClick()
+        compose.onNodeWithText("← 真题").performClick()
+        compose.onNodeWithText("写译专项").performClick()
+        compose.onNodeWithText("全部考试 ▾").assertIsDisplayed()
+    }
+
     @Test fun phoneStudio() = studio(false)
     @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-mdpi")
     fun tabletStudio() = studio(true)
@@ -815,6 +831,28 @@ class PhoneTest {
         compose.onNodeWithTag("option-27-A").assertIsNotEnabled().assertTextContains("· 26", substring = true)
     }
 
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h740dp-port-xhdpi")
+    fun shortPhoneCanReachLastChoice() = lastChoiceAcrossLayouts()
+
+    @Test fun phoneCanReachLastChoice() = lastChoiceAcrossLayouts()
+
+    private fun lastChoiceAcrossLayouts() {
+        openPart()
+        compose.onNodeWithText("共 15 项 · 上拉横条展开答题").assertIsDisplayed()
+        compose.onNodeWithText("展开答题").performClick()
+        compose.waitForIdle()
+        val last = compose.onNodeWithTag("option-26-O")
+        last.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("sheet-collapsed").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("sheet-half").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("第 26 题").assertIsDisplayed()
+        last.performScrollTo().assertIsSelected()
+        compose.onNodeWithContentDescription("下一题").performClick()
+        compose.onNodeWithTag("option-27-O").performScrollTo().assertIsNotEnabled().assertTextContains("· 26", substring = true)
+    }
+
     @Test fun phoneReadingDragSwipeAndRedo() {
         openPart()
         compose.onNodeWithText("第 26 题").assertIsDisplayed()
@@ -987,6 +1025,8 @@ class PhoneTest {
     }
 
     @Test fun spotlightTourStepsThroughFeaturesAndPersists() {
+        compose.onNodeWithText("开始练习").assertExists()
+        compose.onNodeWithContentDescription("使用指引").assertIsDisplayed()
         compose.onNodeWithTag("open-tour").performClick()
         compose.onNodeWithTag("tour-card").assertIsDisplayed()
         compose.onNodeWithText("第 1 / 6 步").assertIsDisplayed()

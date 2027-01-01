@@ -55,6 +55,9 @@ class FolioModel(app: Application) : AndroidViewModel(app) {
     internal fun endDrill() { drillTimer?.cancel(); drill.value = null }
     val page = MutableStateFlow(Destination.Today)
     val exam = MutableStateFlow(prefs.getString("exam", "cet6") ?: "cet6")
+    // Local navigation state. Do not put filters or caret positions in the study archive.
+    internal val studioExam = MutableStateFlow<String?>(null)
+    internal var studioCursor: StudioCursor? = null
     val papers = MutableStateFlow(emptyList<PaperHeader>())
     val paper = MutableStateFlow<Paper?>(null)
     val part = MutableStateFlow("")

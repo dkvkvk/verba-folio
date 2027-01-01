@@ -308,7 +308,7 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
 
     val continueCard: @Composable (Modifier) -> Unit = { modifier ->
         StudyCard(modifier) {
-            Text("继续学习", style = MaterialTheme.typography.titleMedium)
+            Text(if (continuation == null) "开始练习" else "继续学习", style = MaterialTheme.typography.titleMedium)
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -316,20 +316,20 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        continuation?.title ?: "开始一套真题练习",
+                        continuation?.title ?: "真题文库",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(
-                        continuation?.detail ?: "从真题文库挑选一套开始精读",
+                        continuation?.detail ?: "选一套试卷，或从一篇阅读开始",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 FilledTonalButton(onClick = { model.resumeStudy(continuation) }, modifier = Modifier.testTag("resume-study")) {
-                    Text(continuation?.button ?: "打开试卷")
+                    Text(continuation?.button ?: "选试卷")
                 }
             }
-            TextButton(onClick = { model.startWords() }) { Text("继续背词 · $book") }
+            TextButton(onClick = { model.startWords() }) { Text("背词 · $book") }
         }
     }
 
@@ -376,10 +376,13 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("素笺研习", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "${today.monthValue} 月 ${today.dayOfMonth} 日 · 专注眼前的这一轮",
+                    "${today.monthValue} 月 ${today.dayOfMonth} 日",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            IconButton(onClick = model::openTour, modifier = Modifier.testTag("open-tour")) {
+                Icon(Icons.Filled.Info, contentDescription = "使用指引", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             VerbaCloudCard(model.cloud, enabled = !loading && preview == null, compact = true)
         }
@@ -392,11 +395,6 @@ private fun Dashboard(model: FolioModel, expanded: Boolean) {
             AssistChip(
                 onClick = openDatePicker,
                 label = { Text(countdownLabel) },
-            )
-            AssistChip(
-                onClick = { model.openTour() },
-                modifier = Modifier.testTag("open-tour"),
-                label = { Text("使用指引") },
             )
         }
         val resumeFirst = !expanded && continuation != null

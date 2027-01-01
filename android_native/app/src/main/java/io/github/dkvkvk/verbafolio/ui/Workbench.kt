@@ -167,7 +167,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                         focus(section.items.indexOfFirst { it.number == number })
                     }
                 }
-                val card: @Composable () -> Unit = {
+                val card: @Composable (Boolean) -> Unit = { canExpand ->
                     Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (redoUid.isEmpty()) IconButton({ focus(pager.currentPage - 1) }, enabled = pager.currentPage > 0) {
@@ -194,7 +194,7 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                         }
                         HorizontalPager(pager, Modifier.weight(1f).testTag("questions"), userScrollEnabled = redoUid.isEmpty(),
                             verticalAlignment = Alignment.Top, key = { section.items[it].uid }) { page ->
-                            QuestionCard(paper.header, section, section.items[page], choices, grade, redoUid.isNotEmpty(), model)
+                            QuestionCard(paper.header, section, section.items[page], choices, grade, redoUid.isNotEmpty(), model, canExpand)
                         }
                         if (redoUid.isEmpty() && pager.currentPage == section.items.lastIndex) {
                             val next = paper.parts.getOrNull(paper.parts.indexOf(section) + 1)
@@ -206,10 +206,10 @@ private fun PracticeDesk(model: FolioModel, paper: Paper, expanded: Boolean) {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
-                        section.passages.isEmpty() -> card()
+                        section.passages.isEmpty() -> card(false)
                         expanded -> Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1.15f).fillMaxHeight(), shape = MaterialTheme.shapes.large) { passage() }
-                            Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.large) { card() }
+                            Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.large) { card(false) }
                         }
                         else -> ReadingSplit(section.id, active.number, section.items.size, pager.currentPage + 1, passage, card)
                     }
@@ -247,7 +247,7 @@ private fun ReadingSplit(
     totalCount: Int,
     currentPos: Int,
     passage: @Composable () -> Unit,
-    card: @Composable () -> Unit,
+    card: @Composable (Boolean) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
@@ -334,12 +334,12 @@ private fun ReadingSplit(
                             )
                             SheetStatePill("原文", sheetState == 0, "sheet-collapsed") { targetFraction = collapsed }
                             SheetStatePill("分栏", sheetState == 1, "sheet-half") { targetFraction = half }
-                            SheetStatePill("全屏", sheetState == 2, "sheet-expanded") { targetFraction = expandedFrac }
+                            SheetStatePill("展开答题", sheetState == 2, "sheet-expanded") { targetFraction = expandedFrac }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        card()
+                        card(sheetState != 2)
                         if (dragging || kotlin.math.abs(currentFraction - targetFraction.coerceIn(collapsed, expandedFrac)) > .005f) {
                             // Keep taps from reaching an option while the sheet is sliding under the finger.
                             Box(Modifier.matchParentSize().pointerInput(Unit) {
@@ -424,7 +424,10 @@ private fun AnswerSheet(model: FolioModel, paper: Paper, choices: Map<String, St
 }
 
 @Composable
-private fun QuestionCard(header: PaperHeader, part: Part, question: Question, choices: Map<String, String>, grade: Boolean, redo: Boolean, model: FolioModel) {
+private fun QuestionCard(
+    header: PaperHeader, part: Part, question: Question, choices: Map<String, String>, grade: Boolean,
+    redo: Boolean, model: FolioModel, canExpand: Boolean,
+) {
     val pulse = touchPulse(model)
     var retried by rememberSaveable(question.uid, redo) { mutableStateOf("") }
     val reveal = grade || retried.isNotEmpty()
@@ -432,7 +435,7 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
     LaunchedEffect(reveal) { if (reveal) scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(question.stem, style = MaterialTheme.typography.bodyLarge)
+        if (question.stem.isNotBlank()) Text(question.stem, style = MaterialTheme.typography.bodyLarge)
         if (reveal && !question.answer.isNullOrBlank()) {
             val chosen = if (redo) retried else choices[question.uid]
             val isRight = chosen == question.answer
@@ -468,8 +471,11 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
             if (isWrong) MistakePanel(model, question.uid)
             VideoGuide(model, VideoTarget(header.key, header.title, part.id, part.title, question.uid, question.number.toString()))
             if (redo) Button(model::closePaper) { Text("返回复习") }
-        } else if (question.type == "blank") Text("共享词库 · 再点已选词可取消", style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (question.type == "blank") {
+            val hint = if (canExpand) "上拉横条展开答题" else "再点已选词可取消"
+            Text("共 ${question.options.size} 项 · $hint", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         ChoiceGrid(question.options, question.type) { option ->
             val assigned = if (!redo && question.type == "blank") part.items.firstOrNull {
                 it.uid != question.uid && choices[it.uid] == option.key
@@ -498,7 +504,6 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
                 assigned != null -> colors.onSurfaceVariant
                 else -> colors.onSurface
             }
-            val compact = question.type == "match" || question.type == "blank"
             Surface(selected = selected, onClick = {
                 if (redo) {
                     retried = option.key
@@ -514,10 +519,24 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
                         selected || correct -> colors.primary
                         else -> colors.outlineVariant
                     })) {
-                if (compact) {
+                if (question.type == "blank") {
+                    // Reserve the first line for the letter and its assignment. Long words
+                    // keep the entire width, even when a different question uses the word.
+                    Column(Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 5.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(option.key, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (suffix.isNotEmpty() || selected) {
+                                Text(suffix.trim().ifEmpty { "已选" }, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        Text(option.label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                            fontWeight = if (selected || correct) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                } else if (question.type == "match") {
                     Box(Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 6.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(if (question.type == "match") option.key + suffix else "${option.key}. ${option.label}$suffix",
+                        Text(option.key + suffix,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (selected || correct || assigned != null) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center)
@@ -555,7 +574,11 @@ private fun QuestionCard(header: PaperHeader, part: Part, question: Question, ch
 private fun ChoiceGrid(options: List<Option>, type: String, content: @Composable (Option) -> Unit) {
     BoxWithConstraints {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val wordWidth = if (options.any { it.label.length > 15 }) 148.dp else 114.dp
+        val wordWidth = when {
+            options.any { it.label.length > 15 } -> 148.dp
+            type == "blank" -> 108.dp
+            else -> 114.dp
+        }
         val columns = when {
             type == "match" -> (maxWidth / (53.dp * scale)).toInt().coerceIn(2, 16)
             type == "blank" || options.size >= 6 && options.all { it.label.length <= 22 } ->

@@ -71,7 +71,7 @@ internal fun RoundLauncher(model: FolioModel, modifier: Modifier = Modifier) {
                 }
             }
             if (completed.first == day.toString()) {
-                Text("今日已完成 · " + completed.second, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("本轮已完成 · " + completed.second, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -92,10 +92,11 @@ internal fun RoundScreen(model: FolioModel, run: RoundRun) {
         title = { Text("结束本轮？") }, text = { Text("已完成的练习和草稿会保留，本轮不会记为完成。") },
         confirmButton = { TextButton({ leaving = false; controller.leave(run) }) { Text("结束本轮") } },
         dismissButton = { TextButton({ leaving = false }) { Text("继续学习") } })
+    val totalSteps = 1 + listOf(plan.cards.isNotEmpty(), plan.mistakes.isNotEmpty()).count { it }
     val step = when (run.step) {
         RoundStep.Words, RoundStep.WordsDone -> 1
-        RoundStep.Mistakes, RoundStep.MistakesDone -> 2
-        else -> 3
+        RoundStep.Mistakes, RoundStep.MistakesDone -> totalSteps - 1
+        else -> totalSteps
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -103,11 +104,11 @@ internal fun RoundScreen(model: FolioModel, run: RoundRun) {
             Text("今日智能一轮 · ${plan.minutes} 分钟", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (run.step != RoundStep.Summary) TextButton(::exit, enabled = !run.busy) { Text("退出") }
         }
-        LinearProgressIndicator({ step / 3f }, Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(vertical = 8.dp))
+        LinearProgressIndicator({ step.toFloat() / totalSteps }, Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(vertical = 8.dp))
         key(run.step, run.reviewed, run.retryIndex, run.index) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (run.step != RoundStep.Summary) Text("第 $step / 3 步", color = MaterialTheme.colorScheme.primary)
+                if (run.step != RoundStep.Summary) Text("第 $step / $totalSteps 步", color = MaterialTheme.colorScheme.primary)
                 if (run.step == RoundStep.WordsDone || run.step == RoundStep.Focus && run.reviewed == 0) {
                     if (plan.mistakes.isEmpty()) Text("暂无可在本机重练的错题，直接进入主练。")
                 }
@@ -144,7 +145,7 @@ internal fun RoundScreen(model: FolioModel, run: RoundRun) {
                     }
                     RoundStep.Focus -> RoundFocusTask(model, run)
                     RoundStep.Summary -> {
-                        Heading("本轮小结", "今日已完成")
+                        Heading("本轮小结", "本轮已完成")
                         StudyCard { Text(run.summary, style = MaterialTheme.typography.titleMedium) }
                         Button(::exit, Modifier.fillMaxWidth(), enabled = !run.busy) { Text("返回今日日课") }
                     }

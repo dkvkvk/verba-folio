@@ -172,15 +172,17 @@ internal fun WordsPage(model: FolioModel) {
                     review -> TextButton({ resume() }) { Text("← 返回背词") }
                     else -> TextButton(
                         onClick = { sheet = "词书中心" },
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f).testTag("vocab-menu"),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            "$title · 第 $safeChapter 章 ▾",
+                            title,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        Text(" ▾")
                     }
                 }
                 if (immersive || review) {
@@ -192,8 +194,6 @@ internal fun WordsPage(model: FolioModel) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
                 if (!immersive) {
                     TextButton(
@@ -202,11 +202,11 @@ internal fun WordsPage(model: FolioModel) {
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) { Text("专注") }
                 }
-                TextButton(
+                if (review || immersive) TextButton(
                     onClick = { sheet = "词书中心" },
                     modifier = Modifier.testTag("vocab-menu"),
                     contentPadding = PaddingValues(horizontal = 8.dp),
-                ) { Text("词书 · ⋯") }
+                ) { Text("词书") }
             }
 
             if (loading != null) {
@@ -235,7 +235,7 @@ internal fun WordsPage(model: FolioModel) {
                 )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${current + 1} / ${pool.size}",
+                        if (review || immersive) "${current + 1} / ${pool.size}" else "第 $safeChapter 章 · ${current + 1} / ${pool.size}",
                         style = MaterialTheme.typography.labelLarge,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.primary,
