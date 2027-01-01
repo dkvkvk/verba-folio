@@ -592,6 +592,9 @@
     return stage === 0 ? "new" : stage <= 2 ? "learning" : stage <= 4 ? "familiar" : "mastered";
   }
 
+  // Starter cards and SRS timestamps both include fractional seconds.
+  const isDue = (card, nowSeconds) => (Number(card?.due) || 0) <= nowSeconds;
+
   function reviewQueue(cards, { day, stage, tag } = {}, nowSeconds = Date.now() / 1000) {
     const days = reviewDays(nowSeconds);
     const offset = day ? days.findIndex((entry) => entry.day === day) : 0;
@@ -602,7 +605,7 @@
       const due = Number(card?.due) || 0;
       if (stage && reviewStage(card) !== stage || tag && !card.tags?.includes(tag)) return false;
       if (day) return due >= start && due < end;
-      return stage ? true : due <= nowSeconds;
+      return stage ? true : isDue(card, nowSeconds);
     }).sort((a, b) => (Number(a.due) || 0) - (Number(b.due) || 0));
   }
 
@@ -622,7 +625,7 @@
   }
 
   root.VerbaVocabCore = {
-    shapeIndex, similarWords, meaningChoices, rateQuick, srsForecast, reviewQueue, CHAPTER_SIZE, MAX_WORDS, MAX_DICT_BYTES, MASKS, METRICS, WRONG_DELAY, CORRECT_DELAY, SRS_RESET_ERRORS,
+    shapeIndex, similarWords, meaningChoices, rateQuick, srsForecast, isDue, reviewQueue, CHAPTER_SIZE, MAX_WORDS, MAX_DICT_BYTES, MASKS, METRICS, WRONG_DELAY, CORRECT_DELAY, SRS_RESET_ERRORS,
     isObject, validBookId, wordKey, textField, normalizeTags, mergeTags, tagsFromInput, tagsToInput, filterByTag, normalizeWord, dictionaryWords, parseWordList, wordListTsv,
     chapterCount, chapterWords, parseMirror, sourceUrls, canonicalBook, speechTerm, pronunciationUrl, spellingAnswer, maskedLetters,
     clozeParts, clozeSentence, spellingDifference, emptyMetrics, score, rateSpelling, SpellingRound,

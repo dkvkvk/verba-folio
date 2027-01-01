@@ -57,10 +57,30 @@
     scripts.forEach(script => script.remove());
     shell.replaceWith(shell.content);
     VerbaInstallers.bind(document);
+    // The main bundle may still be loading. The cover's exit must work independently.
+    const waiting = root.hasAttribute("data-account") ? document.createElement("div") : null;
+    let slow;
+    function offerRetry(message) {
+      clearTimeout(slow);
+      if (!waiting?.isConnected) return;
+      waiting.querySelector("[role=status]").textContent = message;
+      waiting.querySelector("button").hidden = false;
+    }
+    if (waiting) {
+      const back = document.getElementById("quick-sync-btn");
+      back.textContent = "返回首页";
+      back.onclick = () => location.replace("?page=home");
+      waiting.className = "account-loading";
+      waiting.innerHTML = '<p role="status">正在加载登录页…</p><button type="button" class="btn-secondary" hidden>重新加载</button>';
+      waiting.querySelector("button").onclick = () => location.reload();
+      document.getElementById("page-root").append(waiting);
+      slow = setTimeout(() => offerRetry("加载时间较长，可以继续等待或重新加载。"), 8000);
+    }
     for (const source of scripts) {
       const script = document.createElement("script");
       script.async = false;
       script.src = source.getAttribute("src");
+      if (waiting) script.onerror = () => offerRetry("登录页加载失败，请检查网络后重试。");
       document.body.append(script);
     }
     return;

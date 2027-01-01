@@ -11,6 +11,21 @@
     const browser = typeof window !== "undefined" && window.history;
     const exp = window.VerbaExperience;
     const session = Date.now();
+    let overlay = null;
+
+    // A modal opened on the first study route otherwise has nothing to pop
+    // before the cover (or another document). The extra entry contains no data.
+    function holdDialog(dialog) {
+      if (!browser || index < 0 || overlay || !dialog.open) return;
+      const marker = { folio: session, index, overlay: true };
+      try { browser.pushState(marker, ""); } catch { return; }
+      overlay = dialog;
+      dialog.addEventListener("close", () => {
+        if (overlay !== dialog) return;
+        overlay = null;
+        if (browser.state?.folio === session && browser.state.overlay && browser.state.index === index) browser.back();
+      }, { once: true });
+    }
 
     const navOrigin = exp?.consumeNavOrigin?.() || null;
     const navEntry = typeof performance !== "undefined" && performance.getEntriesByType?.("navigation")?.[0];
@@ -151,6 +166,12 @@
       document.addEventListener("visibilitychange", () => { if (document.hidden) persistViewSnapshot(); });
       window.addEventListener("popstate", (event) => {
         const target = event.state;
+        if (overlay && target?.folio === session && target.index === index && !target.overlay) {
+          const dialog = overlay;
+          overlay = null;
+          if (dialog.open) dialog.close();
+          return;
+        }
         if (target?.folio !== session || !entries[target.index] || target.index === index) return;
         const dialog = document.querySelector("dialog[open]");
         if (dialog || document.body.hasAttribute("data-in-exam") || document.querySelector("#sidebar.open")) {
@@ -291,7 +312,7 @@
     }
 
     return {
-      navigate, recordRoute, goBack, goHome, coverAccount, setExam, renderPage,
+      navigate, recordRoute, goBack, goHome, holdDialog, coverAccount, setExam, renderPage,
       openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute,
       restoreReloadState, restoreReloadScroll, persistViewSnapshot,
     };

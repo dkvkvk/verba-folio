@@ -44,8 +44,28 @@
 .smart-round .row button { flex: 1; }
 .smart-round header.row button { flex: none; }
 .smart-round article > .btn-primary { width: 100%; margin-top: var(--space-3); }
-.smart-round .round-flip { width: 100%; min-height: 160px; font-size: 16px; margin: 12px 0 16px; }
-.round-flip b { display: block; font: 600 30px/1.6 var(--font-reading); margin-bottom: var(--space-2); }
+.smart-round .round-actions { gap: 4px; margin-left: auto; }
+.smart-round .round-actions button { padding-inline: 8px; font-size: 14px; }
+.smart-round .round-flip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 160px;
+  gap: var(--space-3);
+  padding: 16px 12px;
+  margin: 12px 0 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: normal;
+}
+.smart-round .round-flip:disabled { color: var(--text); background: var(--surface-alt); opacity: 1; cursor: default; }
+.round-flip b { font: 600 clamp(22px, 6.7vw, 30px)/1.25 var(--font-reading); max-width: 100%; }
+.round-flip p { text-align: left; margin: 0; font: 16px/1.55 var(--font-reading); }
+.smart-round .round-grades[hidden] { display: flex !important; visibility: hidden; }
+.round-resume button { min-height: 44px; }
 .smart-round details { margin-block: var(--space-3); }
 .smart-round summary { cursor: pointer; padding-block: 6px; color: var(--accent); }
 .round-passage {

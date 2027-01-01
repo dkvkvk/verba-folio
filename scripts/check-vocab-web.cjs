@@ -842,7 +842,11 @@ test("Countdown uses local civil days and checklist uses completed rounds, rathe
   assert.equal(check(rows, [], [{ draft: "draft", completed_at: stamp }]), true);
   const basic = { words: 3, goal: 20, due: 1, cards: 7, questions: 1, errors: 0, practice: false };
   assert.deepEqual(tools.checklist(basic), [false, false, false]);
-  assert.deepEqual(tools.checklist({ ...basic, words: 20, questions: 0, practice: true }), [true, true, true]);
+  assert.deepEqual(tools.checklist({ ...basic, words: 20, questions: 0, clearedToday: true, practice: true }), [true, true, true]);
+  assert.deepEqual(tools.checklist({ ...basic, words: 0, due: 0, questions: 0 }), [false, null, false]);
+  const fresh = { due: 123.85 };
+  assert.equal(VerbaVocabCore.isDue(fresh, fresh.due), true);
+  assert.deepEqual(VerbaVocabCore.reviewQueue([fresh], {}, fresh.due), [fresh]);
   assert.deepEqual(tools.checklist({ ...basic, due: 0, questions: 0, cards: 0, errors: 1 }), [false, false, false]);
   assert.deepEqual(tools.checklist({ ...basic, due: 0 }), [true, false, false]);
   assert.deepEqual(tools.readiness({ cards: 8, mastered: 3, wrong: 8, resolved: 7, answers: 8, correct: 5, essays: 2 }),

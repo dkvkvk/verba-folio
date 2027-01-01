@@ -260,7 +260,7 @@
 
     due() {
       const now = Date.now() / 1000;
-      return this.snapshot.vocabulary.filter((card) => Number(card.due || 0) <= now);
+      return this.snapshot.vocabulary.filter((card) => core.isDue(card, now));
     }
 
     personalPool() {
@@ -382,7 +382,7 @@
                 <h1 class="page-title">拾词温故</h1>
                 <button class="btn-secondary" type="button" data-zen-toggle aria-pressed="${document.documentElement.hasAttribute("data-zen")}">${document.documentElement.hasAttribute("data-zen") ? "退出沉浸" : "沉浸书斋"}</button>
               </div>
-              <p class="page-sub" id="vocab-personal-count">待复习 ${this.due().length} 词 · 生词本 ${this.snapshot.vocabulary.length} 词</p>
+              <p class="page-sub" id="vocab-personal-count">${this.personalCount()}</p>
             </div>
             <div class="vocab-subtabs" role="tablist" aria-label="背词栏目">
               <button type="button" role="tab" class="wb-seg-btn${activeTab === "study" ? " active" : ""}" data-vocab-tab="study" aria-selected="${activeTab === "study"}">学习</button>
@@ -711,9 +711,14 @@
       this.updatePersonalCount();
     }
 
+    personalCount() {
+      const today = scores.dailySummary(this.study, 1);
+      return `待复习 ${this.due().length} 词 · 今日已练 ${today.words + today.reviews} · 词本共 ${this.snapshot.vocabulary.length} 词`;
+    }
+
     updatePersonalCount() {
       const count = this.el("vocab-personal-count");
-      if (count) count.textContent = "待复习 " + this.due().length + " 词 · 生词本 " + this.snapshot.vocabulary.length + " 词";
+      if (count) count.textContent = this.personalCount();
     }
 
     refreshPersonal(changed = false) {
@@ -789,10 +794,11 @@
             if (grade !== 1 && card.stage === 2) card.mastered_at = now;
             card.stage = Math.min(4, Math.max(0, Number(card.stage) || 0) + (grade === 1 ? 0 : 1));
             card.reviewed_at = card.updated_at = now;
-            if (this.practicePaper || !due.length) this.flashIndex += 1;
+            if (this.practicePaper || this.practiceTag || !due.length) this.flashIndex += 1;
           }
           this.revealed = false;
           this.save();
+          this.updatePersonalCount();
           this.updateChapter();
           this.renderFlash();
           this.nextAudio();

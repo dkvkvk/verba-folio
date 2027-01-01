@@ -447,14 +447,24 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
   }
   .workbench-paired .card-title { display: none; }
   .workbench-paired .question-box { content-visibility: visible; background: var(--surface); padding: 6px 0 12px; border: 0; }
-  .workbench-paired .question-box + .question-box { border-top: 1px solid var(--border); padding-top: 16px; }
+  .workbench-paired .question-box + .question-box { border-top: 1px solid var(--border); padding-top: 12px; }
   .workbench-paired .option-btn { min-height: 44px; }
+  .workbench-paired .option-grid-single .option-btn { padding: 8px 12px; border-radius: 8px; line-height: 1.38; }
+  .workbench-paired .question-stem { line-height: 1.48; margin-bottom: 8px; }
+  .workbench-paired .question-tools button { min-height: 44px; }
+  .workbench-paired .option-grid-single .option-btn:is(.correct,.wrong)::before {
+    float: right; margin-left: 6px; font: 700 15px var(--font-ui);
+  }
+  .workbench-paired .option-grid-single .correct::before { content: "✓"; color: var(--ok); }
+  .workbench-paired .option-grid-single .wrong::before { content: "✕"; color: var(--bad); }
   .reader-switch { display: grid; background: var(--surface-alt); border-block: 1px solid var(--border); }
-  .reader-grip { width: 100%; border: 0; background: transparent; height: 20px; padding: 0; touch-action: none; cursor: ns-resize; }
+  .reader-grip { width: 100%; border: 0; background: transparent; height: 16px; padding: 0; touch-action: none; cursor: ns-resize; }
   .reader-grip::after { content: ""; display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--muted); margin: auto; }
   .reader-actions { display: grid; grid-template-columns: repeat(3,minmax(44px,1fr)) 44px auto 44px; align-items: center; padding: 0 4px 4px; }
-  .reader-actions span { text-align: center; font-size: 13px; min-width: 42px; }
-  .reader-actions button { min-height: 44px; color: var(--text); background: transparent; font-size: 14px; border: none; padding: 0; border-radius: 10px; }
+  .reader-actions span { text-align: center; font-size: 13px; min-width: 56px; font-variant-numeric: tabular-nums; }
+  .reader-actions span b { font-weight: 600; }
+  .reader-actions span small:not(:empty) { display: block; color: var(--text); font-size: 12px; white-space: nowrap; }
+  .reader-actions button { min-height: 44px; color: var(--text); background: transparent; font-size: 14px; border: none; padding: 0; border-radius: 8px; }
   .reader-actions button[data-step] { font-size: 23px; }
   .reader-actions button:disabled { opacity: .45; }
   .reader-actions [aria-pressed="true"] { color: var(--accent); background: var(--surface); box-shadow: 0 0 0 1px var(--border); font-weight: 700; }
@@ -479,6 +489,8 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
     margin: -44px 0 4px; width: fit-content; max-width: calc(100% - 115px); position: relative; gap: 4px;
   }
   .workbench-mode button { font-size: 13px; padding-inline: 6px; min-height: 44px; }
+  .wb-tools .workbench-mode { margin: 0; flex: 1 0 100%; }
+  .wb-tools .workbench-mode button { flex: 1; }
   .workbench-paired .passage-body { line-height: 1.65; }
   #workshop .workshop-task { padding: 12px; }
   #workshop .workshop-task :is(button,select) { min-height: 44px; }
@@ -497,6 +509,11 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
 .library-transfer > summary, .word-actions > summary {
   min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; color: var(--accent);
 }
+.library-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.library-toolbar .library-transfer { min-width: 0; }
+.library-toolbar .library-transfer[open] { flex: 1; }
+.library-toolbar .library-transfer .row { flex-wrap: wrap; }
+.library-toolbar #vocab-multiselect { min-height: 44px; flex: none; }
 .library-transfer > summary { width: fit-content; }
 .word-actions > summary { justify-content: center; width: 44px; margin-left: auto; }
 .word-actions > summary::before { display: none; }
@@ -504,7 +521,8 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
 .word-actions[open] > summary { float: right; }
 .word-actions button[data-action=delete] { color: var(--danger, var(--text)); }
 .vocab-selection { justify-content: space-between; font-size: 14px; }
-.vocab-selection label, .vocab-library-results label { cursor: pointer; }
+.vocab-selection label, .vocab-library-results label { cursor: pointer; min-height: 44px; display: flex; gap: 8px; align-items: center; }
+.vocab-selection[hidden] { display: none; }
 .vocab-batch, .vocab-tag-actions { padding-block: 8px; flex-wrap: wrap; }
 .vocab-library-results { margin-top: 6px; }
 .word-editor { width: min(480px, 100%); max-width: 100%; padding: 20px; overflow: auto; overscroll-behavior: contain; }
@@ -513,10 +531,14 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
 #vocab-library-edit :is(button, input, textarea) { min-height: 44px; }
 #word-edit-error:empty { display: none; }
 @media screen and (max-width: 920px) {
+  .vocab-subtabs .wb-seg-btn { min-height: 44px; font-size: 14px; border-radius: 8px; }
   .word-editor { margin: auto 0 0; max-height: 86dvh; width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .vocab-library { padding: 12px; }
   .vocab-library .row button { padding-inline: 8px; min-height: 44px; font-size: 14px; }
-  .vocab-library .vocab-library-results li { gap: 4px; padding-block: 10px; }
+  .vocab-library .vocab-library-results li { gap: 8px; padding-block: 12px; }
+  .vocab-library-results strong { font-size: 17px; font-weight: 600; }
+  .vocab-library .vocab-library-results li p { font-size: 14px; margin: 4px 0; }
+  .vocab-library-tools .input-control, .word-editor :is(input, textarea) { font-size: 16px; }
   .vocab-library-results .muted { font-size: 13px; }
   .vocab-library :is(input[type=search], .select-control) { min-height: 44px; }
   .vocab-library .library-transfer .row { flex-wrap: wrap; }
@@ -537,8 +559,32 @@ body[data-in-exam] .exam-dialog::backdrop { background:var(--bg); }
   .segmented-header ~ #objective-workbench .workbench-paired {
     height: max(410px, calc(100dvh - 158px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   }
+  /* Only ordinary paired reading folds the mode switch into More. The
+     sheet stays within reach even when the section tabs scroll sideways. */
+  #objective-workbench:has(.workbench-paired):not(:has(.workbench-mode)) .paper-section-nav {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 4px;
+  }
+  #objective-workbench:has(.workbench-paired):not(:has(.workbench-mode)) .paper-section-meta {
+    width: auto; margin: 0;
+  }
+  #objective-workbench:has(.workbench-paired) .paper-section-nav:has(details[open]) .paper-section-meta {
+    grid-column: 1 / -1; width: 100%;
+  }
+  #objective-workbench:has(.workbench-paired) .paper-section-nav:has(details[open]) .paper-section-tabs {
+    grid-column: 1 / -1;
+  }
+  .segmented-header ~ #objective-workbench:not(:has(.workbench-mode)) .workbench-paired {
+    height: max(340px, calc(100dvh - 114px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  .segmented-header + .workbench-subbar #paper-picker { padding-left: 8px; padding-right: 24px; font-size: 14px; }
+  .paper-section-tabs { scrollbar-width: none; }
   .wb-tools[open] .workbench-subbar-tools { flex-wrap: wrap; }
   .segmented-header + .workbench-subbar #workbench-view-library { padding-inline: 6px; }
+}
+
+@media (max-width: 355px) {
+  .segmented-header + .workbench-subbar .tools-prefix { display: none; }
+  .reader-actions { padding-inline: 0; }
 }
 
 /* Group papers by year while keeping the two common actions within reach. */

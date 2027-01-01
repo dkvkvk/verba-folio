@@ -71,7 +71,7 @@ async function threeSteps({ page, launch, click, dialog, stored, audit }) {
   await click("完成练习");
   assert.match(await dialog.innerText(), /本轮小结[\s\S]*用时 \d+:\d+ · 温故 1 词 · 客观题正确率 50%（1\/2）/);
   await click("返回今日日课");
-  await page.locator("[data-round-status]").filter({ hasText: "今日已完成" }).waitFor();
+  await page.locator("[data-round-status]").filter({ hasText: "本轮已完成" }).waitFor();
   assert.match(await page.locator("main").innerText(), /今天已完成练习/);
   const { snapshot, page: current, webRecords } = await stored();
   assert.equal(current, "today");
@@ -87,7 +87,7 @@ async function threeSteps({ page, launch, click, dialog, stored, audit }) {
   assert.equal(result.reflection, draft.reflection);
   assert.equal(result.ai_feedback, "");
   await page.reload();
-  await page.locator("[data-round-status]").filter({ hasText: "今日已完成" }).waitFor();
+  await page.locator("[data-round-status]").filter({ hasText: "本轮已完成" }).waitFor();
 }
 
 async function offlineReading({ page, context, launch, click, dialog, stored, audit }) {
@@ -148,6 +148,69 @@ async function conflict({ page, context, launch, dialog, stored }) {
   assert.equal(await page.locator("main .round-launch").count(), 0);
 }
 
+async function interruption({ page, launch, click, dialog, stored, audit }) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(new URL("./", page.url()).href);
+  await page.locator(".folio-start").click();
+  await launch(10);
+  await dialog.locator(".round-flip").click();
+  const term = await dialog.locator(".round-flip b").evaluate(el => [el.clientHeight, parseFloat(getComputedStyle(el).lineHeight)]);
+  assert.ok(term[0] <= term[1] + 1, "accommodation should fit on one line");
+  await click("认识");
+  const secondWord = await dialog.locator(".round-flip b").innerText();
+  assert.match(await dialog.innerText(), /第 1 \/ 2 步[\s\S]*2 \/ 5/);
+  await page.goBack();
+  await dialog.waitFor({state: "detached"});
+  const resume = page.getByRole("button", { name: /继续本轮/ });
+  await resume.waitFor();
+  assert.match(page.url(), /page=today/);
+  await page.reload();
+  await resume.click();
+  assert.equal(await dialog.locator(".round-flip b").innerText(), secondWord);
+  assert.match(await dialog.innerText(), /2 \/ 5/);
+  for (let n = 1; n < 5; n++) {
+    await dialog.locator(".round-flip").click();
+    await click("认识");
+  }
+  await click("继续下一项");
+  assert.match(await dialog.innerText(), /第 2 \/ 2 步/);
+  await dialog.locator('[data-answer="A"]').click();
+  const attempts = (await stored()).webRecords.attempts.length;
+  await page.reload();
+  await resume.click();
+  await dialog.locator("[data-answer]:disabled").first().waitFor();
+  assert.equal((await stored()).webRecords.attempts.length, attempts, "restoring feedback must not resubmit it");
+  await audit();
+  await click("下一题");
+  await click("稍后继续");
+  await resume.click();
+  assert.equal(await dialog.locator("[data-answer]:disabled").count(), 0);
+  await click("结束本轮");
+  await dialog.waitFor({ state: "detached" });
+  await page.locator('[data-round-minutes="15"]').waitFor();
+  assert.equal(await resume.count(), 0);
+  assert.equal(await page.locator("[data-round-status]").innerText(), "");
+  assert.equal((await stored()).snapshot.vocabulary.filter(row => row.reviewed_at).length, 5);
+}
+
+async function counts({ page }) {
+  const summary = page.locator(".daily-checklist summary");
+  const first = await summary.textContent();
+  assert.match(first, /0 \/ 2/);
+  const steps = page.locator(".sprint-list");
+  assert.match(await steps.textContent(), /5 张到期/);
+  await page.click('[data-mobile-page="mistakes"]');
+  await page.click('[data-mobile-page="today"]');
+  assert.equal(await summary.textContent(), first);
+  assert.match(await steps.textContent(), /5 张到期/);
+  await page.click('[data-mobile-page="vocab"]');
+  await page.click("#reveal-word-btn");
+  await page.click('.rate-word[data-grade="3"]');
+  assert.match(await page.locator("#vocab-personal-count").innerText(), /待复习 4 词 · 今日已练 1 · 词本共 5 词/);
+  await page.click('[data-mobile-page="today"]');
+  assert.match(await steps.textContent(), /4 张到期 · 今日已练 1/);
+}
+
 (async () => {
   const site = serve();
   let browser;
@@ -161,6 +224,10 @@ async function conflict({ page, context, launch, dialog, stored }) {
       mistakeTags: { [second.uid]: { uid: second.uid, tags: ["syntax"], note: "", updated_at: 1234 } } }, threeSteps);
     await exercise(browser, base, 430, [], { attempts: [attempt(first, true)] }, offlineReading);
     await exercise(browser, base, 1024, cards, { compositions: [draft] }, conflict);
+    const due = ["accommodation", "advance", "announce", "appointment", "approximately"].map(term =>
+      ({ term, meaning: "住宿；住处", due: Date.now() / 1000, stage: 0 }));
+    await exercise(browser, base, 390, due, {}, counts);
+    await exercise(browser, base, 375, due, {}, interruption);
     console.log("Smart rounds: SRS, cause-based retries, drafts, offline reading, contrast, cross-tab edits and exam isolation passed.");
   } finally {
     await browser?.close();

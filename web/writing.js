@@ -48,12 +48,15 @@
     const drafts=rows.filter(r=>r.draft.trim()), scores=drafts.filter(r=>Number.isFinite(r.selfScore)).sort((a,b)=>b.updated_at-a.updated_at).slice(0,10);
     return `练习 ${drafts.length} 篇　近十篇均分 ${scores.length?(scores.reduce((n,r)=>n+r.selfScore,0)/scores.length).toFixed(1):"—"}　累计 ${drafts.reduce((n,r)=>n+words(r.draft).length,0)} 词`;
   }
-  let interval, generation=0, lastView={filters:["","","",""],active:null};
+  let interval, generation=0, lastView={filters:["","","",""],manualExam:false,active:null,position:null};
   function stop(){clearInterval(interval);generation++;}
-  function snapshotView(){return {filters:[...lastView.filters],active:lastView.active?{...lastView.active}:null};}
+  function snapshotView(){return {...lastView,filters:[...lastView.filters]};}
   function restoreView(saved){
     if(!saved)return;
     if(Array.isArray(saved.filters)&&saved.filters.length===4) lastView.filters=saved.filters.map(v=>String(v||""));
+    lastView.manualExam=saved.manualExam ?? Boolean(lastView.filters[0]);
+    if(saved.position?.uid && Number.isSafeInteger(saved.position.caret)) lastView.position=saved.position;
+    lastView.active=null;
     if(saved.active?.uid&&saved.active?.paper_key) lastView.active={paper_key:String(saved.active.paper_key),uid:String(saved.active.uid)};
   }
   async function render(container, {state,saveState,scheduleSave,mergeSavedProgress,openAssistant,escapeHtml:e,showToast,initialTask}) {
@@ -74,38 +77,51 @@
     const opts=values=>values.map(v=>`<option value="${e(String(v))}">${e(label[v]||String(v))}</option>`).join("");
     const types=["writing","translation"], exams=["cet4","cet6","kaoyan"];
     const filters=lastView.filters;
+    const currentExam=exams.includes(state.exam)?state.exam:"cet6";
+    if (!lastView.manualExam) filters[0]=currentExam;
     const status=r=>r?.selfScore!=null?"已自评":r?.draft?"草稿":"未写";
     function catalog() {
       lastView.active=null;
       clearInterval(interval);
       saveState();
-      const custom=rows().filter(r=>r.customPrompt).map(r=>({...r,title:"自拟题目",prompt:r.customPrompt,images:[],reference:""}));
+      const custom=rows().filter(r=>r.customPrompt).map(r=>({...r,title:(label[r.exam]||"")+" · 自拟题目",prompt:r.customPrompt,images:[],reference:""}));
       const all=custom.concat(tasks);
       host.innerHTML=`<div class="page-header"><div><h1 class="page-title">写译工坊</h1><p class="page-sub">${stats(rows())}</p></div></div>
         <section class="card"><div class="ws-bar">${[exams,types,[...new Set(tasks.map(t=>t.year))].sort().reverse(),["未写","草稿","已自评"]].map((v,i)=>`<select aria-label="${["考试","题型","年份","状态"][i]}"><option value="">${["全部考试","全部题型","全部年份","全部状态"][i]}</option>${opts(v)}</select>`).join("")}
         <button id="ws-random">随机抽一题</button><button id="ws-new">自定义题目</button></div>
-        <form id="ws-form" hidden><p>按当前考试与题型创建，未选时默认四级写作。</p><textarea required placeholder="输入题目或待翻译原文"></textarea><button>开始练习</button></form></section>
+        <form id="ws-form" hidden><p>按当前筛选创建，未指定时使用${label[currentExam]}写作。</p><textarea required placeholder="输入题目或待翻译原文"></textarea><button>开始练习</button></form></section>
         <p id="ws-count" class="muted"></p><div class="ws-list"></div>`;
       let selected;
       function refresh() {
-        selected=all.filter(t=>[t.exam,t.type,t.year,status(get(t))].every((v,i)=>!filters[i]||v===filters[i]));
+        const recent=new Map();
+        for(const t of all) {
+          const row=get(t);
+          if(status(row)==="草稿"&&!row.completed_at) recent.set(t,row.updated_at||1);
+        }
+        selected=all.filter(t=>[t.exam,t.type,t.year,status(get(t))].every((v,i)=>!filters[i]||v===filters[i]))
+          .sort((a,b)=>(recent.get(b)||0)-(recent.get(a)||0));
         find("count").textContent=`共 ${selected.length} 题`;
         if (!selected.length) find("count").textContent = filters[3] === "草稿"
           ? "还没有匹配的草稿。清除状态筛选，选题写下第一句即可自动保存。"
           : "暂无匹配的题目。试试清除筛选，或创建自定义题目。";
+        const others=filters[0]&&[...recent.keys()].filter(t=>t.exam!==filters[0]).length;
+        if(others) find("count").textContent+=` · 其他考试有 ${others} 篇草稿，选「全部考试」可查看。`;
         find("random").disabled=!selected.length;
         const list=host.querySelector(".ws-list");
         list.innerHTML=selected.map(t=>`<button class="card"><div class="ws-card-head"><strong>${e(t.title)} · ${e(label[t.taskType]||label[t.type])}</strong><span class="ws-status" data-state="${status(get(t))}">${status(get(t))}</span></div><small>${e(t.prompt.slice(0,220))}</small></button>`).join("");
         [...list.children].forEach((b,i)=>b.onclick=()=>edit(selected[i]));
       }
-      host.querySelectorAll("select").forEach((s,i)=>{s.value=filters[i];s.onchange=()=>{filters[i]=s.value;refresh();};});
+      host.querySelectorAll("select").forEach((s,i)=>{s.value=filters[i];s.onchange=()=>{
+        if(i===0) lastView.manualExam=true;
+        filters[i]=s.value;refresh();
+      };});
       refresh();
       find("random").onclick=()=>edit(selected[Math.floor(Math.random()*selected.length)]);
       find("new").onclick=()=>find("form").hidden=!find("form").hidden;
       find("form").onsubmit=ev=>{
         ev.preventDefault();
         const prompt=ev.target.querySelector("textarea").value.trim();
-        if(prompt)edit({title:"自拟题目",paper_key:"custom",uid:"custom-"+crypto.randomUUID(),exam:filters[0]||"cet4",type:filters[1]||"writing",prompt,customPrompt:prompt,reference:"",images:[]});
+        if(prompt)edit({title:"自拟题目",paper_key:"custom",uid:"custom-"+crypto.randomUUID(),exam:filters[0]||currentExam,type:filters[1]||"writing",prompt,customPrompt:prompt,reference:"",images:[]});
       };
     }
     function edit(t) {
@@ -138,11 +154,19 @@
       host.querySelectorAll("img").forEach(img=>img.onclick=()=>{const d=document.createElement("dialog");d.append(img.cloneNode());host.append(d);d.onclick=()=>d.remove();d.showModal();});
       const draft=find("editor"), report=()=>check(draft.value,t,guide);
       draft.value=read().draft;
-      if (resume) {
-        draft.setSelectionRange(draft.value.length, draft.value.length);
-        draft.scrollTop = draft.scrollHeight;
-        draft.scrollIntoView({block:"nearest",behavior:"instant"});
+      const pos=lastView.position;
+      if (draft.value) {
+        const same=pos?.uid===uid && pos.paper_key===paper_key && pos.length===draft.value.length;
+        const caret=same?pos.caret:draft.value.length;
+        draft.setSelectionRange(caret,caret);
+        draft.scrollTop=same?pos.top:draft.scrollHeight;
+        if (resume) draft.scrollIntoView({block:"nearest",behavior:"instant"});
       }
+      function rememberCaret(){
+        if (draft.isConnected && draft.value) lastView.position={uid,paper_key,length:draft.value.length,
+          caret:draft.selectionEnd,top:draft.scrollTop};
+      }
+      draft.onkeyup=draft.onpointerup=draft.onselect=draft.onblur=rememberCaret;
       draft.onfocus=()=>{
         if (!matchMedia("(max-width: 920px)").matches) return;
         find("source").open=false;
@@ -155,7 +179,7 @@
         bar.hidden=!target;
         if(target){bar.max=target[1];bar.value=n;}
       }
-      draft.oninput=()=>{find("saved").textContent="保存中…";save({draft:draft.value,ai_feedback:""},true);update();find("review").hidden=true;};
+      draft.oninput=()=>{rememberCaret();find("saved").textContent="保存中…";save({draft:draft.value,ai_feedback:""},true);update();find("review").hidden=true;};
       update();
       let duration=read().durationSec||0;
       function clock(){const v=Math.max(0,1800-duration);find("start").disabled=!v;find("time").textContent=Math.floor(v/60)+":"+String(v%60).padStart(2,"0");}

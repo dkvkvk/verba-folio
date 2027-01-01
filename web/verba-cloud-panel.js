@@ -344,8 +344,8 @@
         '<label for="vf-again">确认登录密码</label><input id="vf-again" class="input-control" type="password" autocomplete="new-password">' +
         '<label for="vf-code">邀请码</label><input id="vf-code" class="input-control" type="password" autocomplete="off">' +
         '<label for="vf-email" hidden>邮箱</label><input id="vf-email" hidden class="input-control" type="email" autocomplete="email" maxlength="254">' +
-        '<label for="vf-pin" hidden>邮箱验证码</label><div class="vf-email-row" hidden>' +
-        '<input id="vf-pin" class="input-control" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" maxlength="6">' +
+        '<label for="vf-pin" id="vf-pin-label" hidden>邮箱验证码</label><div class="vf-email-row" role="group" aria-labelledby="vf-pin-label" hidden>' +
+        '<input id="vf-pin" class="input-control" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" maxlength="6" aria-describedby="vf-sent">' +
         '<button id="vf-send" class="btn-secondary" type="button">获取验证码</button></div>' +
         '<p id="vf-sent" role="status" class="muted" hidden></p></div>' +
         '<label class="cloud-auto-sync" data-remember><input id="vf-remember" type="checkbox" checked> 保持登录（公用设备请取消）</label>' +

@@ -9,6 +9,8 @@
       toggleLibrary() {
         this.restoreToken += 1;
         if (!this.library) this.parkRound();
+        this.selectingWords = false;
+        this.selectedWords.clear();
         this.library = !this.library;
         this.notification = "";
         if (!this.library) this.resume();
@@ -26,6 +28,7 @@
             <input id="vocab-library-search" type="search" class="input-control" aria-label="搜索生词本" placeholder="搜索英文或中文释义" />
             <select id="vocab-library-tag" class="select-control" aria-label="按标签筛选"></select>
           </div>
+          <div class="library-toolbar">
           <details class="library-transfer">
             <summary>导入与导出</summary>
             <div class="row">
@@ -35,6 +38,8 @@
             <input type="file" id="vocab-library-file" accept=".txt,.tsv,.csv,.json" hidden />
             </div>
           </details>
+          <button id="vocab-multiselect" class="btn-quiet" type="button" aria-pressed="false" aria-controls="vocab-library-results">多选</button>
+          </div>
           <div id="vocab-paper-filter" class="row vocab-paper-filter" hidden></div>
           <dialog class="word-editor" id="word-editor" aria-labelledby="word-editor-title">
           <h2 id="word-editor-title" class="card-title">添加单词</h2>
@@ -54,7 +59,7 @@
             <span role="alert" id="word-edit-error"></span>
           </form>
           </dialog>
-          <div class="row vocab-selection">
+          <div class="row vocab-selection" hidden>
             <label><input id="vocab-select-filtered" type="checkbox"> 全选筛选结果</label>
             <output id="vocab-batch-count"></output>
           </div>
@@ -109,6 +114,7 @@
           this.el("word-editor-title").textContent = card ? "编辑词条" : "添加单词";
           this.el("word-edit-error").textContent = "";
           editor.showModal();
+          this.api.holdDialog?.(editor);
           this.el("vocab-edit-term").focus();
         };
         this.el("vocab-new").onclick = () => openEditor(null);
@@ -226,6 +232,11 @@
       },
 
       bindBatch() {
+        this.el("vocab-multiselect").onclick = () => {
+          this.selectingWords = !this.selectingWords;
+          this.selectedWords.clear();
+          this.renderLibraryRows();
+        };
         this.el("vocab-library-results").onchange = (event) => {
           const item = event.target;
           if (!item.matches("[data-select-word]")) return;
@@ -278,6 +289,11 @@
       },
 
       updateBatch(rows) {
+        const selecting = Boolean(this.selectingWords);
+        const toggle = this.el("vocab-multiselect");
+        toggle.setAttribute("aria-pressed", String(selecting));
+        toggle.textContent = selecting ? "退出多选" : "多选";
+        this.root.querySelector(".vocab-selection").hidden = !selecting;
         if (this.selectedWords.size) {
           const keys = new Set(rows.map((row) => core.wordKey(row.term)));
           for (const key of this.selectedWords) if (!keys.has(key)) this.selectedWords.delete(key);
@@ -320,14 +336,15 @@
           ? active.closest(".word-actions")?.querySelector("[data-vocab-card]")?.dataset.vocabCard : null;
         list.innerHTML = rows.length ? rows.slice(offset, offset + LIBRARY_PAGE_SIZE).map((card) => {
           const due = Number(card.due || 0) * 1000;
-          const when = !Number.isFinite(due) || due <= now ? "可复习" : dueFormat.format(due);
+          const when = !Number.isFinite(due) || due <= now ? "现在可复习" : "下次复习 " + dueFormat.format(due);
           const wrong = scores.projectWord(this.study, card).wrong_count || 0;
           const key = e(core.wordKey(card.term));
-          return `<li><div><label><input type="checkbox" data-select-word="${key}"
-            aria-label="选择 ${e(card.term)}" ${this.selectedWords.has(core.wordKey(card.term)) ? "checked" : ""}> <strong>${e(card.term)}</strong></label>
+          const title = `<strong>${e(card.term)}</strong>`;
+          return `<li><div>${this.selectingWords ? `<label><input type="checkbox" data-select-word="${key}"
+            aria-label="选择 ${e(card.term)}" ${this.selectedWords.has(core.wordKey(card.term)) ? "checked" : ""}> ${title}</label>` : title}
             <p>${e(card.meaning || "待补释义")}</p>
             ${card.tags?.length ? `<p class="vocab-card-tags">${card.tags.map(e).join(" · ")}</p>` : ""}
-            <span class="muted">错 ${wrong} 次 · 下次复习 ${e(when)}</span></div>
+            <span class="muted">${wrong ? `错 ${wrong} 次 · ` : ""}${e(when)}</span></div>
             <details class="word-actions"${expanded?.has(core.wordKey(card.term)) ? " open" : ""}><summary aria-label="${e(card.term)} 的操作">•••</summary>
             <div class="row"><button class="btn-quiet" data-action="edit" data-vocab-card="${key}">编辑</button>
             <button class="btn-quiet" data-action="delete" data-vocab-card="${key}">删除</button></div></details></li>`;

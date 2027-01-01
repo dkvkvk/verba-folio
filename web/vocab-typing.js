@@ -418,6 +418,7 @@
           }
         }
         this.save();
+        if (correct || outcome.pair) this.updatePersonalCount();
       },
 
       advanceTyping(skip) {

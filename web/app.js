@@ -124,6 +124,7 @@
     snapshot: () => state.snapshot,
     escape: escapeHtml,
     save: saveState,
+    holdDialog: dialog => holdDialog(dialog),
     mergeSavedProgress,
     toast: showToast,
     paperKnown: (key) => allPapers().some((paper) => paper.paper_key === key),
@@ -256,7 +257,7 @@
     });
   }
 
-  const { navigate, recordRoute, goBack, goHome, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute,
+  const { navigate, recordRoute, goBack, goHome, holdDialog, coverAccount, setExam, renderPage, openWelcomeGuide, openSyncHelp, setSidebar, requestedRoute,
           restoreReloadState, restoreReloadScroll } =
     window.VerbaAppRouter.create({
       state, saveState: saveInMemoryOnFailure, shouldPersist: (page) => hadStoredState || page !== "login",
@@ -621,10 +622,9 @@
     return map;
   }
 
-  function statsSummary() {
-    const now = Math.floor(Date.now() / 1000);
+  function statsSummary(now = Date.now() / 1000) {
     const cards = state.snapshot.vocabulary || [];
-    const dueCards = cards.filter((c) => Number(c.due || 0) <= now);
+    const dueCards = cards.filter((c) => window.VerbaVocabCore.isDue(c, now));
     const attempts = state.webRecords.attempts || [];
     const desktopSessions = (state.snapshot.study && state.snapshot.study.sessions) || [];
     const correct = attempts.filter((a) => Number(a.is_correct) === 1 || a.chosen === a.answer).length;
@@ -640,15 +640,15 @@
   }
 
   function renderToday(root) {
-    const s = statsSummary();
+    const today = new Date();
+    const s = statsSummary(+today / 1000);
     const papers = allPapersForExam();
     const scores = window.VerbaVocabStudy;
     const study = state.snapshot.vocab_study || scores.normalize({});
-    const today = new Date();
     const goal = scores.setting(study, "daily_goal");
     const daily = scores.dailySummary(study, 1, today);
     const words = daily.words + daily.reviews;
-    const goalCaption = daily.reviews ? "今日已练" : "今日已拼";
+    const goalCaption = daily.words && !daily.reviews ? "今日已拼" : "今日已练";
     const target = scores.setting(study, "exam_target");
     const examDate = scores.setting(study, "exam_date");
     const day = scores.localDay(today);
@@ -658,16 +658,20 @@
     const questions = currentMistakes({ pending: true, kind: "wrong", query: "", paper: "" }).length;
     const errors = scores.errorWords(study, state.snapshot.vocabulary).filter((row) => !row.cleared).length;
     const dueTags = new Map();
-    for (const card of window.VerbaVocabCore.reviewQueue(state.snapshot.vocabulary)) {
+    for (const card of window.VerbaVocabCore.reviewQueue(state.snapshot.vocabulary, {}, +today / 1000)) {
       for (const tag of card.tags || []) dueTags.set(tag, (dueTags.get(tag) || 0) + 1);
     }
     const topTags = [...dueTags].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 8);
     const practice = !!window.VerbaSmartRound.lastRound(day) || tools.completedPractice(state.webRecords.attempts, state.snapshot.study?.sessions || [],
       state.webRecords.compositions, allPapers(), day, scores.localDay);
-    const done = tools.checklist({ words, goal, due: s.due, cards: s.cards, questions, errors, practice });
+    const clearedToday = [...state.webRecords.mastery, ...(state.snapshot.study?.wrong_book || [])]
+      .some(row => row.resolved && scores.localDay(new Date(tools.activityTime(row.updated_at))) === day)
+      || Object.values(study.cleared || {}).some(row => row.value && scores.localDay(new Date(row.at)) === day);
+    const done = tools.checklist({ words, goal, due: s.due, cards: s.cards, questions, errors, clearedToday, practice });
     const tasks = [
       ["词汇温故", `${s.due} 张到期 · ${goalCaption} ${words} / ${goal} 词`, "开始温故"],
-      ["错题与错词", `${questions} 道待攻克错题 · ${errors} 个待攻克错词`, questions ? "重练错题" : errors ? "打开错词本" : "查看错题"],
+      ["错题与错词", done[1] === null ? "暂无待攻克的错题与错词" : done[1] ? "已完成今天的错题复习" :
+        `${questions} 道待攻克错题 · ${errors} 个待攻克错词`, questions ? "重练错题" : errors ? "打开错词本" : "查看记录"],
       ["真题与写译", practice ? "今天已完成练习" : "完成一套真题或一篇写译", "进入案台"],
     ];
     const position = continueTarget();
@@ -761,10 +765,10 @@
             <p id="today-focus" class="muted">${focusSummary(study)}</p>
           </div>
           <details class="daily-checklist" ${matchMedia("(min-width: 921px)").matches ? "open" : ""}>
-            <summary>今日清单 ${done.filter(Boolean).length} / ${tasks.length}${practice ? " · 今天已完成练习" : ""}</summary>
+            <summary>今日清单 ${done.filter(Boolean).length} / ${done.filter(item => item !== null).length}${practice ? " · 今天已完成练习" : ""}</summary>
           <ul class="sprint-list sprint-list-compact">
-            ${tasks.map(([title, detail, action], i) => `<li data-step="${i}" data-done="${done[i]}">
-              <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] ? "已完成" : "待完成"}">${done[i] ? "✓" : "○"}</span>
+            ${tasks.map(([title, detail, action], i) => `<li data-step="${i}" data-done="${done[i] ?? "skip"}">
+              <div class="sprint-step-main"><span class="sprint-check" role="img" aria-label="${done[i] === null ? "无需练习" : done[i] ? "已完成" : "待完成"}">${done[i] === null ? "—" : done[i] ? "✓" : "○"}</span>
                 <div class="sprint-step-copy"><strong>${title}</strong><div class="muted">${detail}</div></div></div>
               <button class="btn-secondary" data-sprint-action="${i}">${action}</button></li>`).join("")}
           </ul>
@@ -776,6 +780,7 @@
     `;
     window.VerbaSmartRound.mount(root.querySelector("[data-smart-round]"), {
       state, allPapers, reviewAllowed, currentMistakes, recordAnswer, setMastery, mountMistakeTags, renderPage,
+      holdDialog, paperLibrary,
       escapeHtml, showToast, mergeSavedProgress, saveState: saveInMemoryOnFailure, flushSave,
       updateDraft: workbenchPage.updateDraft,
       rateWord: (card, grade, polysemy) => polysemy

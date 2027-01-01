@@ -45,8 +45,28 @@ async function main() {
       const [download] = await Promise.all([page.waitForEvent("download"),primary.click()]);
       assert.equal(download.url(), prefix + files[phone ? 0 : 1]);
       assert.equal(await page.locator("footer [data-installer]").getAttribute("href"), prefix + files[phone ? 1 : 0]);
+      // Run cold starts in isolation so a warmed home service worker cannot mask the failure.
+      const cold = await browser.newPage({ viewport: page.viewportSize(), serviceWorkers: "block", isMobile: phone });
+      cold.setDefaultTimeout(6500);
+      let release;
+      const gate = new Promise(done => { release = done; });
+      await cold.route("**/app.js", async route => {
+        await gate;
+        if (phone) await route.abort();
+        else await route.continue();
+      }, { times: 1 });
+      try {
+        await cold.goto(base + "?page=login", { waitUntil: "commit" });
+        await cold.locator(".account-loading [role=status]").waitFor();
+        assert.equal(await cold.locator("#quick-sync-btn").innerText(), "返回首页");
+      } finally { release(); }
+      if (phone) await cold.click(".account-loading button");
+      await cold.locator("#vf-user").waitFor();
+      assert.equal(await cold.locator(".account-loading").count(), 0);
+      await cold.close();
       await page.click(".folio-login");
       await page.locator("#vf-user").waitFor();
+      assert.equal(await page.locator(".account-loading").count(), 0);
       assert.ok(await page.locator("#sidebar").isHidden());
       assert.ok(await page.locator("#mobile-bottom-nav").isHidden());
       assert.ok(await page.locator("#folio-theme .folio-sun").isVisible());

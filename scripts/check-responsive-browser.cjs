@@ -342,13 +342,21 @@ async function checkHandsetFlow(browser, base) {
       await fits("word list");
       if (width >= 375) await aboveNav(third);
       assert.equal(await page.locator(".vocab-batch").isVisible(), false);
+      assert.equal(await page.locator("#vocab-library-results [data-select-word]").count(), 0);
       assert.equal(await page.locator("#vocab-library-search:focus").count(), 0);
+      await page.click("#vocab-multiselect");
+      await page.locator("#vocab-library-results [data-select-word]").first().check();
+      await fits("word selection");
+      await page.click("#vocab-multiselect");
+      await page.fill("#vocab-library-search", "advance");
+      await page.locator("#vocab-library-results li").nth(2).waitFor({ state: "detached" });
       await page.click("#vocab-new");
       await page.locator("#word-editor[open]").waitFor();
       await fits("editor");
       await page.goBack();
       await page.locator("#word-editor").waitFor({ state: "hidden" });
       await page.locator("#vocab-library-open").waitFor();
+      assert.equal(await page.inputValue("#vocab-library-search"), "advance");
       await page.click('[data-mobile-page="mistakes"]');
       await page.click("#review-start");
       const paper = page.locator('[data-lib-open="2025-12-1"]');
@@ -374,6 +382,8 @@ async function checkHandsetFlow(browser, base) {
       assert.equal(Number(await grip.getAttribute("aria-valuenow")), from - 5);
       await page.click('button[data-step="1"]');
       await page.click('#paper-question-52 [data-letter="B"]');
+      assert.match(await page.locator(".reader-actions [aria-live]").innerText(), /答对了|正确/);
+      await fits("answer feedback");
       const passage = page.locator(".workbench-passage-card");
       await passage.evaluate(el => { el.scrollTop = 113; });
       const positions = () => page.evaluate(() => [".workbench-passage-card", ".workbench-questions"]
@@ -402,6 +412,28 @@ async function checkHandsetFlow(browser, base) {
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   }
+  // An actual long reading item on a short phone, without dragging the divider first.
+  const small = await browser.newContext({ viewport: { width: 375, height: 667 },
+    isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    const page = await small.newPage();
+    page.setDefaultTimeout(10000);
+    await page.goto(base + "?page=today");
+    await page.locator('[data-paper="2026-06-1"]').first().waitFor();
+    await page.click("#go-practice-top");
+    await page.click('[data-paper-section="reading2"]');
+    const second = page.locator("#paper-question-51 [data-letter=B]");
+    await second.waitFor();
+    assert.ok(await second.evaluate(button => {
+      const pane = button.closest(".workbench-questions").getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return rect.top >= pane.top && rect.bottom <= Math.min(pane.bottom, innerHeight);
+    }), "At least two complete options should be visible at 375×667");
+    await page.click('button[data-step="1"]');
+    await page.click('#paper-question-52 [data-letter="A"]');
+    assert.match(await page.locator(".reader-actions span").innerText(), /选 A · 正确 B/);
+    assert.ok(await page.locator(".workbench-sheet-popover summary").isVisible());
+  } finally { await small.close(); }
   console.log("Mobile reading, history, library and word actions passed at", widths.join(", "));
 }
 

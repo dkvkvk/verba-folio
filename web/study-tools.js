@@ -236,8 +236,10 @@
     return (utcDay(examDate) - utcDay(today)) / 86400000;
   }
 
-  function checklist({ words, goal, due, cards, questions, errors, practice }) {
-    return [words >= goal || (cards > 0 && due === 0), questions + errors === 0, Boolean(practice)];
+  function checklist({ words, goal, due, cards, questions, errors, clearedToday, practice }) {
+    // null means there was nothing to do. Do not award or require an empty task.
+    const reviewed = words > 0 && (words >= goal || (cards > 0 && due === 0));
+    return [reviewed, questions + errors ? false : clearedToday ? true : null, Boolean(practice)];
   }
 
   function readiness({ cards = 0, mastered = 0, wrong = 0, resolved = 0, answers = 0, correct = 0, essays = 0 }) {

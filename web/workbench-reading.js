@@ -35,7 +35,8 @@
       <div class="reader-actions" role="group" aria-label="阅读布局">
         <button data-pane="passage">原文</button><button data-pane="split">分栏</button>
         <button data-pane="answers">答题</button>
-        <button data-step="-1" aria-label="上一题">‹</button><span aria-live="polite"></span>
+        <button data-step="-1" aria-label="上一题">‹</button>
+        <span aria-live="polite" aria-atomic="true"><b></b><small></small></span>
         <button data-step="1" aria-label="下一题">›</button>
       </div>`;
     grid.insertBefore(controls, questions);
@@ -53,7 +54,8 @@
       rememberPane(source, "source");
       rememberPane(questions, "questions");
     }
-    function change(mode, height = saved.height ?? 45) {
+    const initialHeight = matchMedia("(max-height: 740px)").matches ? 36 : 42;
+    function change(mode, height = saved.height ?? initialHeight) {
       if (grid.dataset.pane) save();
       saved.mode = grid.dataset.pane = mode;
       saved.height = Math.round(Math.max(25, Math.min(75, height)));
@@ -66,7 +68,8 @@
     function indicator(index) {
       if (index < 0) return;
       saved.index = index;
-      controls.querySelector("span").textContent = cards[index].id.replace("paper-question-", "") + " 题";
+      controls.querySelector("span b").textContent = "第 " + cards[index].id.replace("paper-question-", "") + " 题";
+      controls.querySelector("span small").textContent = cards[index].dataset.feedback || "";
       prev.disabled = !index;
       next.disabled = index === cards.length - 1;
     }
@@ -595,7 +598,9 @@
         const bookmarked = bookmarks.has(q.uid);
         const layout = optionLayout(q);
         const bank = banks.get(part?.id);
+        const feedback = !latest ? "" : chosen === q.answer ? `答对了 · ${chosen}` : `${chosen ? "选 " + chosen : "未答"} · 正确 ${q.answer}`;
         return `<article class="question-box" tabindex="-1" id="paper-question-${q.q_no}" data-uid="${escapeHtml(q.uid)}"
+          ${feedback ? `data-feedback="${escapeHtml(feedback)}"` : ""}
           data-section-id="${escapeHtml(part?.id)}">
           <div class="question-stem">
             ${bank ? `<button type="button" class="btn-quiet question-number" data-focus-question="${escapeHtml(q.uid)}"
@@ -610,7 +615,7 @@
             else if (letter === chosen) cls += " selected";
             const reserved = bank?.exclusive && bank.used.get(letter)?.some((row) => row.uid !== q.uid);
             if (reserved) cls += " bank-used";
-            return `<button class="${cls}" data-uid="${escapeHtml(q.uid)}" data-letter="${escapeHtml(letter)}"
+            return `<button class="${cls}" data-uid="${escapeHtml(q.uid)}" data-letter="${escapeHtml(letter)}" aria-pressed="${letter === chosen}"
               ${!canAnswer || reserved ? "disabled" : ""} ${layout === "letters" ? `aria-label="段落 ${escapeHtml(letter)}"` : ""}>
               ${escapeHtml(layout === "letters" ? letter : opt)}</button>`;
           }).join("")}</div>
@@ -689,17 +694,14 @@
           <div class="row workbench-subbar-left">
             <select id="paper-picker" class="select-control" aria-label="研习试卷">
               ${papers
-                .map(
-                  (p) =>
-                    `<option value="${escapeHtml(p.paper_key)}" ${p.paper_key === paper.paper_key ? "selected" : ""}>${escapeHtml(p.title)}</option>`
-                )
+                .map(p => `<option value="${escapeHtml(p.paper_key)}" ${p.paper_key === paper.paper_key ? "selected" : ""}>${escapeHtml(p.title)}</option>`)
                 .join("")}
             </select>
             ${experience.readingPicker(readingScale(), "workbench-reading-scale")}
             ${!segmented && paper.tasks?.length ? `<button id="workshop-toggle" class="btn-secondary" aria-pressed="${workshopOpen || !paper.questions.length}">写作 / 翻译</button>` : ""}
           </div>
           <details class="wb-tools">
-            <summary>更多工具</summary>
+            <summary aria-label="更多工具"><span class="tools-prefix">更多</span>工具</summary>
             <div class="row workbench-subbar-tools">
             <button id="ask-paper-ai" class="btn-quiet">按本卷问 AI</button>
             <button id="grab-selection-btn" class="btn-quiet">划词入本</button>
@@ -805,14 +807,16 @@
       if (segmented) {
         const tabs = root.querySelector(".paper-section-tabs");
         const active = tabs.querySelector('[aria-pressed="true"]');
-        if (active) tabs.scrollLeft = active.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
         const subbar = root.querySelector(".workbench-subbar");
         const tools = subbar.querySelector(".workbench-subbar-tools");
         const title = root.querySelector(".workbench-header");
         const meta = root.querySelector(".paper-section-meta");
         const library = root.querySelector("#workbench-view-library");
+        const picker = root.querySelector("#paper-picker");
+        const paired = root.querySelector(".workbench-paired");
         const actions = [...title.querySelectorAll("button:not(#workbench-view-library)"),
           ...subbar.querySelectorAll(".workbench-subbar-left > :not(#paper-picker)"), meta.querySelector("[data-paper-overview]")];
+        if (paired && !mock) actions.push(root.querySelector(".workbench-mode"));
         // Keep the same elements and listeners when a tablet rotates.
         const anchors = [library, ...actions].map(el => {
           const anchor = document.createComment("desktop");
@@ -824,11 +828,17 @@
           if (query.matches) {
             subbar.prepend(library);
             tools.prepend(...actions);
-            library.textContent = "← 文库";
+            library.textContent = "‹ 文库";
+            picker.title = paper.title;
+            picker.selectedOptions[0].textContent = paper.title.replace(
+              /^(\d{4}) 年 (\d+) 月([四六]级) · 第 (\d+) 套$/, "$1.$2 $3·$4");
           } else {
             [library, ...actions].forEach((el, index) => anchors[index].after(el));
             library.textContent = "真题文库";
+            picker.selectedOptions[0].textContent = paper.title;
           }
+          if (active) tabs.scrollLeft += active.getBoundingClientRect().left - tabs.getBoundingClientRect().left -
+            (tabs.clientWidth - active.offsetWidth) / 2;
         }
         compact();
         query.addEventListener("change", compact);
@@ -1018,6 +1028,13 @@
           if (!bank && trigger) {
             for (const option of trigger.parentElement.querySelectorAll("[data-letter]")) {
               option.classList.toggle("selected", option === trigger);
+              option.setAttribute("aria-pressed", String(option === trigger));
+            }
+            const jump = [...root.querySelectorAll("[data-sheet-jump]")].find(btn => btn.dataset.sheetJump === q.uid);
+            if (jump) {
+              jump.classList.add("is-picked");
+              jump.closest("details").querySelector("summary").textContent =
+                `答题卡 (${activeSheetQuestions.filter(chosenFor).length}/${activeSheetQuestions.length})`;
             }
             const section = parts.find(part => part.id === q.section_id);
             if (section) {
@@ -1049,6 +1066,19 @@
           focusedQuestions.set(bank.key, next?.uid || q.uid);
         }
         renderPage();
+        if (!mock && !bank && trigger && matchMedia("(max-width: 959px)").matches) {
+          const card = document.getElementById("paper-question-" + q.q_no);
+          if (card?.closest(".workbench-paired")) {
+            const picked = card.querySelector('[aria-pressed="true"]');
+            reader?.showQuestion(card);
+            picked?.focus({ preventScroll: true });
+            const pane = card.closest(".workbench-questions");
+            if (picked && pane) {
+              const gap = picked.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+              if (gap > 0) pane.scrollTop += gap + 8;
+            }
+          }
+        }
       }
       for (const button of root.querySelectorAll(".question-box .option-btn")) {
         button.onclick = () => pickAnswer(questions.get(button.dataset.uid), button.dataset.letter, button);

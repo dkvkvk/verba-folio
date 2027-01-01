@@ -32,6 +32,10 @@ html[data-account] #page-root {
   width: var(--account-width); max-width: none; padding: var(--space-7) 0 calc(64px + env(safe-area-inset-bottom, 0));
   display: flex; flex: 1 0 auto;
 }
+.account-loading {
+  margin: auto; padding-block: var(--space-6); text-align: center; color: var(--text);
+}
+.account-loading button { min-height: 44px; }
 .vf-account-page {
   width: 100%; margin: auto; display: grid; grid-template-columns: 46% minmax(0, 1fr);
   gap: 8%; align-items: center;

@@ -493,7 +493,8 @@ async function run(browser, base, viewport, useMobile = false) {
     await search.fill("回声");
     const result = page.locator("#vocab-library-results li").filter({ hasText: "echo" });
     await result.waitFor();
-    assert.match(await result.innerText(), /错 \d+ 次 · 下次复习/);
+    assert.match(await result.innerText(), /现在可复习/);
+    assert.doesNotMatch(await result.innerText(), /错 0 次|1970/);
     await page.locator(".library-transfer summary").click();
     await checkLayout(page, ["#vocab-library-search", "#vocab-library-import"]);
     await result.locator("summary").click();
@@ -1193,8 +1194,10 @@ async function checkVersion30Sprint(browser, base, viewport, useMobile) {
     assert.equal(await select("#sprint-date").inputValue(), exam);
     assert.match(await select("[data-date-label]").innerText(), /^\d{4} 年 \d{1,2} 月 \d{1,2} 日$/);
     assert.match(await select("#sprint-countdown").textContent(), /还有 5 天/);
-    assert.equal(await step(0).getAttribute("data-done"), "true");
-    assert.equal(await step(1).getAttribute("data-done"), "true");
+    assert.equal(await step(0).getAttribute("data-done"), "false");
+    assert.equal(await step(1).getAttribute("data-done"), "skip");
+    assert.equal(await step(1).locator(".sprint-check").getAttribute("aria-label"), "无需练习");
+    assert.match(await select(".daily-checklist summary").textContent(), /今日清单 0 \/ 2/);
     assert.equal(await step(2).getAttribute("data-done"), "false");
 
     await select("#sprint-target").focus();
@@ -1712,6 +1715,8 @@ async function checkVersion33(browser, base, viewport, useMobile) {
     await find("#vocab-edit-save").click();
     await find("#vocab-library-tag").selectOption("高频");
     assert.equal(await find("#vocab-library-results li").count(), 1);
+    assert.equal(await find("[data-select-word]").count(), 0);
+    await find("#vocab-multiselect").click();
     await find("#vocab-select-filtered").check();
     await find("#vocab-batch-tag").fill("写作亮点");
     await find("#vocab-batch-apply").click();
@@ -1723,6 +1728,7 @@ async function checkVersion33(browser, base, viewport, useMobile) {
     await find("#vocab-tag-quick").click();
     assert.equal(await find(".quick-vocab .vocab-word").innerText(), "echo");
     await find("#vocab-library-open").click();
+    await find("#vocab-multiselect").click();
     await find("#vocab-select-filtered").setChecked(true);
     await find("#vocab-batch-delete").click();
     const confirmation = page.getByRole("dialog", { name: "批量删除词卡" });
@@ -2466,16 +2472,31 @@ async function checkDraftResume(browser, base) {
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
     await page.addInitScript(() => localStorage.getItem("verba_folio_web_state_v1") || localStorage.setItem("verba_folio_web_state_v1",
-      JSON.stringify({ onboardingVersion: 99, starterVocabLoaded: true })));
+      JSON.stringify({ onboardingVersion: 99, starterVocabLoaded: true, exam: "cet6" })));
     await page.goto(base + "?page=studio");
+    const exam = page.locator('.ws select[aria-label="考试"]');
+    assert.equal(await exam.inputValue(), "cet6");
+    assert.match(await page.locator(".ws-list strong").first().innerText(), /六级/);
+    await exam.selectOption("cet4");
+    await page.click("#ws-random");
+    assert.match(await page.locator(".ws-tools strong").innerText(), /四级/);
+    await page.click("#ws-back");
+    assert.equal(await exam.inputValue(), "cet4");
+    await exam.selectOption("");
+    await page.reload();
+    assert.equal(await exam.inputValue(), "", "explicit all exams survives reload");
+    await exam.selectOption("cet6");
     await page.locator(".ws-list button").nth(6).click();
     const prompt = await page.locator(".ws-pre").innerText();
     const editor = page.locator("#ws-editor");
     await editor.fill("Keep my original draft.");
+    await editor.press("Home");
+    await editor.press("ArrowRight");
     const backToToday = () => navigate(page, "今日日课", true);
     await backToToday();
     await page.locator("#resume-draft-btn").click();
     assert.equal(await editor.inputValue(), "Keep my original draft.");
+    assert.equal(await editor.evaluate(el => el.selectionStart), 1);
     assert.equal(await page.locator("#ws-source").evaluate(el => el.open), false);
     assert.ok(await editor.evaluate(el => el.getBoundingClientRect().top < innerHeight));
     await page.locator("#ws-source summary").click();

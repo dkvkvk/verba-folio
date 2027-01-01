@@ -103,6 +103,7 @@
         round.feedback = grade === "forgot" ? "已记入错词 · " + (card.meaning || card.term) :
           grade === "known" ? "已计入今日温故" : "稍后再温故";
         this.save();
+        this.updatePersonalCount();
         this.updateChapter();
         this.renderQuick();
         this.nextAudio();
