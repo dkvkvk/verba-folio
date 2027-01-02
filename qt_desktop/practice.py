@@ -896,7 +896,8 @@ class Practice(QDialog):
         numbers.setContentsMargins(3, 3, 3, 3)
         numbers.setSpacing(2)
         self.short_items = []
-        if len(self.questions) <= 5 and not self.mock_clock:
+        if (len(self.questions) <= 5 and not self.mock_clock and
+                all(q.get("qtype") in {"mcq", "match", "blank"} for q in self.questions)):
             for index in range(len(self.questions)):
                 number = button("", lambda i=index: self.navigation.setCurrentRow(i), "Segment")
                 number.setCheckable(True)

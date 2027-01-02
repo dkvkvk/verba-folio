@@ -527,11 +527,14 @@ console.log(JSON.stringify(VerbaSync.buildPayload({vocabulary: [{term:"landing",
         self.assertFalse(window.words.zen_focus.isHidden())
         window.refresh_cloud_badge()
         self.assertEqual(window.cloud_badge.text(), "云端同步完成")
+        # A one-prompt essay must restore its full worksheet even on a narrow screen.
+        window.prefs["practice_size"] = [1024, 700]
         dialog = Practice(window, sid)
         self.addCleanup(dialog.close)
         self.assertTrue(dialog.nav_panel.isHidden())
         dialog.zen_button.click()
         self.assertFalse(dialog.nav_panel.isHidden())
+        self.assertTrue(dialog.short_strip.isHidden())
         self.assertFalse(window.prefs["zen"])
         dialog.draft.setPlainText("My draft stays.")
         dialog.reading_scale.setCurrentIndex(dialog.reading_scale.findData("large"))
